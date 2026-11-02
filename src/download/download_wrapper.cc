@@ -259,6 +259,8 @@ DownloadWrapper::receive_tick(uint32_t ticks) {
   if (!info()->is_open())
     return;
 
+  m_main->update_idle_peers();
+
   // Every 2 minutes.
   if (ticks % 4 == 0) {
     if (info()->is_active()) {
@@ -274,11 +276,14 @@ DownloadWrapper::receive_tick(uint32_t ticks) {
       }
     }
 
-    for (auto itr = m_main->connection_list()->begin(); itr != m_main->connection_list()->end();)
-      if (!(*itr)->m_ptr()->receive_keepalive())
-        itr = m_main->connection_list()->erase(itr, ConnectionList::disconnect_available);
+    for (auto itr = m_main->connection_list()->begin(); itr != m_main->connection_list()->end();) {
+      int flags = (*itr)->m_ptr()->receive_keepalive();
+
+      if (flags != 0)
+        itr = m_main->connection_list()->erase(itr, flags);
       else
         itr++;
+    }
   }
 
   auto have_queue = m_main->have_queue();
@@ -364,6 +369,7 @@ DownloadWrapper::finished_download() {
   this_thread::scheduler()->update_wait_for(&m_main->delay_download_done(), 0us);
 
   m_main->connection_list()->erase_seeders();
+  m_main->stop_stall_watch();
   info()->mutable_down_rate()->reset_rate();
 }
 

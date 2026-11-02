@@ -1,12 +1,14 @@
 #ifndef LIBTORRENT_PROTOCOL_PEER_CONNECTION_STATE_H
 #define LIBTORRENT_PROTOCOL_PEER_CONNECTION_STATE_H
 
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <memory>
 
 #include "data/chunk_handle.h"
 #include "protocol/protocol_base.h"
+#include "torrent/common.h"
 #include "torrent/data/piece.h"
 #include "torrent/peer/choke_status.h"
 
@@ -91,6 +93,9 @@ struct StateDown : StateBase {
 
   void                push_unread(const void* data, uint32_t size) const;
 
+  void                 update_idle_time(const StateUp& up, uint64_t down_total, uint64_t up_total);
+  std::chrono::seconds idle_time() const;
+
   bool                has_pending_request() const;
   void                schedule_request();
   void                clear_pending_request();
@@ -106,6 +111,13 @@ private:
 
   // NOT_INTERESTED sent by a download choke, not by the pieces.
   bool                m_interest_withheld{};
+
+  std::chrono::seconds m_idle_seen{};
+  std::chrono::seconds m_idle_time{};
+  uint64_t             m_idle_down_total{};
+  uint64_t             m_idle_up_total{};
+  bool                 m_idle_was_waiting{};  // It kept us waiting at the last look.
+  bool                 m_idle_was_unchoked{}; // It unchoked us since the last look.
 };
 
 inline bool StateUp::is_choked() const                    { return choke.choked(); }
@@ -142,11 +154,13 @@ inline bool StateDown::has_pending_interest() const       { return m_send_intere
 inline void StateDown::clear_pending_interest()           { m_send_interested = false; }
 
 inline void StateDown::mark_choked()                      { m_unchoked = false; }
-inline void StateDown::mark_unchoked()                    { m_unchoked = true; }
+inline void StateDown::mark_unchoked()                    { m_unchoked = true; m_idle_was_unchoked = true; }
 inline bool StateDown::has_pending_request() const        { return m_request_pending; }
 inline void StateDown::schedule_request()                 { m_request_pending = true; }
 inline void StateDown::clear_pending_request()            { m_request_pending = false; }
 inline void StateDown::set_pending_request(bool pending)  { m_request_pending = pending; }
+
+inline std::chrono::seconds StateDown::idle_time() const  { return m_idle_time; }
 
 // Restore withheld interest unless the download is complete.
 inline bool StateDown::restore_interest(bool download_done) {
@@ -180,6 +194,42 @@ inline void StateDown::push_unread(const void* data, uint32_t size) const {
 inline void StateDown::mark_interested_and_schedule_if_changed() {
   m_send_interested = !m_interested;
   m_interested = true;
+}
+
+// Called on every keepalive pass, given the connection's piece bytes so far. The peer is idle while we want its data,
+// it does not unchoke us and no piece data goes either way.
+inline void StateDown::update_idle_time(const StateUp& up, uint64_t down_total, uint64_t up_total) {
+  auto now     = this_thread::cached_seconds();
+  auto elapsed = now - m_idle_seen;
+
+  m_idle_seen = now;
+
+  if (!is_interested() || down_total != m_idle_down_total || up_total != m_idle_up_total || m_idle_was_unchoked) {
+    m_idle_down_total   = down_total;
+    m_idle_up_total     = up_total;
+    m_idle_was_unchoked = false;
+    m_idle_was_waiting  = false;
+    m_idle_time         = std::chrono::seconds{};
+  }
+
+  if (!is_interested()) {
+    m_idle_was_waiting = false;
+
+  } else if (is_unchoked() && !is_local_unchoked()) {
+    // It unchoked us, and our own download slots keep us from asking it: the wait is ours.
+    m_idle_was_waiting = false;
+
+  } else if (up.is_interested()) {
+    // It wants our pieces: the wait is ours.
+    m_idle_was_waiting = false;
+
+  } else {
+    // Looks are two minutes apart, so only time that began with the peer keeping us waiting counts.
+    if (m_idle_was_waiting)
+      m_idle_time += elapsed;
+
+    m_idle_was_waiting = true;
+  }
 }
 
 inline void StateDown::withhold_interest_and_schedule() {
