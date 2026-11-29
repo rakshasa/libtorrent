@@ -2,7 +2,6 @@
 #define LIBTORRENT_TORRENT_UTILS_LIST_BUCKETS_H
 
 #include <array>
-#include <cstddef>
 #include <list>
 #include <utility>
 
