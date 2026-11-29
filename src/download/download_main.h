@@ -111,10 +111,7 @@ public:
   static constexpr std::chrono::seconds idle_peer_timeout         = 5min;
   static constexpr std::chrono::seconds idle_peer_timeout_stalled = 90s;
 
-  // Called every tick, before the keepalive pass: sets DownloadInfo::flag_stalled and DownloadInfo::peer_idle_timeout().
   void                update_idle_peers();
-
-  // Called by stop(), and when the download finishes.
   void                stop_stall_watch();
 
   void                receive_chunk_done(unsigned int index);
@@ -134,9 +131,6 @@ public:
   auto&               delay_disconnect_peers()    { return m_delay_disconnect_peers; }
 
 private:
-  // From start() of a download that is not done, until it finishes or stops.
-  std::unique_ptr<StallWatch> m_stall_watch;
-
   DownloadInfo*       m_info;
 
   tracker::TrackerControllerWrapper m_tracker_controller;
@@ -154,6 +148,7 @@ private:
   Delegator           m_delegator;
   have_queue_type     m_haveQueue;
   std::unique_ptr<InitialSeeding> m_initial_seeding;
+  std::unique_ptr<StallWatch>     m_stall_watch;
 
   ConnectionList*     m_connectionList;
   FileList            m_fileList;
