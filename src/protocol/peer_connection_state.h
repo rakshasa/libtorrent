@@ -201,7 +201,6 @@ inline void StateDown::mark_interested_and_schedule_if_changed() {
 inline void StateDown::update_idle_time(const StateUp& up, uint64_t down_total, uint64_t up_total) {
   auto now     = this_thread::cached_seconds();
   auto elapsed = now - m_idle_seen;
-  bool waited  = m_idle_was_waiting;
 
   m_idle_seen = now;
 
@@ -209,8 +208,8 @@ inline void StateDown::update_idle_time(const StateUp& up, uint64_t down_total, 
     m_idle_down_total   = down_total;
     m_idle_up_total     = up_total;
     m_idle_was_unchoked = false;
+    m_idle_was_waiting  = false;
     m_idle_time         = std::chrono::seconds{};
-    waited              = false;
   }
 
   if (!is_interested()) {
@@ -226,7 +225,7 @@ inline void StateDown::update_idle_time(const StateUp& up, uint64_t down_total, 
 
   } else {
     // Looks are two minutes apart, so only time that began with the peer keeping us waiting counts.
-    if (waited)
+    if (m_idle_was_waiting)
       m_idle_time += elapsed;
 
     m_idle_was_waiting = true;
