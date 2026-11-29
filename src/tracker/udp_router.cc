@@ -587,6 +587,11 @@ UdpRouter::event_read() {
       if (errno == EINTR)
         continue;
 
+      if (errno == EHOSTUNREACH || errno == ENETUNREACH || errno == ECONNREFUSED) {
+        LT_LOG("ignoring unreachable udp datagram : errno:%s", system::errno_enum_str(errno).c_str());
+        break;
+      }
+
       LT_LOG("failed to read datagram : errno:%s", system::errno_enum_str(errno).c_str());
       throw internal_error("UdpRouter::event_read() failed to read datagram: " + system::errno_enum_str(errno));
     }
