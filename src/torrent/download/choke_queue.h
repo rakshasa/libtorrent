@@ -86,9 +86,8 @@ public:
   void                balance_entry(group_entry* entry);
   int                 cycle(uint32_t quota);
 
-  // On each cycle() a torrent whose slots are all held while peers wait for one gives the slots of its slowest holders
-  // to them (rotate_entry, rotate_upload_entry): rotate_count() of its slots, never a slot held for less than
-  // rotate_grace (a rate is measured over 30 s). The torrent stays interested while a download slot is rotated.
+  // When all slots of a torrent are held and peers wait, cycle() gives them a few slots. A slot is held for at least
+  // rotate_grace.
   static constexpr std::chrono::seconds rotate_grace{25};
 
   // max_alternate()'s rule: 2 of 15, 4 of 25, 5 of 50, 10 of 100.
