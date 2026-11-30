@@ -1,6 +1,7 @@
 #ifndef LIBTORRENT_PROTOCOL_PEER_CHUNKS_H
 #define LIBTORRENT_PROTOCOL_PEER_CHUNKS_H
 
+#include <algorithm>
 #include <list>
 
 #include "net/throttle_node.h"
@@ -37,6 +38,9 @@ public:
   const auto*         upload_queue() const          { return &m_uploadQueue; }
   auto*               cancel_queue()                { return &m_cancelQueue; }
 
+  // The end of what the peer has asked for in the chunk of 'piece', at least the end of 'piece'.
+  uint32_t            upload_queue_end(const Piece& piece) const;
+
   // Timer used to figure out what HAVE_PIECE messages have not been
   // sent.
   std::chrono::microseconds have_timer() const                          { return m_have_timer; }
@@ -69,6 +73,17 @@ private:
   ThrottleNode        m_downloadThrottle{30};
   ThrottleNode        m_uploadThrottle{30};
 };
+
+inline uint32_t
+PeerChunks::upload_queue_end(const Piece& piece) const {
+  uint32_t end = piece.offset() + piece.length();
+
+  for (const auto& p : m_uploadQueue)
+    if (p.index() == piece.index())
+      end = std::max(end, p.offset() + p.length());
+
+  return end;
+}
 
 } // namespace torrent
 

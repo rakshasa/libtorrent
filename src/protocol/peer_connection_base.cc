@@ -2,6 +2,7 @@
 
 #include "protocol/peer_connection_base.h"
 
+#include <algorithm>
 #include <cstdio>
 
 #include "data/chunk_iterator.h"
@@ -312,6 +313,10 @@ PeerConnectionBase::load_up_chunk() {
     if (lt_log_is_valid(LOG_INSTRUMENTATION_MINCORE))
       log_mincore_stats_func(m_up.chunk.chunk()->is_incore(m_up.piece.offset(), m_up.piece.length()), false, m_incore_continous);
 
+    // Keep preloading what the peer asks for in a chunk we preloaded.
+    if (m_up.preload_end != 0)
+      up_chunk_preload(runtime::memory_manager()->preload_type());
+
     return;
   }
 
@@ -333,6 +338,7 @@ PeerConnectionBase::load_up_chunk() {
     log_mincore_stats_func(m_up.chunk.chunk()->is_incore(m_up.piece.offset(), m_up.piece.length()), true, m_incore_continous);
 
   m_incore_continous = true;
+  m_up.preload_end   = 0;
 
   // Also check if we've already preloaded in the recent past, even
   // past unmaps.
@@ -343,8 +349,11 @@ PeerConnectionBase::load_up_chunk() {
   if (preload_type == 0 || preload_size < memory_manager->preload_min_size())
     return;
 
+  // A chunk preloaded in the last 60 s holds what other peers asked for,
+  // so the blocks this peer asks for are still preloaded.
   if (m_up.chunk.object()->time_preloaded() + 60s >= this_thread::cached_time()) {
     memory_manager->increment_stats_not_preloaded();
+    up_chunk_preload(preload_type);
     return;
   }
 
@@ -358,7 +367,24 @@ PeerConnectionBase::load_up_chunk() {
   memory_manager->increment_stats_preloaded();
 
   m_up.chunk.object()->set_time_preloaded(this_thread::cached_time());
-  m_up.chunk.chunk()->preload(m_up.piece.offset(), m_up.chunk.chunk()->chunk_size(), (preload_type == 1));
+  up_chunk_preload(preload_type);
+}
+
+// Preload what the peer has asked for in the up chunk and is not yet
+// preloaded, rather than the rest of the chunk.
+void
+PeerConnectionBase::up_chunk_preload(uint32_t preload_type) {
+  if (preload_type == 0)
+    return;
+
+  auto first = std::max(m_up.preload_end, m_up.piece.offset());
+  auto last  = std::min(m_peer_chunks.upload_queue_end(m_up.piece), m_up.chunk.chunk()->chunk_size());
+
+  if (last <= first)
+    return;
+
+  m_up.chunk.chunk()->preload(first, last - first, (preload_type == 1));
+  m_up.preload_end = last;
 }
 
 void

@@ -106,6 +106,7 @@ protected:
   auto&               down_mutable();
 
   void                load_up_chunk();
+  void                up_chunk_preload(uint32_t preload_type);
 
   void                read_request_piece(const Piece& p);
   void                read_cancel_piece(const Piece& p);
