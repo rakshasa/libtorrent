@@ -3,6 +3,7 @@
 #include "test_limited_vector.h"
 
 #include <functional>
+#include <optional>
 #include <vector>
 
 #include <torrent/utils/limited_vector.h>
@@ -68,4 +69,31 @@ test_limited_vector::test_single_element() {
   CPPUNIT_ASSERT(values.insert_bounded(4));
   CPPUNIT_ASSERT_EQUAL(4, values.front());
   CPPUNIT_ASSERT_EQUAL(values.limit(), values.size());
+}
+
+void
+test_limited_vector::test_copy_limited_func() {
+  std::vector<int> input{ 5, 2, 8, 3, 9, 1, 7 };
+
+  // The three largest odd values, doubled.
+  torrent::utils::limited_vector<int> values(3);
+  torrent::utils::copy_limited(input.begin(), input.end(), values, [](int v) -> std::optional<int> {
+    if (v % 2 == 0)
+      return std::nullopt;
+
+    return v * 2;
+  });
+
+  CPPUNIT_ASSERT(std::vector<int>(values.begin(), values.end()) == (std::vector<int>{ 18, 14, 10 }));
+
+  // Fewer matches than the limit.
+  torrent::utils::limited_vector<int> few(3);
+  torrent::utils::copy_limited(input.begin(), input.end(), few, [](int v) -> std::optional<int> {
+    if (v < 8)
+      return std::nullopt;
+
+    return v;
+  });
+
+  CPPUNIT_ASSERT(std::vector<int>(few.begin(), few.end()) == (std::vector<int>{ 9, 8 }));
 }
