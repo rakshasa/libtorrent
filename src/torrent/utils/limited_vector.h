@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <iterator>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -56,6 +57,10 @@ private:
 
 template <typename _Tp, typename _Compare, typename _Size, typename _InputIt>
 void copy_limited(_InputIt first, _InputIt last, limited_vector<_Tp, _Compare, _Size>& vec);
+
+// Copies the values func returns, skipping std::nullopt.
+template <typename _Tp, typename _Compare, typename _Size, typename _InputIt, typename _Func>
+void copy_limited(_InputIt first, _InputIt last, limited_vector<_Tp, _Compare, _Size>& vec, _Func func);
 
 //
 // Implementation:
@@ -143,6 +148,24 @@ copy_limited(_InputIt first, _InputIt last, limited_vector<_Tp, _Compare, _Size>
 
   for (; middle != last; ++middle)
     vec.insert_bounded(*middle);
+}
+
+template <typename _Tp, typename _Compare, typename _Size, typename _InputIt, typename _Func>
+void
+copy_limited(_InputIt first, _InputIt last, limited_vector<_Tp, _Compare, _Size>& vec, _Func func) {
+  vec.reduce_to_limit();
+
+  for (; first != last; ++first) {
+    std::optional<_Tp> value = func(*first);
+
+    if (!value)
+      continue;
+
+    if (vec.size() < vec.limit())
+      vec.insert_sorted(std::move(*value));
+    else
+      vec.insert_bounded(std::move(*value));
+  }
 }
 
 } // namespace torrent::utils
