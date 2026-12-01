@@ -426,7 +426,13 @@ TrackerController::do_timeout() {
 
   tracker::TrackerState::event_enum send_event = current_send_event();
 
-  if ((m_flags & (flag_promiscuous_mode | flag_requesting))) {
+  // A completed event queued while disabled is sent now, not at the next announce.
+  if (send_event == tracker::TrackerState::EVENT_COMPLETED &&
+      !(m_flags & (flag_promiscuous_mode | flag_requesting | flag_failure_mode)) &&
+      m_tracker_list->has_in_use()) {
+    send_completed_event();
+
+  } else if ((m_flags & (flag_promiscuous_mode | flag_requesting))) {
     uint32_t next_timeout = ~uint32_t();
 
     auto itr = m_tracker_list->begin();
