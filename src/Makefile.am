@@ -116,6 +116,7 @@ libtorrent_other_la_SOURCES = \
 	net/udns_library.cc \
 	net/udns_library.h \
 	net/udp_router_base.h \
+	net/udp_router_impl.h \
 	\
 	net/proxy/proxy.h \
 	net/proxy/proxy_http.cc \
