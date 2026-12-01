@@ -1,6 +1,7 @@
 #ifndef LIBTORRENT_TORRENT_UTILS_LIMITED_VECTOR_H
 #define LIBTORRENT_TORRENT_UTILS_LIMITED_VECTOR_H
 
+#include <algorithm>
 #include <functional>
 #include <iterator>
 #include <utility>
