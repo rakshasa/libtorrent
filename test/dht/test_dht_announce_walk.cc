@@ -30,6 +30,7 @@
 #include "torrent/net/socket_address.h"
 #include "torrent/object.h"
 #include "torrent/object_stream.h"
+#include "torrent/runtime/network_config.h"
 #include "torrent/runtime/network_manager.h"
 #include "torrent/runtime/socket_manager.h"
 #include "torrent/system/poll.h"
@@ -712,11 +713,13 @@ TestDhtAnnounceWalk::test_udp_router_keyed_dispatch() {
   FakeNode other(2, 0x7f000002);
   unsigned int responses = 0;
   unsigned int errors = 0;
+  unsigned int unknown = 0;
   unsigned int second_responses = 0;
   unsigned int reentrant_responses = 0;
   std::vector<torrent::DhtTransaction::key_type> multi_byte_responses;
   torrent::dht::UdpRouter router;
   torrent::utils::scope_guard close_router([&] { router.close(); });
+  router.set_unknown_callback([&](auto, auto*, auto&) { ++unknown; });
 
   router.open(AF_INET, 0);
   sockaddr_in server{};
@@ -767,7 +770,6 @@ TestDhtAnnounceWalk::test_udp_router_keyed_dispatch() {
   });
 
   auto second_key = torrent::DhtTransaction::key(address.get(), 8);
-  unsigned int second_responses = 0;
   router.connect(second_key, address, {
     prepare,
     [&](torrent::dht::UdpRouter::key_type received_key, torrent::dht::UdpRouter::buffer_type&) {
@@ -780,6 +782,7 @@ TestDhtAnnounceWalk::test_udp_router_keyed_dispatch() {
 
   send(node, 'r', std::string("\0\x09", 2));
   send(other, 'r', std::string("\0\x07", 2));
+  CPPUNIT_ASSERT_EQUAL(2u, unknown);
   CPPUNIT_ASSERT_EQUAL(0u, responses);
   CPPUNIT_ASSERT_EQUAL(0u, second_responses);
   send(node, 'r', std::string("\0\x08", 2));
@@ -807,7 +810,6 @@ TestDhtAnnounceWalk::test_udp_router_keyed_dispatch() {
     std::string("\x01\x00\x00", 3),
     std::string("\x01\x00\x00\x00", 4),
   };
-  std::vector<torrent::DhtTransaction::key_type> multi_byte_responses;
   auto no_failure = [](auto, int, int) {};
 
   for (const auto& transaction_id : transaction_ids) {
@@ -826,7 +828,6 @@ TestDhtAnnounceWalk::test_udp_router_keyed_dispatch() {
     send(node, 'r', transaction_id);
 
   auto reentrant_key = torrent::DhtTransaction::key(address.get(), 0x40);
-  unsigned int reentrant_responses = 0;
   router.connect(reentrant_key, address, {
     prepare,
     [&](auto, auto&) {
@@ -840,6 +841,7 @@ TestDhtAnnounceWalk::test_udp_router_keyed_dispatch() {
   });
   send(node, 'r', std::string("\0\x40", 2));
   send(node, 'r', std::string("\0\x40", 2));
+  CPPUNIT_ASSERT_EQUAL(4u, unknown);
 
   router.close();
   CPPUNIT_ASSERT_EQUAL(transaction_ids.size(), multi_byte_responses.size());
@@ -854,6 +856,7 @@ TestDhtAnnounceWalk::test_tracker_udp_router_dispatch() {
   FakeNode node(1);
   FakeNode other(2, 0x7f000002);
   torrent::tracker::UdpRouter router;
+  torrent::utils::scope_guard close_router([&] { router.close(); });
   router.open(AF_INET);
   CPPUNIT_ASSERT(router.is_open());
 
@@ -862,6 +865,7 @@ TestDhtAnnounceWalk::test_tracker_udp_router_dispatch() {
   CPPUNIT_ASSERT_EQUAL(0, ::getsockname(router.file_descriptor(), reinterpret_cast<sockaddr*>(&server), &server_length));
 
   uint32_t id = 0;
+  uint32_t transferred_id = 0;
   unsigned int responses = 0;
   auto address = torrent::sa_make_inet_h(INADDR_LOOPBACK, node.port());
   router.connect(torrent::sa_copy(address.get()), {
@@ -876,16 +880,86 @@ TestDhtAnnounceWalk::test_tracker_udp_router_dispatch() {
     uint32_t packet[] = {htonl(0), htonl(transaction_id)};
     std::string data(reinterpret_cast<const char*>(packet), sizeof(packet));
     CPPUNIT_ASSERT_EQUAL(static_cast<ssize_t>(data.size()), sender.send_to_port(data, ntohs(server.sin_port)));
+    pollfd ready{router.file_descriptor(), POLLIN, 0};
+    int result;
+    do {
+      result = ::poll(&ready, 1, 1000);
+    } while (result < 0 && errno == EINTR);
+    CPPUNIT_ASSERT_EQUAL(1, result);
+    CPPUNIT_ASSERT(ready.revents & POLLIN);
     static_cast<torrent::system::Event&>(router).event_read();
   };
 
   send(node, id ^ 1);
   send(other, id);
   CPPUNIT_ASSERT_EQUAL(0u, responses);
+  torrent::tracker::UdpRouter::connection_params params{
+    [](auto, auto& buffer) { buffer.write_8('x'); },
+    [&](auto received_id, auto&) { CPPUNIT_ASSERT_EQUAL(transferred_id, received_id); ++responses; return false; },
+    [](auto, int, int) { CPPUNIT_FAIL("Unexpected tracker failure"); },
+    [&](auto value) { transferred_id = value; },
+    {}
+  };
+  router.transfer(id, params);
+  CPPUNIT_ASSERT(transferred_id != 0 && transferred_id != id);
   send(node, id);
-  send(node, id);
+  CPPUNIT_ASSERT_EQUAL(0u, responses);
+  send(node, transferred_id);
+  send(node, transferred_id);
   CPPUNIT_ASSERT_EQUAL(1u, responses);
   router.close();
+}
+
+void
+TestDhtAnnounceWalk::test_udp_router_network_config() {
+  FakeNode node(1);
+  auto* config = torrent::runtime::network_config();
+  auto original_address = config->bind_inet_address_str();
+  torrent::utils::scope_guard restore_config([&] { config->set_bind_inet_address(original_address); });
+  config->set_bind_inet_address("0.0.0.0");
+
+  unsigned int dht_cancellations = 0;
+  unsigned int tracker_failures = 0;
+  uint32_t tracker_id = 0;
+  torrent::dht::UdpRouter dht_router;
+  torrent::tracker::UdpRouter tracker_router;
+  torrent::utils::scope_guard close_routers([&] { dht_router.close(); tracker_router.close(); });
+
+  dht_router.open(AF_INET, dht_port);
+  tracker_router.open(AF_INET);
+  CPPUNIT_ASSERT(dht_router.is_open());
+  CPPUNIT_ASSERT(tracker_router.is_open());
+
+  auto address = torrent::sa_make_inet_h(INADDR_LOOPBACK, node.port());
+  auto key = torrent::DhtTransaction::key(address.get(), 1);
+  dht_router.connect(key, torrent::sa_copy(address.get()), {
+    [](auto, auto& buffer) { buffer.write_8('x'); },
+    [](auto, auto&) { return true; },
+    [&](auto, int err, int) { CPPUNIT_ASSERT_EQUAL(ECANCELED, err); ++dht_cancellations; },
+    {},
+    {}
+  });
+  tracker_router.connect(torrent::sa_copy(address.get()), {
+    [](auto, auto& buffer) { buffer.write_8('x'); },
+    [](auto, auto&) { return true; },
+    [&](auto, int, int) { ++tracker_failures; },
+    [&](auto id) { tracker_id = id; },
+    {}
+  });
+
+  config->set_bind_inet_address("127.0.0.1");
+  dht_router.updated_network_config(AF_INET);
+  tracker_router.updated_network_config(AF_INET);
+
+  CPPUNIT_ASSERT(dht_router.is_open());
+  CPPUNIT_ASSERT(tracker_router.is_open());
+  CPPUNIT_ASSERT_EQUAL(dht_port, torrent::sa_port(dht_router.socket_address()));
+  CPPUNIT_ASSERT_EQUAL(std::string("127.0.0.1"), torrent::sa_addr_str(dht_router.socket_address()));
+  CPPUNIT_ASSERT_EQUAL(std::string("127.0.0.1"), torrent::sa_addr_str(tracker_router.socket_address()));
+  CPPUNIT_ASSERT_EQUAL(1u, dht_cancellations);
+  CPPUNIT_ASSERT_EQUAL(0u, tracker_failures);
+  CPPUNIT_ASSERT(!dht_router.has_connection_id(key));
+  tracker_router.disconnect(tracker_id);
 }
 
 void

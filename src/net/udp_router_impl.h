@@ -6,6 +6,7 @@
 
 #include "net/udp_router_base.h"
 #include "torrent/net/resolver.h"
+#include "torrent/runtime/network_config.h"
 #include "torrent/runtime/socket_manager.h"
 #include "torrent/system/poll.h"
 #include "torrent/system/types.h"
@@ -31,6 +32,105 @@ UdpRouterBase<Info>::create_random_engine() {
   engine.seed(seed);
 
   return engine;
+}
+
+template <typename Info>
+void
+UdpRouterBase<Info>::open_impl(int family, uint16_t port) {
+  if (is_open())
+    throw internal_error("UdpRouter::open() called but router is already open.");
+
+  if (family != AF_INET && family != AF_INET6)
+    throw internal_error("UdpRouter::open() called with unsupported family.");
+
+  m_thread = this_thread::thread();
+
+  auto [addr, device_name] = runtime::network_config()->bind_address_for_udp_connect(family);
+
+  if (addr == nullptr) {
+    UDP_ROUTER_LOG("could not open udp router : blocked or invalid bind address : family:%s", system::sa_family_enum(family));
+    return;
+  }
+
+  if (addr->sa_family != family)
+    throw internal_error("UdpRouter::open() bind address family does not match requested family.");
+
+  auto bind_address = sa_copy(addr.get());
+  fd_flags open_flags = fd_flag_datagram | fd_flag_nonblock;
+
+  if constexpr (Info::bind_port)
+    sap_set_port(bind_address, port);
+
+  if constexpr (Info::ipv6_only) {
+    if (family == AF_INET6)
+      open_flags |= fd_flag_v6only;
+  }
+
+  int fd = open_socket(family, open_flags, bind_address.get(), device_name);
+
+  if (fd == -1)
+    return;
+
+  if constexpr (Info::bind_port)
+    UDP_ROUTER_LOG("opened udp router : family:%s bind_address:%s", system::sa_family_enum(family), sa_pretty_str(bind_address.get()).c_str());
+
+  register_socket(fd, std::move(bind_address), device_name);
+
+  if constexpr (!Info::bind_port)
+    UDP_ROUTER_LOG("opened udp router : family:%s bind_address:%s", system::sa_family_enum(family), sa_pretty_str(addr.get()).c_str());
+}
+
+template <typename Info>
+void
+UdpRouterBase<Info>::close() {
+  if (!is_open())
+    return;
+
+  close_socket();
+
+  if constexpr (Info::cancel_on_close) {
+    while (!m_connections.empty())
+      disconnect_failure_unsafe(m_connections.begin(), ECANCELED, 0);
+
+    m_write_queue.clear();
+    m_timeout_queue.clear();
+  }
+
+  UDP_ROUTER_LOG("closed udp router", 0);
+}
+
+template <typename Info>
+void
+UdpRouterBase<Info>::updated_network_config(int family) {
+  assert(m_thread == this_thread::thread());
+
+  auto [bind_address, device_name] = runtime::network_config()->bind_address_for_udp_connect(family);
+
+  if (bind_address == nullptr) {
+    UDP_ROUTER_LOG("closing udp router due to invalid or blocked bind address : family:%s", system::sa_family_enum(family));
+    close();
+    return;
+  }
+
+  if (bind_address->sa_family != family && bind_address->sa_family != AF_UNSPEC)
+    throw internal_error("UdpRouter::updated_network_config() got bind address with wrong family.");
+
+  if (sa_equal(bind_address.get(), socket_address()) && device_name == socket_device_name())
+    return;
+
+  UDP_ROUTER_LOG("udp router bind address changed : old:%s new:%s", sa_pretty_str(socket_address()).c_str(), sa_pretty_str(bind_address.get()).c_str());
+
+  if constexpr (Info::bind_port) {
+    auto port = sa_port(socket_address());
+
+    close();
+
+    if (port != 0)
+      open_impl(family, port);
+  } else {
+    close();
+    open_impl(family, 0);
+  }
 }
 
 template <typename Info>
@@ -396,6 +496,46 @@ UdpRouterBase<Info>::receive_timeout() {
 
 template <typename Info>
 void
+UdpRouterBase<Info>::process_datagram(sockaddr* address, buffer_type& buffer, int bytes_read) {
+  key_type transaction_id = Info::peek_transaction_id(address, buffer);
+
+  if (transaction_id == 0) {
+    if constexpr (Info::has_unknown_callback)
+      Info::invalid_datagram(address);
+    return;
+  }
+
+  auto itr = m_connections.find(transaction_id);
+
+  if (itr == m_connections.end()) {
+    if constexpr (Info::has_unknown_callback)
+      Info::unknown_datagram(*static_cast<typename Info::router_type*>(this), transaction_id, address, buffer, bytes_read);
+    return;
+  }
+
+  if (itr->second.address == nullptr || !sa_equal(address, itr->second.address.get()))
+    return;
+
+  if constexpr (Info::has_unknown_callback)
+    Info::log_received(transaction_id, address, bytes_read);
+
+  if constexpr (Info::reentrant_process) {
+    auto process = itr->second.process;
+
+    if (process != nullptr && !process(transaction_id, buffer)) {
+      auto current = m_connections.find(transaction_id);
+
+      if (current != m_connections.end())
+        disconnect_unsafe(current);
+    }
+  } else {
+    if (!itr->second.process(transaction_id, buffer))
+      disconnect_unsafe(itr);
+  }
+}
+
+template <typename Info>
+void
 UdpRouterBase<Info>::event_read() {
   for (unsigned int count = 0; count < max_read_datagrams; ++count) {
     sa_inet_union from_sa;
@@ -420,7 +560,7 @@ UdpRouterBase<Info>::event_read() {
       continue;
 
     buffer.set_end(bytes_read);
-    Info::process_datagram(*static_cast<typename Info::router_type*>(this), &from_sa.sa, buffer, bytes_read);
+    process_datagram(&from_sa.sa, buffer, bytes_read);
   }
 }
 
