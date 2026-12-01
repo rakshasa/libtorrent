@@ -370,15 +370,21 @@ PeerConnectionBase::load_up_chunk() {
   up_chunk_preload(preload_type);
 }
 
-// Preload what the peer has asked for in the up chunk and is not yet
-// preloaded, rather than the rest of the chunk.
+// Preload what the peer has asked for in the up chunk, rather than the rest of the chunk. Once
+// preloaded, wait until the peer reaches the last preloaded block, so one call covers what it
+// asked for meanwhile.
 void
 PeerConnectionBase::up_chunk_preload(uint32_t preload_type) {
   if (preload_type == 0)
     return;
 
+  auto piece_end = m_up.piece.offset() + m_up.piece.length();
+
+  if (piece_end + m_up.piece.length() <= m_up.preload_end)
+    return;
+
   auto first = std::max(m_up.preload_end, m_up.piece.offset());
-  auto last  = std::min(m_peer_chunks.upload_queue_end(m_up.piece), m_up.chunk.chunk()->chunk_size());
+  auto last  = std::min(std::max(piece_end, m_peer_chunks.upload_queue_end(m_up.piece.index())), m_up.chunk.chunk()->chunk_size());
 
   if (last <= first)
     return;
@@ -835,17 +841,15 @@ PeerConnectionBase::up_chunk_release() {
 
 void
 PeerConnectionBase::read_request_piece(const Piece& p) {
-  auto* upload_queue = m_peer_chunks.upload_queue();
-
   if (m_up.is_choked() ||
-      upload_queue->size() >= ProtocolExtension::max_request_queue_size ||
+      m_peer_chunks.upload_queue()->size() >= ProtocolExtension::max_request_queue_size ||
       p.length() > (1 << 17)) {
     LT_LOG_PIECE_EVENTS("(up)   request_ignored  %" PRIu32 " %" PRIu32 " %" PRIu32,
                         p.index(), p.offset(), p.length());
     return;
   }
 
-  if (!upload_queue->insert_back(p)) {
+  if (!m_peer_chunks.upload_queue_insert(p)) {
     LT_LOG_PIECE_EVENTS("(up)   request_ignored  %" PRIu32 " %" PRIu32 " %" PRIu32,
                         p.index(), p.offset(), p.length());
     return;
@@ -859,7 +863,7 @@ PeerConnectionBase::read_request_piece(const Piece& p) {
 
 void
 PeerConnectionBase::read_cancel_piece(const Piece& p) {
-  if (m_peer_chunks.upload_queue()->erase(p)) {
+  if (m_peer_chunks.upload_queue_erase(p)) {
     LT_LOG_PIECE_EVENTS("(up)   cancel_requested %" PRIu32 " %" PRIu32 " %" PRIu32,
                         p.index(), p.offset(), p.length());
   } else {
@@ -870,7 +874,7 @@ PeerConnectionBase::read_cancel_piece(const Piece& p) {
 
 void
 PeerConnectionBase::write_prepare_piece() {
-  m_up.piece = m_peer_chunks.upload_queue()->pop_front();
+  m_up.piece = m_peer_chunks.upload_queue_pop_front();
 
   // Move these checks somewhere else?
   if (!m_download->file_list()->is_valid_piece(m_up.piece) ||

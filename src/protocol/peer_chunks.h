@@ -7,9 +7,11 @@
 #include "net/throttle_node.h"
 #include "torrent/bitfield.h"
 #include "torrent/data/piece.h"
+#include "torrent/exceptions.h"
 #include "torrent/rate.h"
 #include "torrent/system/scheduler.h"
 #include "torrent/utils/linked_unordered_set.h"
+#include "torrent/utils/unordered_vector.h"
 #include "utils/partial_queue.h"
 
 namespace torrent {
@@ -34,12 +36,16 @@ public:
 
   auto*               download_cache()              { return &m_downloadCache; }
 
-  auto*               upload_queue()                { return &m_uploadQueue; }
   const auto*         upload_queue() const          { return &m_uploadQueue; }
   auto*               cancel_queue()                { return &m_cancelQueue; }
 
-  // The end of what the peer has asked for in the chunk of 'piece', at least the end of 'piece'.
-  uint32_t            upload_queue_end(const Piece& piece) const;
+  bool                upload_queue_insert(const Piece& piece);
+  bool                upload_queue_erase(const Piece& piece);
+  Piece               upload_queue_pop_front();
+  void                upload_queue_clear();
+
+  // The end of the requests queued in chunk 'index', 0 if none or unknown.
+  uint32_t            upload_queue_end(uint32_t index) const;
 
   // Timer used to figure out what HAVE_PIECE messages have not been
   // sent.
@@ -63,8 +69,18 @@ private:
 
   utils::PartialQueue m_downloadCache;
 
+  struct upload_cache_entry {
+    uint32_t index;
+    uint32_t count;
+    uint32_t end;
+  };
+
+  void                upload_cache_remove(const Piece& piece);
+
   piece_list_type     m_uploadQueue;
   piece_list_type     m_cancelQueue;
+
+  utils::unordered_vector<upload_cache_entry> m_uploadCache;
 
   std::chrono::microseconds m_have_timer{};
 
@@ -74,15 +90,65 @@ private:
   ThrottleNode        m_uploadThrottle{30};
 };
 
+inline bool
+PeerChunks::upload_queue_insert(const Piece& piece) {
+  if (!m_uploadQueue.insert_back(piece))
+    return false;
+
+  auto itr = std::find_if(m_uploadCache.begin(), m_uploadCache.end(), [&piece](auto& c) { return c.index == piece.index(); });
+
+  if (itr == m_uploadCache.end()) {
+    m_uploadCache.push_back({piece.index(), 1, piece.offset() + piece.length()});
+    return true;
+  }
+
+  itr->count++;
+  itr->end = std::max(itr->end, piece.offset() + piece.length());
+  return true;
+}
+
+inline bool
+PeerChunks::upload_queue_erase(const Piece& piece) {
+  if (!m_uploadQueue.erase(piece))
+    return false;
+
+  upload_cache_remove(piece);
+  return true;
+}
+
+inline Piece
+PeerChunks::upload_queue_pop_front() {
+  auto piece = m_uploadQueue.pop_front();
+
+  upload_cache_remove(piece);
+  return piece;
+}
+
+inline void
+PeerChunks::upload_queue_clear() {
+  m_uploadQueue.clear();
+  m_uploadCache.clear();
+}
+
 inline uint32_t
-PeerChunks::upload_queue_end(const Piece& piece) const {
-  uint32_t end = piece.offset() + piece.length();
+PeerChunks::upload_queue_end(uint32_t index) const {
+  auto itr = std::find_if(m_uploadCache.begin(), m_uploadCache.end(), [index](auto& c) { return c.index == index; });
 
-  for (const auto& p : m_uploadQueue)
-    if (p.index() == piece.index())
-      end = std::max(end, p.offset() + p.length());
+  return itr != m_uploadCache.end() ? itr->end : 0;
+}
 
-  return end;
+// Removing the end while other requests remain resets it to 0, which only skips a preload.
+inline void
+PeerChunks::upload_cache_remove(const Piece& piece) {
+  auto itr = std::find_if(m_uploadCache.begin(), m_uploadCache.end(), [&piece](auto& c) { return c.index == piece.index(); });
+
+  if (itr == m_uploadCache.end())
+    throw internal_error("PeerChunks::upload_cache_remove() piece not in cache.");
+
+  if (--itr->count == 0)
+    m_uploadCache.erase(itr);
+  else if (itr->end == piece.offset() + piece.length())
+    itr->end = 0;
 }
 
 } // namespace torrent
