@@ -72,12 +72,12 @@ test_limited_vector::test_single_element() {
 }
 
 void
-test_limited_vector::test_copy_limited_func() {
+test_limited_vector::test_copy_limited_if_optional() {
   std::vector<int> input{ 5, 2, 8, 3, 9, 1, 7 };
 
   // The three largest odd values, doubled.
   torrent::utils::limited_vector<int> values(3);
-  torrent::utils::copy_limited(input.begin(), input.end(), values, [](int v) -> std::optional<int> {
+  torrent::utils::copy_limited_if_optional(input.begin(), input.end(), values, [](int v) -> std::optional<int> {
     if (v % 2 == 0)
       return std::nullopt;
 
@@ -88,7 +88,7 @@ test_limited_vector::test_copy_limited_func() {
 
   // Fewer matches than the limit.
   torrent::utils::limited_vector<int> few(3);
-  torrent::utils::copy_limited(input.begin(), input.end(), few, [](int v) -> std::optional<int> {
+  torrent::utils::copy_limited_if_optional(input.begin(), input.end(), few, [](int v) -> std::optional<int> {
     if (v < 8)
       return std::nullopt;
 

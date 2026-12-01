@@ -6,6 +6,7 @@
 #include <functional>
 #include <iterator>
 #include <optional>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -60,7 +61,7 @@ void copy_limited(_InputIt first, _InputIt last, limited_vector<_Tp, _Compare, _
 
 // Copies the values func returns, skipping std::nullopt.
 template <typename _Tp, typename _Compare, typename _Size, typename _InputIt, typename _Func>
-void copy_limited(_InputIt first, _InputIt last, limited_vector<_Tp, _Compare, _Size>& vec, _Func func);
+void copy_limited_if_optional(_InputIt first, _InputIt last, limited_vector<_Tp, _Compare, _Size>& vec, _Func func);
 
 //
 // Implementation:
@@ -147,11 +148,13 @@ copy_limited(_InputIt first, _InputIt last, limited_vector<_Tp, _Compare, _Size>
 
 template <typename _Tp, typename _Compare, typename _Size, typename _InputIt, typename _Func>
 void
-copy_limited(_InputIt first, _InputIt last, limited_vector<_Tp, _Compare, _Size>& vec, _Func func) {
+copy_limited_if_optional(_InputIt first, _InputIt last, limited_vector<_Tp, _Compare, _Size>& vec, _Func func) {
   vec.reduce_to_limit();
 
   for (; first != last; ++first) {
-    std::optional<_Tp> value = func(*first);
+    decltype(auto) value = func(*first);
+
+    static_assert(std::is_same_v<decltype(value), std::optional<_Tp>>);
 
     if (!value)
       continue;
