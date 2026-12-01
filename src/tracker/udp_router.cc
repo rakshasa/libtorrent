@@ -35,84 +35,11 @@ UdpRouterInfo::empty_write() {
 void
 UdpRouterInfo::log_write(const sockaddr*, int) {}
 
-void
-UdpRouterInfo::process_datagram(UdpRouter& router, sockaddr* address, ProtocolBuffer<2048>& buffer, int) {
-  router.process_datagram(address, buffer);
-}
-
 UdpRouter::UdpRouter()
   : m_random_engine(create_random_engine()) {}
 
 UdpRouter::~UdpRouter() {
   // this_thread::resolver()->cancel(m_resolver_callback_id);
-}
-
-void
-UdpRouter::open(int family) {
-  if (is_open())
-    throw internal_error("UdpRouter::open() called but router is already open.");
-
-  if (family != AF_INET && family != AF_INET6)
-    throw internal_error("UdpRouter::open() called with unsupported family.");
-
-  m_thread = this_thread::thread();
-
-  auto [bind_address, device_name] = runtime::network_config()->bind_address_for_udp_connect(family);
-
-  if (bind_address == nullptr) {
-    LT_LOG("could not open udp router : blocked or invalid bind address : family:%s", system::sa_family_enum(family));
-    return;
-  }
-
-  if (bind_address->sa_family != family)
-    throw internal_error("UdpRouter::open() bind address family does not match requested family.");
-
-  int fd = open_socket(family, fd_flag_datagram | fd_flag_nonblock, bind_address.get(), device_name);
-
-  if (fd == -1)
-    return;
-
-  register_socket(fd, sa_copy(bind_address.get()), device_name);
-
-  LT_LOG("opened udp router : family:%s bind_address:%s", system::sa_family_enum(family), sa_pretty_str(bind_address.get()).c_str());
-}
-
-void
-UdpRouter::close() {
-  if (!is_open())
-    return;
-
-  close_socket();
-
-  // TODO: Do we just let timeout expire connections, or do we send errors?
-
-  // TODO: Send error to all?
-
-  LT_LOG("closed udp router", 0);
-}
-
-void
-UdpRouter::updated_network_config(int family) {
-  assert(m_thread == this_thread::thread());
-
-  auto [bind_address, device_name] = runtime::network_config()->bind_address_for_udp_connect(family);
-
-  if (bind_address == nullptr) {
-    LT_LOG("closing udp router due to invalid or blocked bind address : family:%s", system::sa_family_enum(family));
-    close();
-    return;
-  }
-
-  if (bind_address->sa_family != family && bind_address->sa_family != AF_UNSPEC)
-    throw internal_error("UdpRouter::updated_network_config() got bind address with wrong family.");
-
-  if (sa_equal(bind_address.get(), socket_address()) && device_name == socket_device_name())
-    return;
-
-  LT_LOG("udp router bind address changed : old:%s new:%s", sa_pretty_str(socket_address()).c_str(), sa_pretty_str(bind_address.get()).c_str());
-
-  close();
-  open(family);
 }
 
 void
@@ -155,26 +82,6 @@ UdpRouter::connect(const std::string hostname, uint16_t port, connection_params 
     };
 
   this_thread::resolver()->resolve_both(m_resolver_callback_id, hostname, router_family(), std::move(fn));
-}
-
-void
-UdpRouter::transfer(key_type id, connection_params params) {
-  assert(m_thread == this_thread::thread());
-
-  auto itr = m_connections.find(id);
-
-  if (itr == m_connections.end())
-    throw internal_error("UdpRouter::transfer_connection() called with invalid connection ID.");
-
-  if (itr->second.address == nullptr)
-    throw internal_error("UdpRouter::transfer_connection() called but connection does not have an address.");
-
-  auto new_itr = connect_unsafe(std::move(itr->second.address), params);
-
-  // connect_unsafe inserts into m_connections, which invalidates iterators when it rehashes.
-  disconnect_unsafe(m_connections.find(id));
-
-  try_write_with_queues(new_itr->first, &new_itr->second);
 }
 
 UdpRouter::connection_map::iterator
@@ -269,8 +176,8 @@ UdpRouter::resolved_hostname(key_type id, uint16_t port, c_sin_shared_ptr& sin, 
 }
 
 
-UdpRouter::key_type
-UdpRouter::peek_transaction_id(buffer_type& buffer) const {
+UdpRouterInfo::key_type
+UdpRouterInfo::peek_transaction_id(const sockaddr*, ProtocolBuffer<2048>& buffer) {
   if (buffer.size_end() < 8)
     return 0;
 
@@ -280,35 +187,6 @@ UdpRouter::peek_transaction_id(buffer_type& buffer) const {
 
   buffer.reset_position();
   return transaction_id;
-}
-
-void
-UdpRouter::process_datagram(sockaddr* address, buffer_type& buffer) {
-  key_type transaction_id = peek_transaction_id(buffer);
-
-  if (transaction_id == 0) {
-    // LT_LOG("received datagram with invalid transaction ID : address:%s", sa_pretty_str(address).c_str());
-    return;
-  }
-
-  // It's quicker to do transaction-id lookup and then verify the address.
-  auto itr = m_connections.find(transaction_id);
-
-  if (itr == m_connections.end()) {
-    // LT_LOG("received datagram with unknown transaction ID : address:%s transaction_id:%" PRIx32, sa_pretty_str(address).c_str(), transaction_id);
-    return;
-  }
-
-  // While the id is random, the tracker can still send brute-force it so check that we're did not
-  // disconnect before hostname resolved.
-  if (itr->second.address == nullptr)
-    return;
-
-  if (!sa_equal(address, itr->second.address.get()))
-    return;
-
-  if (!itr->second.process(transaction_id, buffer))
-    disconnect_unsafe(itr);
 }
 
 } // namespace torrent::tracker
