@@ -25,33 +25,35 @@ namespace torrent::net {
 template <typename Info>
 class UdpRouterBase : public SocketDatagram {
 public:
-  using key_type         = typename Info::key_type;
+  using key_type          = typename Info::key_type;
   using connection_params = typename Info::connection_params;
-  using buffer_type      = ProtocolBuffer<2048>;
-  using random_engine    = std::independent_bits_engine<std::mt19937, std::numeric_limits<key_type>::digits, key_type>;
-  using prepare_func     = std::function<void(key_type, buffer_type&)>;
-  using process_func     = std::function<bool(key_type, buffer_type&)>;
-  using failure_func     = std::function<void(key_type, int, int)>;
-  using unknown_func     = std::function<void(key_type, sockaddr*, buffer_type&)>;
-  using connected_func   = std::function<void(key_type)>;
-  using packet_sent_func = std::function<void(key_type)>;
-  using timeout_func     = std::function<bool(key_type, unsigned int)>;
+
+  using buffer_type       = ProtocolBuffer<2048>;
+  using random_engine     = std::independent_bits_engine<std::mt19937, std::numeric_limits<key_type>::digits, key_type>;
+
+  using prepare_func      = std::function<void(key_type, buffer_type&)>;
+  using process_func      = std::function<bool(key_type, buffer_type&)>;
+  using failure_func      = std::function<void(key_type, int, int)>;
+  using unknown_func      = std::function<void(key_type, sockaddr*, buffer_type&)>;
+  using connected_func    = std::function<void(key_type)>;
+  using packet_sent_func  = std::function<void(key_type)>;
+  using timeout_func      = std::function<bool(key_type, unsigned int)>;
 
   static constexpr size_t       max_retries        = 3;
   static constexpr unsigned int max_read_datagrams = 64;
 
   UdpRouterBase();
+
   const char*         type_name() const override;
+
   bool                has_connection_id(key_type id) const;
-  template <typename T = Info>
-  void                set_unknown_callback(unknown_func fn);
 
   template <typename T = Info>
   void                open(int family);
   template <typename T = Info>
   void                open(int family, uint16_t port);
+
   void                close();
-  void                updated_network_config(int family);
 
   template <typename T = Info>
   void                connect(key_type id, c_sa_shared_ptr address, connection_params params);
@@ -65,6 +67,11 @@ public:
 
   void                disconnect(key_type id);
   void                try_disconnect(key_type id);
+
+  void                updated_network_config(int family);
+
+  template <typename T = Info>
+  void                set_unknown_callback(unknown_func fn);
 
 protected:
   static random_engine create_random_engine();
@@ -92,20 +99,24 @@ protected:
   using write_queue_type   = std::deque<std::pair<key_type, connection_info*>>;
   using timeout_queue_type = utils::list_buckets<std::tuple<key_type, std::chrono::seconds, connection_info*>, max_retries>;
 
-  void                     connect_address(key_type id, c_sa_shared_ptr address, connection_params params);
-  void                     connect_hostname(const std::string& hostname, uint16_t port, connection_params params);
+  void                              connect_address(key_type id, c_sa_shared_ptr address, connection_params params);
+  void                              connect_hostname(const std::string& hostname, uint16_t port, connection_params params);
   typename connection_map::iterator connect_unsafe(key_type id, c_sa_shared_ptr address, connection_params params);
-  void                     resolved_hostname(key_type id, uint16_t port, c_sin_shared_ptr& sin, int err, c_sin6_shared_ptr& sin6, int err6);
+
+  void                resolved_hostname(key_type id, uint16_t port, c_sin_shared_ptr& sin, int err, c_sin6_shared_ptr& sin6, int err6);
 
   void                disconnect_unsafe(typename connection_map::iterator itr);
   void                disconnect_and_clear_unsafe(typename connection_map::iterator itr);
   void                disconnect_failure_unsafe(typename connection_map::iterator itr, int errno_err, int gai_err);
 
   int                 router_family() const { return socket_address()->sa_family; }
+
   void                open_impl(int family, uint16_t port);
   int                 open_socket(int family, fd_flags flags, const sockaddr* bind_address, const std::string& device_name);
+
   void                register_socket(int fd, sa_unique_ptr bind_address, const std::string& device_name);
   void                close_socket();
+
   void                validate_address(const c_sa_shared_ptr& address) const;
 
   bool                try_write_with_queues(key_type id, connection_info* info);
@@ -118,19 +129,25 @@ protected:
 
   unsigned int        next_timeout_bucket() const;
   void                receive_timeout();
+
   void                process_datagram(sockaddr* address, buffer_type& buffer, int bytes_read);
+
   void                event_read() override;
   void                event_write() override;
   void                event_error() override;
 
-  system::Thread*       m_thread{};
-  connection_map        m_connections;
-  write_queue_type      m_write_queue;
-  timeout_queue_type    m_timeout_queue;
+  system::Thread*        m_thread{};
+
+  connection_map         m_connections;
+  write_queue_type       m_write_queue;
+  timeout_queue_type     m_timeout_queue;
+
   system::SchedulerEntry m_task_timeout;
-  system::callback_id   m_resolver_callback_id;
-  random_engine         m_random_engine;
-  [[no_unique_address]] std::conditional_t<Info::supports_unknown_callback, unknown_func, unused_unknown_callback> m_unknown_callback;
+
+  system::callback_id    m_resolver_callback_id;
+  random_engine          m_random_engine;
+
+  unknown_func           m_unknown_callback;
 };
 
 template <typename Info>

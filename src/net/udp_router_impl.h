@@ -14,6 +14,7 @@
 
 #define LT_UR_LOG(log_fmt, ...) \
   lt_log_print(Info::log_group, "udp-router : " log_fmt, __VA_ARGS__)
+
 #define LT_UR_LOG_DEBUG(log_fmt, ...) \
   do { if constexpr (Info::use_debug_logging) \
     lt_log_print(Info::log_group, "udp-router : " log_fmt, __VA_ARGS__) } while (false)
@@ -24,7 +25,9 @@ template <typename Info>
 UdpRouterBase<Info>::UdpRouterBase()
   : m_resolver_callback_id(system::make_callback_id()),
     m_random_engine(create_random_engine()) {
+
   m_task_timeout.slot() = [this] { receive_timeout(); };
+
   if constexpr (Info::supports_unknown_callback)
     m_unknown_callback = [](auto, auto, auto&) {};
 }
@@ -62,8 +65,8 @@ UdpRouterBase<Info>::open_impl(int family, uint16_t port) {
   if (addr->sa_family != family)
     throw internal_error("UdpRouter::open() bind address family does not match requested family.");
 
-  auto bind_address = sa_copy(addr.get());
-  fd_flags open_flags = fd_flag_datagram | fd_flag_nonblock;
+  auto     bind_address = sa_copy(addr.get());
+  fd_flags open_flags   = fd_flag_datagram | fd_flag_nonblock;
 
   if constexpr (Info::use_bind_port)
     sap_set_port(bind_address, port);
@@ -78,13 +81,9 @@ UdpRouterBase<Info>::open_impl(int family, uint16_t port) {
   if (fd == -1)
     return;
 
-  if constexpr (Info::use_bind_port)
-    LT_UR_LOG("opened udp router : family:%s bind_address:%s", system::sa_family_enum(family), sa_pretty_str(bind_address.get()).c_str());
+  LT_UR_LOG("opened udp router : family:%s bind_address:%s", system::sa_family_enum(family), sa_pretty_str(bind_address.get()).c_str());
 
   register_socket(fd, std::move(bind_address), device_name);
-
-  if constexpr (!Info::use_bind_port)
-    LT_UR_LOG("opened udp router : family:%s bind_address:%s", system::sa_family_enum(family), sa_pretty_str(addr.get()).c_str());
 }
 
 template <typename Info>
@@ -95,6 +94,7 @@ UdpRouterBase<Info>::close() {
 
   close_socket();
 
+  // TODO: This likely should be done always.
   if constexpr (Info::use_cancel_on_close) {
     while (!m_connections.empty())
       disconnect_failure_unsafe(m_connections.begin(), ECANCELED, 0);
@@ -134,6 +134,7 @@ UdpRouterBase<Info>::updated_network_config(int family) {
 
     if (port != 0)
       open_impl(family, port);
+
   } else {
     close();
     open_impl(family, 0);
@@ -212,6 +213,7 @@ UdpRouterBase<Info>::connect_unsafe(key_type id, c_sa_shared_ptr address, connec
       if (itr->second.prepare != nullptr || itr->second.failure != nullptr)
         throw internal_error("UdpRouter::connect_unsafe() called with an existing connection ID that has callbacks set.");
     }
+
   } else {
     while (true) {
       id = m_random_engine();
@@ -232,9 +234,10 @@ UdpRouterBase<Info>::connect_unsafe(key_type id, c_sa_shared_ptr address, connec
   itr->second.prepare     = std::move(params.prepare);
   itr->second.process     = std::move(params.process);
   itr->second.failure     = std::move(params.failure);
+  itr->second.packet_sent = std::move(params.packet_sent);
+
   if constexpr (Info::supports_timeout_callback)
     itr->second.timeout   = std::move(params.timeout);
-  itr->second.packet_sent = std::move(params.packet_sent);
 
   if constexpr (Info::supports_connected_callback)
     params.connected(itr->first);
@@ -303,8 +306,7 @@ template <typename Info>
 void
 UdpRouterBase<Info>::disconnect(key_type id) {
   assert(m_thread == this_thread::thread());
-  if constexpr (Info::require_nonzero_id)
-    assert(id != 0);
+  assert(!Info::require_nonzero_id || id != 0);
 
   auto itr = m_connections.find(id);
 
@@ -318,8 +320,7 @@ template <typename Info>
 void
 UdpRouterBase<Info>::try_disconnect(key_type id) {
   assert(m_thread == this_thread::thread());
-  if constexpr (Info::require_nonzero_id)
-    assert(id != 0);
+  assert(!Info::require_nonzero_id || id != 0);
 
   auto itr = m_connections.find(id);
 
@@ -341,14 +342,14 @@ UdpRouterBase<Info>::open_socket(int family, fd_flags flags, const sockaddr* bin
 
   if (!device_name.empty() && !fd_bind_to_device(fd, device_name.c_str(), family)) {
     LT_UR_LOG("opening router failed : bind to device failed : family:%s device:%s errno:%s",
-                   system::sa_family_enum(family), device_name.c_str(), system::errno_enum_str(errno).c_str());
+              system::sa_family_enum(family), device_name.c_str(), system::errno_enum_str(errno).c_str());
     fd_close(fd);
     return -1;
   }
 
   if (!fd_bind(fd, bind_address)) {
     LT_UR_LOG("opening router failed : bind failed : family:%s bind_address:%s errno:%s",
-                   system::sa_family_enum(family), sa_pretty_str(bind_address).c_str(), system::errno_enum_str(errno).c_str());
+              system::sa_family_enum(family), sa_pretty_str(bind_address).c_str(), system::errno_enum_str(errno).c_str());
     fd_close(fd);
     return -1;
   }
@@ -674,8 +675,10 @@ UdpRouterBase<Info>::process_datagram(sockaddr* address, buffer_type& buffer, [[
 
   if (itr == m_connections.end()) {
     LT_UR_LOG_DEBUG("received unknown datagram : id:%" PRIx64 " bytes:%d address:%s", static_cast<uint64_t>(transaction_id), bytes_read, sa_pretty_str(address).c_str());
+
     if constexpr (Info::supports_unknown_callback)
       m_unknown_callback(transaction_id, address, buffer);
+
     return;
   }
 
@@ -693,6 +696,7 @@ UdpRouterBase<Info>::process_datagram(sockaddr* address, buffer_type& buffer, [[
       if (current != m_connections.end())
         disconnect_unsafe(current);
     }
+
   } else {
     if (!itr->second.process(transaction_id, buffer))
       disconnect_unsafe(itr);
