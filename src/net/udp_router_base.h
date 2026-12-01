@@ -26,6 +26,7 @@ template <typename Info>
 class UdpRouterBase : public SocketDatagram {
 public:
   using key_type         = typename Info::key_type;
+  using connection_params = typename Info::connection_params;
   using buffer_type      = ProtocolBuffer<2048>;
   using random_engine    = std::independent_bits_engine<std::mt19937, std::numeric_limits<key_type>::digits, key_type>;
   using prepare_func     = std::function<void(key_type, buffer_type&)>;
@@ -45,6 +46,13 @@ public:
   void                open(int family, uint16_t port);
   void                close();
   void                updated_network_config(int family);
+
+  template <typename T = Info>
+  void                connect(key_type id, c_sa_shared_ptr address, connection_params params);
+  template <typename T = Info>
+  void                connect(c_sa_shared_ptr address, connection_params params);
+  template <typename T = Info>
+  void                connect(const std::string hostname, uint16_t port, connection_params params);
 
   template <typename T = Info>
   void                transfer(key_type id, typename T::connection_params params);
@@ -75,6 +83,11 @@ protected:
   using connection_map     = std::unordered_map<key_type, connection_info>;
   using write_queue_type   = std::deque<std::pair<key_type, connection_info*>>;
   using timeout_queue_type = utils::list_buckets<std::tuple<key_type, std::chrono::seconds, connection_info*>, max_retries>;
+
+  void                     connect_address(key_type id, c_sa_shared_ptr address, connection_params params);
+  void                     connect_hostname(const std::string& hostname, uint16_t port, connection_params params);
+  typename connection_map::iterator connect_unsafe(key_type id, c_sa_shared_ptr address, connection_params params);
+  void                     resolved_hostname(key_type id, uint16_t port, c_sin_shared_ptr& sin, int err, c_sin6_shared_ptr& sin6, int err6);
 
   void                disconnect_unsafe(typename connection_map::iterator itr);
   void                disconnect_and_clear_unsafe(typename connection_map::iterator itr);
@@ -108,6 +121,7 @@ protected:
   timeout_queue_type    m_timeout_queue;
   system::SchedulerEntry m_task_timeout;
   system::callback_id   m_resolver_callback_id;
+  random_engine         m_random_engine;
 };
 
 template <typename Info>
@@ -129,6 +143,30 @@ UdpRouterBase<Info>::open(int family, uint16_t port) {
 template <typename Info>
 template <typename T>
 inline void
+UdpRouterBase<Info>::connect(key_type id, c_sa_shared_ptr address, connection_params params) {
+  static_assert(Info::external_transaction_id && std::is_same_v<T, Info>, "This router generates transaction IDs.");
+  connect_address(id, std::move(address), std::move(params));
+}
+
+template <typename Info>
+template <typename T>
+inline void
+UdpRouterBase<Info>::connect(c_sa_shared_ptr address, connection_params params) {
+  static_assert(!Info::external_transaction_id && std::is_same_v<T, Info>, "This router requires a transaction ID.");
+  connect_address(0, std::move(address), std::move(params));
+}
+
+template <typename Info>
+template <typename T>
+inline void
+UdpRouterBase<Info>::connect(const std::string hostname, uint16_t port, connection_params params) {
+  static_assert(Info::supports_hostname && std::is_same_v<T, Info>, "This router does not support hostname lookup.");
+  connect_hostname(hostname, port, std::move(params));
+}
+
+template <typename Info>
+template <typename T>
+inline void
 UdpRouterBase<Info>::transfer(key_type id, typename T::connection_params params) {
   static_assert(Info::supports_transfer && std::is_same_v<T, Info>, "This router does not support transfer.");
   if constexpr (Info::supports_transfer) {
@@ -142,8 +180,7 @@ UdpRouterBase<Info>::transfer(key_type id, typename T::connection_params params)
     if (itr->second.address == nullptr)
       throw internal_error("UdpRouter::transfer_connection() called but connection does not have an address.");
 
-    auto& router = *static_cast<typename Info::router_type*>(this);
-    auto new_itr = router.connect_unsafe(std::move(itr->second.address), params);
+    auto new_itr = connect_unsafe(0, std::move(itr->second.address), params);
 
     // connect_unsafe inserts into m_connections, which invalidates iterators when it rehashes.
     disconnect_unsafe(m_connections.find(id));
