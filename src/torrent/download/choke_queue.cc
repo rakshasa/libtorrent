@@ -298,19 +298,17 @@ choke_queue::rotate_upload_entry(group_entry* entry) {
   if (entry->unchoked()->size() < entry->max_slots() || entry->queued()->empty())
     return 0;
 
-  auto     now = this_thread::cached_time();
-  uint32_t max = std::min<uint32_t>(rotate_count(entry->max_slots()), entry->queued()->size());
+  auto now        = this_thread::cached_time();
+  auto max_rotate = std::min<uint32_t>(rotate_count(entry->max_slots()), entry->queued()->size());
 
-  if (max == 0)
+  if (max_rotate == 0)
     return 0;
 
-  using taker_type = std::pair<uint64_t, PeerConnectionBase*>;
+  auto slower = [](const auto& a, const auto& b) { return a.first < b.first; };
 
-  auto slower = [](const taker_type& a, const taker_type& b) { return a.first < b.first; };
+  utils::limited_vector<std::pair<uint64_t, PeerConnectionBase*>, decltype(slower)> slowest(max_rotate, slower);
 
-  utils::limited_vector<taker_type, decltype(slower)> slowest(max, slower);
-
-  utils::copy_limited(entry->unchoked()->begin(), entry->unchoked()->end(), slowest, [now](const value_type& holder) -> std::optional<taker_type> {
+  utils::copy_limited_if_optional(entry->unchoked()->begin(), entry->unchoked()->end(), slowest, [now](const value_type& holder) -> std::optional<decltype(slowest)::value_type> {
     auto pcb = holder.connection;
 
     if (pcb->up_choke()->time_last_choke() + rotate_grace > now)
@@ -319,7 +317,7 @@ choke_queue::rotate_upload_entry(group_entry* entry) {
     if (pcb->peer_chunks()->download_throttle()->rate()->rate() != 0)
       return std::nullopt;
 
-    return taker_type{ pcb->peer_chunks()->upload_throttle()->rate()->rate(), pcb };
+    return std::pair{ pcb->peer_chunks()->upload_throttle()->rate()->rate(), pcb };
   });
 
   if (slowest.empty())
