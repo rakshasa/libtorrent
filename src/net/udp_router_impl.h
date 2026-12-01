@@ -7,10 +7,13 @@
 
 #include "net/udp_router_base.h"
 #include "torrent/net/resolver.h"
+#include "torrent/net/socket_address.h"
 #include "torrent/runtime/network_config.h"
 #include "torrent/runtime/socket_manager.h"
+#include "torrent/system/callbacks.h"
 #include "torrent/system/poll.h"
 #include "torrent/system/types.h"
+#include "torrent/utils/log.h"
 
 #define LT_UR_LOG(log_fmt, ...) \
   lt_log_print(Info::log_group, "udp-router : " log_fmt, __VA_ARGS__)

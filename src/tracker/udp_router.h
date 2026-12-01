@@ -2,6 +2,7 @@
 #define LIBTORRENT_TRACKER_UDP_ROUTER_H
 
 #include "net/udp_router_base.h"
+#include "torrent/utils/log.h"
 
 namespace torrent::tracker {
 

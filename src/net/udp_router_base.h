@@ -4,7 +4,6 @@
 #include <cassert>
 #include <deque>
 #include <functional>
-#include <list>
 #include <limits>
 #include <random>
 #include <type_traits>
@@ -14,11 +13,8 @@
 #include "net/socket_datagram.h"
 #include "torrent/exceptions.h"
 #include "torrent/net/fd.h"
-#include "torrent/net/socket_address.h"
-#include "torrent/system/callbacks.h"
 #include "torrent/system/scheduler.h"
 #include "torrent/utils/list_buckets.h"
-#include "torrent/utils/log.h"
 
 namespace torrent::net {
 
