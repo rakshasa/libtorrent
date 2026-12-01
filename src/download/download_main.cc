@@ -11,6 +11,7 @@
 #include "download/chunk_selector.h"
 #include "download/chunk_statistics.h"
 #include "download/download_wrapper.h"
+#include "download/stall_watch.h"
 #include "protocol/extensions.h"
 #include "protocol/handshake_manager.h"
 #include "protocol/initial_seed.h"
@@ -164,6 +165,9 @@ void DownloadMain::start(int flags) {
   info()->set_flags(DownloadInfo::flag_active);
   chunk_list()->set_flags(ChunkList::flag_active);
 
+  if (!info()->is_meta_download() && !file_list()->is_done())
+    m_stall_watch = std::make_unique<StallWatch>();
+
   m_delegator.set_aggressive(false);
   update_endgame();
 
@@ -184,6 +188,8 @@ DownloadMain::stop() {
 
   m_slot_stop_handshakes(this);
   connection_list()->erase_remaining(connection_list()->begin(), ConnectionList::disconnect_available);
+
+  stop_stall_watch();
 
   m_initial_seeding.reset();
 
@@ -317,6 +323,32 @@ DownloadMain::receive_connect_peers() {
     if (connection_list()->find(&sa.sa) == connection_list()->end())
       m_slot_start_handshake(&sa.sa, this);
   }
+}
+
+void
+DownloadMain::update_idle_peers() {
+  if (m_stall_watch == nullptr)
+    return;
+
+  auto idle_timeout = [this](bool stalled) {
+    // Below min the download dials by itself, and a small swarm keeps every peer.
+    if (connection_list()->size() < connection_list()->min_size())
+      return std::chrono::seconds{};
+
+    return stalled ? idle_peer_timeout_stalled : idle_peer_timeout;
+  };
+
+  bool stalled = m_stall_watch->update(info()->down_rate()->total());
+
+  info()->change_flags(DownloadInfo::flag_stalled, stalled);
+  info()->set_peer_idle_timeout(idle_timeout(stalled));
+}
+
+void
+DownloadMain::stop_stall_watch() {
+  info()->unset_flags(DownloadInfo::flag_stalled);
+  info()->set_peer_idle_timeout(std::chrono::seconds{});
+  m_stall_watch.reset();
 }
 
 void

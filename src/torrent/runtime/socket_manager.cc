@@ -394,7 +394,9 @@ SocketManager::open_event_or_cleanup(system::Event* event, category_t category, 
     LT_LOG("open_event_or_cleanup() : %s:%s : cannot open socket, max open sockets reached",
            this_thread::thread()->name(), event->type_name());
 
-    cleanup(false);
+    if (cleanup)
+      cleanup(false);
+
     return false;
   }
 
@@ -403,7 +405,9 @@ SocketManager::open_event_or_cleanup(system::Event* event, category_t category, 
   if (!event->is_open()) {
     LT_LOG("open_event_or_cleanup() : %s:%s : failed to open socket", this_thread::thread()->name(), event->type_name());
 
-    cleanup(true);
+    if (cleanup)
+      cleanup(true);
+
     return false;
   }
 
