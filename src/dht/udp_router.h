@@ -20,21 +20,22 @@ struct UdpRouterInfo {
     std::function<void(key_type)> packet_sent;
   };
 
-  static constexpr int  log_group          = LOG_DHT_ROUTER;
-  static constexpr bool require_nonzero_id = true;
-  static constexpr bool bind_port          = true;
-  static constexpr bool ipv6_only          = true;
-  static constexpr bool cancel_on_close    = true;
-  static constexpr bool supports_transfer  = false;
-  static constexpr bool has_unknown_callback = true;
-  static constexpr bool reentrant_process  = true;
+  static constexpr int  log_group                   = LOG_DHT_ROUTER;
+  static constexpr bool require_nonzero_id          = true;
+  static constexpr bool bind_port                   = true;
+  static constexpr bool ipv6_only                   = true;
+  static constexpr bool cancel_on_close             = true;
+  static constexpr bool supports_transfer           = false;
+  static constexpr bool supports_hostname           = false;
+  static constexpr bool supports_connected_callback = false;
+  static constexpr bool supports_timeout_callback   = true;
+  static constexpr bool external_transaction_id     = true;
+  static constexpr bool has_unknown_callback        = true;
+  static constexpr bool reentrant_process           = true;
 
   static int          empty_write();
-  static void         log_write(const sockaddr* address, int bytes_written);
   static key_type     peek_transaction_id(const sockaddr* address, ProtocolBuffer<2048>& buffer);
-  static void         invalid_datagram(const sockaddr* address);
-  static void         unknown_datagram(UdpRouter& router, key_type id, sockaddr* address, ProtocolBuffer<2048>& buffer, int bytes_read);
-  static void         log_received(key_type id, const sockaddr* address, int bytes_read);
+  static void         unknown_datagram(UdpRouter& router, key_type id, sockaddr* address, buffer_type& buffer);
 };
 
 class UdpRouter : public net::UdpRouterBase<UdpRouterInfo> {
@@ -63,18 +64,13 @@ public:
   // When process_fn is called, return false to disconnect and true to do nothing. (E.g. unknown
   // packet or transferred connection)
 
-  void                connect(key_type id, c_sa_shared_ptr address, connection_params params);
-
 private:
   friend struct UdpRouterInfo;
   UdpRouter(const UdpRouter&) = delete;
   UdpRouter& operator=(const UdpRouter&) = delete;
 
-  connection_map::iterator connect_unsafe(key_type id, c_sa_shared_ptr address, connection_params params);
-
   // TODO: Change Thread/Scheduler callbacks to use deque, and create callback handles.
 
-  random_engine         m_random_engine;
   unknown_func          m_unknown_callback;
 };
 

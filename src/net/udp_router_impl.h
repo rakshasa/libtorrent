@@ -3,6 +3,7 @@
 
 #include <cassert>
 #include <cerrno>
+#include <cinttypes>
 
 #include "net/udp_router_base.h"
 #include "torrent/net/resolver.h"
@@ -13,12 +14,15 @@
 
 #define UDP_ROUTER_LOG(log_fmt, ...) \
   lt_log_print(Info::log_group, "udp-router : " log_fmt, __VA_ARGS__)
+#define LT_LOG_DEBUG(log_fmt, ...) \
+  lt_log_print(Info::log_group, "udp-router : " log_fmt, __VA_ARGS__)
 
 namespace torrent::net {
 
 template <typename Info>
 UdpRouterBase<Info>::UdpRouterBase()
-  : m_resolver_callback_id(system::make_callback_id()) {
+  : m_resolver_callback_id(system::make_callback_id()),
+    m_random_engine(create_random_engine()) {
   m_task_timeout.slot() = [this] { receive_timeout(); };
 }
 
@@ -131,6 +135,165 @@ UdpRouterBase<Info>::updated_network_config(int family) {
     close();
     open_impl(family, 0);
   }
+}
+
+template <typename Info>
+void
+UdpRouterBase<Info>::connect_address(key_type id, c_sa_shared_ptr address, connection_params params) {
+  if (!is_open())
+    return;
+
+  assert(m_thread == this_thread::thread());
+  validate_address(address);
+
+  auto itr = connect_unsafe(id, std::move(address), params);
+
+  try_write_with_queues(itr->first, &itr->second);
+}
+
+template <typename Info>
+void
+UdpRouterBase<Info>::connect_hostname(const std::string& hostname, uint16_t port, connection_params params) {
+  if constexpr (Info::supports_hostname) {
+    if (!is_open())
+      return;
+
+    assert(m_thread == this_thread::thread());
+    assert(!hostname.empty());
+    assert(port != 0);
+
+    auto [sa, sa_compatible] = sa_lookup_numeric(hostname, router_family());
+
+    if (!sa_compatible)
+      return;
+
+    if (sa != nullptr) {
+      sap_set_port(sa, port);
+      connect_address(0, std::move(sa), params);
+      return;
+    }
+
+    auto itr = connect_unsafe(0, nullptr, params);
+
+    auto fn = [this, id = itr->first, port](c_sin_shared_ptr sin, int err, c_sin6_shared_ptr sin6, int err6) {
+        resolved_hostname(id, port, sin, err, sin6, err6);
+      };
+
+    this_thread::resolver()->resolve_both(m_resolver_callback_id, hostname, router_family(), std::move(fn));
+  }
+}
+
+template <typename Info>
+typename UdpRouterBase<Info>::connection_map::iterator
+UdpRouterBase<Info>::connect_unsafe(key_type id, c_sa_shared_ptr address, connection_params params) {
+  assert(is_open());
+  assert(address == nullptr || address->sa_family == router_family());
+  assert(params.prepare);
+  assert(params.failure);
+
+  if constexpr (Info::supports_connected_callback) {
+    assert(params.process);
+    assert(params.connected);
+  }
+
+  typename connection_map::iterator itr;
+
+  if constexpr (Info::external_transaction_id) {
+    auto [new_itr, inserted] = m_connections.try_emplace(id, connection_info{});
+    itr = new_itr;
+
+    if (!inserted) {
+      if (itr->second.address != nullptr)
+        throw internal_error("UdpRouter::connect_unsafe() called with an existing connection ID that is already connected.");
+
+      if (itr->second.prepare != nullptr || itr->second.failure != nullptr)
+        throw internal_error("UdpRouter::connect_unsafe() called with an existing connection ID that has callbacks set.");
+    }
+  } else {
+    while (true) {
+      id = m_random_engine();
+
+      if (id == 0)
+        continue;
+
+      auto [new_itr, inserted] = m_connections.try_emplace(id, connection_info{});
+
+      if (inserted) {
+        itr = new_itr;
+        break;
+      }
+    }
+  }
+
+  itr->second.address     = std::move(address);
+  itr->second.prepare     = std::move(params.prepare);
+  itr->second.process     = std::move(params.process);
+  itr->second.failure     = std::move(params.failure);
+  if constexpr (Info::supports_timeout_callback)
+    itr->second.timeout   = std::move(params.timeout);
+  itr->second.packet_sent = std::move(params.packet_sent);
+
+  if constexpr (Info::supports_connected_callback)
+    params.connected(itr->first);
+
+  return itr;
+}
+
+template <typename Info>
+void
+UdpRouterBase<Info>::resolved_hostname(key_type id, uint16_t port, c_sin_shared_ptr& sin, int err, c_sin6_shared_ptr& sin6, int err6) {
+  auto itr = m_connections.find(id);
+
+  if (itr == m_connections.end()) {
+    UDP_ROUTER_LOG("received hostname for unknown connection : id:%" PRIx64, static_cast<uint64_t>(id));
+    return;
+  }
+
+  if (itr->second.address != nullptr)
+    throw internal_error("UdpRouter::resolved_hostname() called but connection already has an address.");
+
+  if (itr->second.failure == nullptr) {
+    disconnect_unsafe(itr);
+    return;
+  }
+
+  auto error_fn = [this, id, itr](int err) {
+      UDP_ROUTER_LOG("failed to resolve hostname : id:%" PRIx64 " error:%s", static_cast<uint64_t>(id), system::gai_enum_error(err));
+      disconnect_failure_unsafe(itr, 0, err);
+    };
+
+  sa_unique_ptr sa;
+
+  switch (router_family()) {
+  case AF_INET:
+    if (sin == nullptr && err == 0)
+      throw internal_error("UdpRouter::resolved_hostname() sin == nullptr but err == 0");
+
+    if (err != 0)
+      return error_fn(err);
+
+    sa = sa_copy_in(sin.get());
+    break;
+
+  case AF_INET6:
+    if (sin6 == nullptr && err6 == 0)
+      throw internal_error("UdpRouter::resolved_hostname() sin6 == nullptr but err6 == 0");
+
+    if (err6 != 0)
+      return error_fn(err6);
+
+    sa = sa_copy_in6(sin6.get());
+    break;
+
+  default:
+    throw internal_error("UdpRouter::resolved_hostname() called but router socket address has unsupported family.");
+  };
+
+  sap_set_port(sa, port);
+
+  itr->second.address = std::move(sa);
+
+  try_write_with_queues(id, &itr->second);
 }
 
 template <typename Info>
@@ -396,7 +559,7 @@ UdpRouterBase<Info>::do_write(key_type id, connection_info* info) {
     throw internal_error("UdpRouter::try_write() did not write entire datagram.");
   }
 
-  Info::log_write(address, bytes_written);
+  // LT_LOG_DEBUG("wrote datagram : address:%s : %d bytes", sa_pretty_str(address).c_str(), bytes_written);
 
   return 0;
 }
@@ -496,28 +659,27 @@ UdpRouterBase<Info>::receive_timeout() {
 
 template <typename Info>
 void
-UdpRouterBase<Info>::process_datagram(sockaddr* address, buffer_type& buffer, int bytes_read) {
+UdpRouterBase<Info>::process_datagram(sockaddr* address, buffer_type& buffer, [[maybe_unused]] int bytes_read) {
   key_type transaction_id = Info::peek_transaction_id(address, buffer);
 
   if (transaction_id == 0) {
-    if constexpr (Info::has_unknown_callback)
-      Info::invalid_datagram(address);
+    // LT_LOG_DEBUG("received datagram with invalid transaction ID : address:%s", sa_pretty_str(address).c_str());
     return;
   }
 
   auto itr = m_connections.find(transaction_id);
 
   if (itr == m_connections.end()) {
+    // LT_LOG_DEBUG("received unknown datagram : id:%" PRIx64 " bytes:%d address:%s", static_cast<uint64_t>(transaction_id), bytes_read, sa_pretty_str(address).c_str());
     if constexpr (Info::has_unknown_callback)
-      Info::unknown_datagram(*static_cast<typename Info::router_type*>(this), transaction_id, address, buffer, bytes_read);
+      Info::unknown_datagram(*static_cast<typename Info::router_type*>(this), transaction_id, address, buffer);
     return;
   }
 
   if (itr->second.address == nullptr || !sa_equal(address, itr->second.address.get()))
     return;
 
-  if constexpr (Info::has_unknown_callback)
-    Info::log_received(transaction_id, address, bytes_read);
+  // LT_LOG_DEBUG("received datagram : id:%" PRIx64 " bytes:%d address:%s", static_cast<uint64_t>(transaction_id), bytes_read, sa_pretty_str(address).c_str());
 
   if constexpr (Info::reentrant_process) {
     auto process = itr->second.process;
@@ -610,5 +772,6 @@ UdpRouterBase<Info>::event_error() {
 } // namespace torrent::net
 
 #undef UDP_ROUTER_LOG
+#undef LT_LOG_DEBUG
 
 #endif
