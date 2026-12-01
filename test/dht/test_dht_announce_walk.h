@@ -21,6 +21,7 @@ class TestDhtAnnounceWalk : public TestFixtureWithMainNetTrackerThread {
   CPPUNIT_TEST(test_tracker_udp_router_hostname);
   CPPUNIT_TEST(test_udp_router_empty_write);
   CPPUNIT_TEST(test_udp_router_network_config);
+  CPPUNIT_TEST(test_udp_router_debug_logging);
   CPPUNIT_TEST(test_retry_and_reply);
   CPPUNIT_TEST(test_announce_retry_preserves_query);
   CPPUNIT_TEST(test_sent_transaction_timeout_marks_node_inactive);
@@ -54,6 +55,7 @@ public:
   void test_tracker_udp_router_hostname();
   void test_udp_router_empty_write();
   void test_udp_router_network_config();
+  void test_udp_router_debug_logging();
   void test_retry_and_reply();
   void test_announce_retry_preserves_query();
   void test_sent_transaction_timeout_marks_node_inactive();
