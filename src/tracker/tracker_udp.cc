@@ -191,12 +191,13 @@ TrackerUdp::connect_family(int family) {
   if (state_for_family(family).transaction_id != 0)
     throw internal_error("TrackerUdp::connect_family() called but transaction id is not 0.");
 
+  // A stopped event is done for the shutdown once its first datagram is sent, even if the tracker never answers.
   auto params = tracker::UdpRouter::connection_params{
     [this, family](auto id, auto& buffer)               { prepare_connect(family, id, buffer); },
     [this, family](auto id, auto& buffer)               { return process_connect(family, id, buffer); },
     [this, family](auto id, int errno_err, int gai_err) { handle_udp_error(family, id, errno_err, gai_err); },
     [this, family](auto id)                             { state_for_family(family).transaction_id = id; },
-    nullptr,
+    [this, family](auto id)                             { process_packet_sent(family, id); },
   };
 
   router_for_family(family)->connect(m_hostname, m_port, params);
@@ -263,7 +264,7 @@ TrackerUdp::process_connect(int family, uint32_t id, buffer_type& buffer) {
     [this, family](auto id, auto& buffer)               { return process_announce(family, id, buffer); },
     [this, family](auto id, int errno_err, int gai_err) { handle_udp_error(family, id, errno_err, gai_err); },
     [this, family](auto id)                             { state_for_family(family).transaction_id = id; },
-    [this, family](auto id)                             { process_announce_packet_sent(family, id); },
+    [this, family](auto id)                             { process_packet_sent(family, id); },
   };
 
   router_for_family(family)->transfer(id, params);
@@ -389,7 +390,7 @@ TrackerUdp::process_announce(int family, uint32_t id, buffer_type& buffer) {
 }
 
 void
-TrackerUdp::process_announce_packet_sent(int family, [[maybe_unused]] uint32_t id) {
+TrackerUdp::process_packet_sent(int family, [[maybe_unused]] uint32_t id) {
   state_for_family(family).packet_sent = true;
 
   {

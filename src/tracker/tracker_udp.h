@@ -50,7 +50,7 @@ private:
 
   void                prepare_announce(int family, uint32_t id, buffer_type& buffer);
   bool                process_announce(int family, uint32_t id, buffer_type& buffer);
-  void                process_announce_packet_sent(int family, uint32_t id);
+  void                process_packet_sent(int family, uint32_t id);
 
   void                process_error(int family, uint32_t id, buffer_type& buffer);
 
