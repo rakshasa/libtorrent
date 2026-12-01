@@ -18,20 +18,11 @@
 #include "torrent/system/types.h"
 #include "torrent/utils/log.h"
 
-// TODO: Add m_connections::iterator to info so we don't need to look them up. We should be able to
-// replace unordered_map with map then to reduce memory usage after initial startup tracker rush.
-
 namespace torrent::tracker {
 
 int
 UdpRouterInfo::empty_write() {
   throw internal_error("UdpRouter::do_write() prepare function did not write any data.");
-}
-
-UdpRouter::UdpRouter() = default;
-
-UdpRouter::~UdpRouter() {
-  // this_thread::resolver()->cancel(m_resolver_callback_id);
 }
 
 UdpRouterInfo::key_type

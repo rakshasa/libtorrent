@@ -5,11 +5,8 @@
 
 namespace torrent::dht {
 
-class UdpRouter;
-
 struct UdpRouterInfo {
   using key_type    = uint64_t;
-  using router_type = UdpRouter;
   using buffer_type = ProtocolBuffer<2048>;
 
   struct connection_params {
@@ -20,62 +17,27 @@ struct UdpRouterInfo {
     std::function<void(key_type)> packet_sent;
   };
 
-  static constexpr int  log_group                   = LOG_DHT_ROUTER;
-  static constexpr bool require_nonzero_id          = true;
-  static constexpr bool bind_port                   = true;
-  static constexpr bool ipv6_only                   = true;
-  static constexpr bool cancel_on_close             = true;
-  static constexpr bool supports_transfer           = false;
-  static constexpr bool supports_hostname           = false;
-  static constexpr bool supports_connected_callback = false;
-  static constexpr bool supports_timeout_callback   = true;
-  static constexpr bool external_transaction_id     = true;
-  static constexpr bool has_unknown_callback        = true;
-  static constexpr bool reentrant_process           = true;
+  static constexpr int         log_group                       = LOG_DHT_ROUTER;
+  static constexpr const char* type_name                       = "dht_udp_router";
+  static constexpr bool        require_nonzero_id              = true;
+  static constexpr bool        use_bind_port                   = true;
+  static constexpr bool        use_ipv6_only                   = true;
+  static constexpr bool        use_cancel_on_close             = true;
+  static constexpr bool        use_debug_logging               = true;
+  static constexpr bool        supports_transfer               = false;
+  static constexpr bool        supports_hostname               = false;
+  static constexpr bool        supports_connected_callback     = false;
+  static constexpr bool        supports_timeout_callback       = true;
+  static constexpr bool        require_external_transaction_id = true;
+  static constexpr bool        supports_unknown_callback       = true;
+  static constexpr bool        use_reentrant_process           = true;
 
   static int          empty_write();
   static key_type     peek_transaction_id(const sockaddr* address, ProtocolBuffer<2048>& buffer);
-  static void         unknown_datagram(UdpRouter& router, key_type id, sockaddr* address, buffer_type& buffer);
 };
 
 class UdpRouter : public net::UdpRouterBase<UdpRouterInfo> {
-public:
-  using unknown_func     = std::function<void(key_type, sockaddr*, buffer_type&)>;
-
-  using connection_params = UdpRouterInfo::connection_params;
-
-  UdpRouter();
-  ~UdpRouter();
-
-  const char*         type_name() const override { return "dht_udp_router"; }
-
-  bool                has_connection_id(key_type id) const;
-
-  void                set_unknown_callback(unknown_func fn);
-
-  // TODO: Listen to network_config updates and reopen if necessary.
-  // TODO: Add callback subscription for network_config updates.
-
-  // TODO: Add option for single-try.
-
-  // These may call prepare_fn with the new id before returning, except for when hostname lookup is
-  // required.
-  //
-  // When process_fn is called, return false to disconnect and true to do nothing. (E.g. unknown
-  // packet or transferred connection)
-
-private:
-  friend struct UdpRouterInfo;
-  UdpRouter(const UdpRouter&) = delete;
-  UdpRouter& operator=(const UdpRouter&) = delete;
-
-  // TODO: Change Thread/Scheduler callbacks to use deque, and create callback handles.
-
-  unknown_func          m_unknown_callback;
 };
-
-inline bool UdpRouter::has_connection_id(key_type id) const  { return m_connections.find(id) != m_connections.end(); }
-inline void UdpRouter::set_unknown_callback(unknown_func fn) { m_unknown_callback = std::move(fn); }
 
 } // namespace torrent::dht
 
