@@ -1,8 +1,12 @@
 #ifndef LIBTORRENT_TORRENT_UTILS_LIMITED_VECTOR_H
 #define LIBTORRENT_TORRENT_UTILS_LIMITED_VECTOR_H
 
+#include <algorithm>
+#include <cstdint>
 #include <functional>
 #include <iterator>
+#include <optional>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -11,20 +15,19 @@ namespace torrent::utils {
 // The caller must provide a nonzero limit, use insert_sorted only while below the limit, and use
 // insert_bounded only when the vector is full and sorted.
 
-template <typename _Tp, typename _Compare = std::greater<_Tp>>
+template <typename _Tp, typename _Compare = std::greater<_Tp>, typename _Size = uint32_t>
 class limited_vector : private std::vector<_Tp> {
 public:
   typedef std::vector<_Tp> base_type;
 
   typedef typename base_type::value_type value_type;
   typedef typename base_type::const_reference const_reference;
-  typedef typename base_type::size_type size_type;
+  typedef _Size size_type;
   typedef typename base_type::const_iterator const_iterator;
   typedef typename base_type::const_reverse_iterator const_reverse_iterator;
 
   using base_type::clear;
   using base_type::empty;
-  using base_type::size;
   using base_type::front;
   using base_type::back;
   using base_type::begin;
@@ -36,6 +39,7 @@ public:
   explicit limited_vector(size_type limit, _Compare compare = _Compare{});
 
   size_type           limit() const;
+  size_type           size() const { return static_cast<size_type>(base_type::size()); }
 
   const_iterator      insert_sorted(value_type value);
   bool                insert_bounded(value_type value);
@@ -52,30 +56,34 @@ private:
   _Compare            m_compare;
 };
 
-template <typename _Tp, typename _Compare, typename _InputIt>
-void copy_limited(_InputIt first, _InputIt last, limited_vector<_Tp, _Compare>& vec);
+template <typename _Tp, typename _Compare, typename _Size, typename _InputIt>
+void copy_limited(_InputIt first, _InputIt last, limited_vector<_Tp, _Compare, _Size>& vec);
+
+// Copies the values func returns, skipping std::nullopt.
+template <typename _Tp, typename _Compare, typename _Size, typename _InputIt, typename _Func>
+void copy_limited_if_optional(_InputIt first, _InputIt last, limited_vector<_Tp, _Compare, _Size>& vec, _Func func);
 
 //
 // Implementation:
 //
 
-template <typename _Tp, typename _Compare>
-limited_vector<_Tp, _Compare>::limited_vector(size_type limit, _Compare compare)
+template <typename _Tp, typename _Compare, typename _Size>
+limited_vector<_Tp, _Compare, _Size>::limited_vector(size_type limit, _Compare compare)
   : m_limit(limit),
     m_compare(std::move(compare)) {
 
   base_type::reserve(limit);
 }
 
-template <typename _Tp, typename _Compare>
-inline typename limited_vector<_Tp, _Compare>::size_type
-limited_vector<_Tp, _Compare>::limit() const {
+template <typename _Tp, typename _Compare, typename _Size>
+inline typename limited_vector<_Tp, _Compare, _Size>::size_type
+limited_vector<_Tp, _Compare, _Size>::limit() const {
   return m_limit;
 }
 
-template <typename _Tp, typename _Compare>
-inline typename limited_vector<_Tp, _Compare>::const_iterator
-limited_vector<_Tp, _Compare>::insert_sorted(value_type value) {
+template <typename _Tp, typename _Compare, typename _Size>
+inline typename limited_vector<_Tp, _Compare, _Size>::const_iterator
+limited_vector<_Tp, _Compare, _Size>::insert_sorted(value_type value) {
   auto position = base_type::end();
 
   while (position != base_type::begin() && m_compare(value, *std::prev(position)))
@@ -84,9 +92,9 @@ limited_vector<_Tp, _Compare>::insert_sorted(value_type value) {
   return base_type::insert(position, std::move(value));
 }
 
-template <typename _Tp, typename _Compare>
+template <typename _Tp, typename _Compare, typename _Size>
 bool
-limited_vector<_Tp, _Compare>::insert_bounded(value_type value) {
+limited_vector<_Tp, _Compare, _Size>::insert_bounded(value_type value) {
   auto position = std::prev(base_type::end());
 
   if (!m_compare(value, *position))
@@ -101,10 +109,10 @@ limited_vector<_Tp, _Compare>::insert_bounded(value_type value) {
   return true;
 }
 
-template <typename _Tp, typename _Compare>
+template <typename _Tp, typename _Compare, typename _Size>
 template <typename _InputIt>
 void
-limited_vector<_Tp, _Compare>::insert_sorted(_InputIt first, _InputIt last) {
+limited_vector<_Tp, _Compare, _Size>::insert_sorted(_InputIt first, _InputIt last) {
   if (first == last)
     return;
 
@@ -112,22 +120,22 @@ limited_vector<_Tp, _Compare>::insert_sorted(_InputIt first, _InputIt last) {
   std::sort(base_type::begin(), base_type::end(), m_compare);
 }
 
-template <typename _Tp, typename _Compare>
-typename limited_vector<_Tp, _Compare>::base_type
-limited_vector<_Tp, _Compare>::move_as_vector() {
+template <typename _Tp, typename _Compare, typename _Size>
+typename limited_vector<_Tp, _Compare, _Size>::base_type
+limited_vector<_Tp, _Compare, _Size>::move_as_vector() {
   return std::move(static_cast<base_type&>(*this));
 }
 
-template <typename _Tp, typename _Compare>
+template <typename _Tp, typename _Compare, typename _Size>
 void
-limited_vector<_Tp, _Compare>::reduce_to_limit() {
+limited_vector<_Tp, _Compare, _Size>::reduce_to_limit() {
   if (base_type::size() > m_limit)
     base_type::erase(base_type::begin() + m_limit, base_type::end());
 }
 
-template <typename _Tp, typename _Compare, typename _InputIt>
+template <typename _Tp, typename _Compare, typename _Size, typename _InputIt>
 void
-copy_limited(_InputIt first, _InputIt last, limited_vector<_Tp, _Compare>& vec) {
+copy_limited(_InputIt first, _InputIt last, limited_vector<_Tp, _Compare, _Size>& vec) {
   vec.reduce_to_limit();
 
   auto middle = first + std::min<size_t>(vec.limit() - vec.size(), std::distance(first, last));
@@ -136,6 +144,26 @@ copy_limited(_InputIt first, _InputIt last, limited_vector<_Tp, _Compare>& vec) 
 
   for (; middle != last; ++middle)
     vec.insert_bounded(*middle);
+}
+
+template <typename _Tp, typename _Compare, typename _Size, typename _InputIt, typename _Func>
+void
+copy_limited_if_optional(_InputIt first, _InputIt last, limited_vector<_Tp, _Compare, _Size>& vec, _Func func) {
+  vec.reduce_to_limit();
+
+  for (; first != last; ++first) {
+    decltype(auto) value = func(*first);
+
+    static_assert(std::is_same_v<decltype(value), std::optional<_Tp>>);
+
+    if (!value)
+      continue;
+
+    if (vec.size() < vec.limit())
+      vec.insert_sorted(std::move(*value));
+    else
+      vec.insert_bounded(std::move(*value));
+  }
 }
 
 } // namespace torrent::utils
