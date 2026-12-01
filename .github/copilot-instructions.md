@@ -17,16 +17,14 @@
   2. `./configure`
   3. `make`
 
-<<<<<<< Updated upstream
 # Push New Branches
 - When told to implement changes without being explicitly told to make a PR;
 - If the branch you were asked to work against was AI generated / worked-on, commit directly there without asking.
 - If you have doubts whetever you should commit to that branch, create a new branch and commit to that.
 - Never leave work / artifiacts sitting in agent sessions.
-=======
+
 # C++ Code Style & Header Structure
 - **Match existing repository conventions strictly:** Before writing or refactoring any header or source file, inspect existing files in the repository for macro guards, typedef ordering, naming conventions, and comment blocks, and mirror them verbatim.
 - **Separate declarations from definitions:** Inside a `class` or `struct` declaration, include ONLY member function declarations. NEVER write inline function bodies inside the class declaration.
 - **Out-of-line inline definitions:** Place ALL `inline` member function definitions at the bottom of the header file, outside the class body, explicitly prefixed with `inline`.
 - **Preserve whitespace and alignment:** Maintain exact indentation widths, tab/space usage, and vertical column alignment of member function names, return types, and variables as seen in the reference headers.
->>>>>>> Stashed changes
