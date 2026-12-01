@@ -498,7 +498,8 @@ UdpRouter::queue_timeout(key_type id, connection_info* info) {
   auto retry_count  = ++info->retry_count;
   auto timeout_time = this_thread::cached_seconds() + retry_count * 15s;
 
-  if (m_timeout_queue.empty())
+  // close() erases the task but leaves the queue, so a reopened router would never time out.
+  if (!m_task_timeout.is_scheduled())
     this_thread::scheduler()->wait_until(&m_task_timeout, timeout_time);
 
   m_timeout_queue.emplace_back(id, timeout_time, info);
