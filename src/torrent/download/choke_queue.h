@@ -86,8 +86,7 @@ public:
   void                balance_entry(group_entry* entry);
   int                 cycle(uint32_t quota);
 
-  // When all slots of a torrent are held and peers wait, cycle() gives them a few slots. A slot is held for at least
-  // rotate_grace.
+  // Minimum time a peer keeps a slot before it can be rotated out.
   static constexpr std::chrono::seconds rotate_grace{25};
 
   // max_alternate()'s rule: 2 of 15, 4 of 25, 5 of 50, 10 of 100.
