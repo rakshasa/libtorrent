@@ -326,6 +326,36 @@ TestTrackerController::test_send_completed_no_success() {
 }
 
 void
+TestTrackerController::test_send_completed_queued() {
+  TEST_SINGLE_BEGIN();
+  TEST_SEND_SINGLE_BEGIN(update);
+
+  auto tracker_0_0_worker = TrackerTest::test_worker(tracker_0_0);
+
+  CPPUNIT_ASSERT(tracker_0_0_worker->trigger_success());
+
+  // The hash check on completion disables the controller, so the event is queued.
+  tracker_controller.disable();
+  tracker_controller.send_completed_event();
+
+  CPPUNIT_ASSERT((tracker_controller.flags() & torrent::TrackerController::mask_send) ==
+                 torrent::TrackerController::flag_send_completed);
+  CPPUNIT_ASSERT(!tracker_0_0.is_requesting());
+
+  // Resumed with start_skip_tracker, the queued event is sent now and not at the next announce.
+  tracker_controller.enable(torrent::TrackerController::enable_dont_reset_stats);
+  test_tracker_step_time(this, 1);
+
+  CPPUNIT_ASSERT(tracker_0_0.is_requesting());
+  CPPUNIT_ASSERT(tracker_0_0.state().latest_event() == torrent::tracker::TrackerState::EVENT_COMPLETED);
+
+  CPPUNIT_ASSERT(tracker_0_0_worker->trigger_success());
+  CPPUNIT_ASSERT((tracker_controller.flags() & torrent::TrackerController::mask_send) == 0);
+
+  TEST_SINGLE_END(2, 0);
+}
+
+void
 TestTrackerController::test_send_update_normal() {
   TEST_SINGLE_BEGIN();
   TEST_SEND_SINGLE_BEGIN(update);

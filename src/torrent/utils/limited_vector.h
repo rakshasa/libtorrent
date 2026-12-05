@@ -1,6 +1,7 @@
 #ifndef LIBTORRENT_TORRENT_UTILS_LIMITED_VECTOR_H
 #define LIBTORRENT_TORRENT_UTILS_LIMITED_VECTOR_H
 
+#include <algorithm>
 #include <functional>
 #include <iterator>
 #include <utility>
@@ -125,11 +126,16 @@ limited_vector<_Tp, _Compare>::reduce_to_limit() {
     base_type::erase(base_type::begin() + m_limit, base_type::end());
 }
 
+//
+// Helpers methods:
+//
+
 template <typename _Tp, typename _Compare, typename _InputIt>
 void
 copy_limited(_InputIt first, _InputIt last, limited_vector<_Tp, _Compare>& vec) {
   vec.reduce_to_limit();
 
+  // Using '+' forces the iterator to be a random access iterator.
   auto middle = first + std::min<size_t>(vec.limit() - vec.size(), std::distance(first, last));
 
   vec.insert_sorted(first, middle);
