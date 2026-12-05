@@ -10,7 +10,6 @@
 #include <unistd.h>
 
 #include "torrent/net/socket_address.h"
-#include "torrent/runtime/network_config.h"
 #include "tracker/udp_router.h"
 
 CPPUNIT_TEST_SUITE_NAMED_REGISTRATION(test_udp_router, "tracker");
