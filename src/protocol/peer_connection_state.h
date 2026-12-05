@@ -60,6 +60,9 @@ struct StateUp : StateBase {
 
   Piece               piece;
 
+  // The end of what was preloaded of 'chunk' for this peer, 0 when nothing was.
+  uint32_t            preload_end{};
+
 private:
   bool                m_send_choked{};
   int                 m_send_pex_mask{};

@@ -207,6 +207,8 @@ LibTorrent_Test_SOURCES = $(LibTorrent_Test_Common) \
 	\
 	protocol/test_pex_added6.cc \
 	protocol/test_pex_added6.h \
+	protocol/test_peer_chunks.cc \
+	protocol/test_peer_chunks.h \
 	protocol/test_protocol_buffer.cc \
 	protocol/test_protocol_buffer.h \
 	protocol/test_request_list.cc \

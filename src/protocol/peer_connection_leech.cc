@@ -553,7 +553,7 @@ PeerConnection<type>::fill_write_buffer() {
       m_up.protocol->throttle()->erase(m_peer_chunks.upload_throttle());
       up_chunk_release();
 
-      m_peer_chunks.upload_queue()->clear();
+      m_peer_chunks.upload_queue_clear();
 
       if (m_encrypt_buffer != nullptr) {
         if (m_encrypt_buffer->remaining())
@@ -783,7 +783,7 @@ PeerConnection<Download::CONNECTION_INITIAL_SEED>::should_upload() {
   // remove it from the queue to better use our bandwidth on rare chunks.
   while (!m_peer_chunks.upload_queue()->empty() &&
          !m_download->initial_seeding()->should_upload(m_peer_chunks.upload_queue()->front().index()))
-    m_peer_chunks.upload_queue()->pop_front();
+    m_peer_chunks.upload_queue_pop_front();
 
   // If queue ends up empty, choke peer to let it know that it
   // shouldn't wait for the cancelled pieces to be sent.
