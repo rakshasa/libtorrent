@@ -42,6 +42,7 @@ private:
   family_state&       state_for_family(int family);
 
   void                connect_family(int family);
+  bool                process_stopped_connect_timeout(int family, uint32_t id);
 
   int                 process_header(int family, uint32_t action, buffer_type& buffer);
 
@@ -65,6 +66,7 @@ private:
   int                 m_send_state{};
   family_state        m_inet_state{};
   family_state        m_inet6_state{};
+  bool                m_disownable{};
 };
 
 } // namespace torrent::tracker
