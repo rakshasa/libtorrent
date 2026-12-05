@@ -169,6 +169,26 @@ int dns_nextrr(struct dns_parse *p, struct dns_rr *rr) {
   return 0;
 }
 
+/* Space dns_stdrr_finish() may use for one name.  Never zero, so that a name
+ * dns_dntop() refuses to convert still has room for the terminator.
+ */
+static unsigned dns_stdrr_nsize(dnscc_t *dn) {
+  unsigned size = dns_dntop_size(dn);
+  return size ? size : 1;
+}
+
+/* Write one name into the space dns_stdrr_nsize() reserved for it and return
+ * the position of the next name.
+ */
+static char *dns_stdrr_name(char *cp, dnscc_t *dn) {
+  int r = dns_dntop(dn, cp, dns_stdrr_nsize(dn));
+  if (r <= 0) {
+    *cp = '\0';
+    r = 1;
+  }
+  return cp + r;
+}
+
 int dns_stdrr_size(const struct dns_parse *p) {
   int size = dns_dntop_size(p->dnsp_qdn); /* always include the RR name */
   if (p->dnsp_qdn == p->dnsp_dnbuf)
