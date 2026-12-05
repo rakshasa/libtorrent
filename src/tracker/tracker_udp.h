@@ -27,7 +27,7 @@ private:
   struct family_state {
     uint32_t    transaction_id{};
     uint64_t    connection_id{};
-    bool        disownable{};
+    bool        packet_sent{};
     std::string error_message;
   };
 
@@ -66,6 +66,7 @@ private:
   int                 m_send_state{};
   family_state        m_inet_state{};
   family_state        m_inet6_state{};
+  bool                m_disownable{};
 };
 
 } // namespace torrent::tracker

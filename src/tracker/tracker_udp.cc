@@ -91,6 +91,7 @@ TrackerUdp::close_directly() {
 
   m_inet_state  = family_state{};
   m_inet6_state = family_state{};
+  m_disownable  = false;
 }
 
 void
@@ -108,7 +109,7 @@ TrackerUdp::cleanup() {
 
 void
 TrackerUdp::reset_family_with_error(int family, const std::string& msg) {
-  // Don't clear disownable so the disownable flag remains set.
+  // Don't clear packet_sent to ensure disownable flag remains set.
   switch (family) {
   case AF_INET:
     m_inet_state.error_message = msg;
@@ -156,7 +157,7 @@ TrackerUdp::update_requesting_state() {
   else
     state().m_flags &= ~tracker::TrackerState::flag_requesting;
 
-  if (state().latest_event() == tracker::TrackerState::EVENT_STOPPED && (m_inet_state.disownable || m_inet6_state.disownable))
+  if (state().latest_event() == tracker::TrackerState::EVENT_STOPPED && (m_disownable || m_inet_state.packet_sent || m_inet6_state.packet_sent))
     state().m_flags |= tracker::TrackerState::flag_disownable;
   else
     state().m_flags &= ~tracker::TrackerState::flag_disownable;
@@ -212,7 +213,7 @@ TrackerUdp::process_stopped_connect_timeout(int family, [[maybe_unused]] uint32_
   LT_LOG("stopped event connect timed out : family:%s hostname:%s port:%u",
          system::sa_family_enum(family), m_hostname.c_str(), m_port);
 
-  state_for_family(family).disownable = true;
+  m_disownable = true;
 
   update_requesting_state();
   return true;
@@ -406,7 +407,7 @@ TrackerUdp::process_announce(int family, uint32_t id, buffer_type& buffer) {
 
 void
 TrackerUdp::process_announce_packet_sent(int family, [[maybe_unused]] uint32_t id) {
-  state_for_family(family).disownable = true;
+  state_for_family(family).packet_sent = true;
 
   {
     auto guard = lock_guard();
