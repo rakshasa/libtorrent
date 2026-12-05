@@ -138,4 +138,6 @@ test_udp_router::test_timeout_callback() {
   CPPUNIT_ASSERT_EQUAL(3, req.writes);
   CPPUNIT_ASSERT_EQUAL(ETIMEDOUT, req.error);
   CPPUNIT_ASSERT(!router.has_connection_id(req.id));
+
+  router.close();
 }
