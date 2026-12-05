@@ -27,7 +27,7 @@ private:
   struct family_state {
     uint32_t    transaction_id{};
     uint64_t    connection_id{};
-    bool        packet_sent{};
+    bool        disownable{};
     std::string error_message;
   };
 
@@ -42,6 +42,7 @@ private:
   family_state&       state_for_family(int family);
 
   void                connect_family(int family);
+  bool                process_stopped_connect_timeout(int family, uint32_t id);
 
   int                 process_header(int family, uint32_t action, buffer_type& buffer);
 
@@ -50,7 +51,7 @@ private:
 
   void                prepare_announce(int family, uint32_t id, buffer_type& buffer);
   bool                process_announce(int family, uint32_t id, buffer_type& buffer);
-  void                process_packet_sent(int family, uint32_t id);
+  void                process_announce_packet_sent(int family, uint32_t id);
 
   void                process_error(int family, uint32_t id, buffer_type& buffer);
 

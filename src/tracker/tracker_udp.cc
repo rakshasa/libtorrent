@@ -108,7 +108,7 @@ TrackerUdp::cleanup() {
 
 void
 TrackerUdp::reset_family_with_error(int family, const std::string& msg) {
-  // Don't clear packet_sent to ensure disownable flag remains set.
+  // Don't clear disownable so the disownable flag remains set.
   switch (family) {
   case AF_INET:
     m_inet_state.error_message = msg;
@@ -156,7 +156,7 @@ TrackerUdp::update_requesting_state() {
   else
     state().m_flags &= ~tracker::TrackerState::flag_requesting;
 
-  if (state().latest_event() == tracker::TrackerState::EVENT_STOPPED && (m_inet_state.packet_sent || m_inet6_state.packet_sent))
+  if (state().latest_event() == tracker::TrackerState::EVENT_STOPPED && (m_inet_state.disownable || m_inet6_state.disownable))
     state().m_flags |= tracker::TrackerState::flag_disownable;
   else
     state().m_flags &= ~tracker::TrackerState::flag_disownable;
@@ -191,16 +191,31 @@ TrackerUdp::connect_family(int family) {
   if (state_for_family(family).transaction_id != 0)
     throw internal_error("TrackerUdp::connect_family() called but transaction id is not 0.");
 
-  // A stopped event is done for the shutdown once its first datagram is sent, even if the tracker never answers.
   auto params = tracker::UdpRouter::connection_params{
     [this, family](auto id, auto& buffer)               { prepare_connect(family, id, buffer); },
     [this, family](auto id, auto& buffer)               { return process_connect(family, id, buffer); },
     [this, family](auto id, int errno_err, int gai_err) { handle_udp_error(family, id, errno_err, gai_err); },
     [this, family](auto id)                             { state_for_family(family).transaction_id = id; },
-    [this, family](auto id)                             { process_packet_sent(family, id); },
+    nullptr,
   };
 
+  if (m_send_state == tracker::TrackerState::EVENT_STOPPED)
+    params.timeout = [this, family](auto id, auto) { return process_stopped_connect_timeout(family, id); };
+
   router_for_family(family)->connect(m_hostname, m_port, params);
+}
+
+// The stopped event is let go after the first connect timeout, so slow or unresponsive trackers
+// don't hold the shutdown. The connect is still retried.
+bool
+TrackerUdp::process_stopped_connect_timeout(int family, [[maybe_unused]] uint32_t id) {
+  LT_LOG("stopped event connect timed out : family:%s hostname:%s port:%u",
+         system::sa_family_enum(family), m_hostname.c_str(), m_port);
+
+  state_for_family(family).disownable = true;
+
+  update_requesting_state();
+  return true;
 }
 
 int
@@ -264,7 +279,7 @@ TrackerUdp::process_connect(int family, uint32_t id, buffer_type& buffer) {
     [this, family](auto id, auto& buffer)               { return process_announce(family, id, buffer); },
     [this, family](auto id, int errno_err, int gai_err) { handle_udp_error(family, id, errno_err, gai_err); },
     [this, family](auto id)                             { state_for_family(family).transaction_id = id; },
-    [this, family](auto id)                             { process_packet_sent(family, id); },
+    [this, family](auto id)                             { process_announce_packet_sent(family, id); },
   };
 
   router_for_family(family)->transfer(id, params);
@@ -390,8 +405,8 @@ TrackerUdp::process_announce(int family, uint32_t id, buffer_type& buffer) {
 }
 
 void
-TrackerUdp::process_packet_sent(int family, [[maybe_unused]] uint32_t id) {
-  state_for_family(family).packet_sent = true;
+TrackerUdp::process_announce_packet_sent(int family, [[maybe_unused]] uint32_t id) {
+  state_for_family(family).disownable = true;
 
   {
     auto guard = lock_guard();

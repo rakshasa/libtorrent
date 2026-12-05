@@ -2,9 +2,15 @@
 
 #include "test_udp_router.h"
 
+#include <cerrno>
+#include <netinet/in.h>
 #include <random>
+#include <sys/socket.h>
 #include <type_traits>
+#include <unistd.h>
 
+#include "torrent/net/socket_address.h"
+#include "torrent/runtime/network_config.h"
 #include "tracker/udp_router.h"
 
 CPPUNIT_TEST_SUITE_NAMED_REGISTRATION(test_udp_router, "tracker");
@@ -24,6 +30,45 @@ make_random_engine() {
 
   return engine;
 }
+
+// A loopback socket that never answers.
+struct silent_tracker {
+  silent_tracker() {
+    sockaddr_in sin{};
+    sin.sin_family      = AF_INET;
+    sin.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+
+    socklen_t len = sizeof(sin);
+
+    fd = ::socket(AF_INET, SOCK_DGRAM, 0);
+    CPPUNIT_ASSERT(fd != -1);
+    CPPUNIT_ASSERT(::bind(fd, reinterpret_cast<sockaddr*>(&sin), sizeof(sin)) == 0);
+    CPPUNIT_ASSERT(::getsockname(fd, reinterpret_cast<sockaddr*>(&sin), &len) == 0);
+
+    address = torrent::sa_copy_in(&sin);
+  }
+
+  ~silent_tracker() { ::close(fd); }
+
+  int                      fd;
+  torrent::c_sa_shared_ptr address;
+};
+
+struct request {
+  UdpRouter::connection_params params() {
+    return {
+      [this](auto, auto& buffer) { buffer.write_64(0x41727101980); buffer.write_32(0); buffer.write_32(1); writes++; },
+      [](auto, auto&)            { return true; },
+      [this](auto, int err, int) { error = err; },
+      [this](auto new_id)        { id = new_id; },
+      nullptr,
+    };
+  }
+
+  UdpRouter::key_type id{};
+  int                 writes{};
+  int                 error{};
+};
 
 } // namespace
 
@@ -51,4 +96,46 @@ test_udp_router::test_random_engine_seeding() {
     differs = differs || first() != second();
 
   CPPUNIT_ASSERT(differs);
+}
+
+// The timeout callback hears each timeout before the retry, and the
+// connection is retried while it returns true.
+void
+test_udp_router::test_timeout_callback() {
+  silent_tracker tracker;
+  UdpRouter      router;
+  request        req;
+
+  int          timeouts{};
+  unsigned int last_retry_count{};
+
+  auto params    = req.params();
+  params.timeout = [&](auto, auto retry_count) { timeouts++; last_retry_count = retry_count; return true; };
+
+  router.open(AF_INET);
+  router.connect(tracker.address, params);
+
+  m_main_thread->test_add_cached_time(std::chrono::seconds(14));
+  m_main_thread->test_process_events_without_cached_time();
+
+  CPPUNIT_ASSERT_EQUAL(0, timeouts);
+
+  m_main_thread->test_add_cached_time(std::chrono::seconds(1));
+  m_main_thread->test_process_events_without_cached_time();
+
+  CPPUNIT_ASSERT_EQUAL(1, timeouts);
+  CPPUNIT_ASSERT_EQUAL(1u, last_retry_count);
+  CPPUNIT_ASSERT_EQUAL(2, req.writes);
+  CPPUNIT_ASSERT(router.has_connection_id(req.id));
+
+  for (auto seconds : {30, 45}) {
+    m_main_thread->test_add_cached_time(std::chrono::seconds(seconds));
+    m_main_thread->test_process_events_without_cached_time();
+  }
+
+  CPPUNIT_ASSERT_EQUAL(2, timeouts);
+  CPPUNIT_ASSERT_EQUAL(2u, last_retry_count);
+  CPPUNIT_ASSERT_EQUAL(3, req.writes);
+  CPPUNIT_ASSERT_EQUAL(ETIMEDOUT, req.error);
+  CPPUNIT_ASSERT(!router.has_connection_id(req.id));
 }

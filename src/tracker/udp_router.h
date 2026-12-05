@@ -16,6 +16,7 @@ struct UdpRouterInfo {
     std::function<void(key_type, int, int)>     failure;
     std::function<void(key_type)>               connected;
     std::function<void(key_type)>               packet_sent;
+    std::function<bool(key_type, unsigned int)> timeout;
   };
 
   static constexpr int  log_group                       = LOG_TRACKER_REQUESTS;
@@ -28,7 +29,7 @@ struct UdpRouterInfo {
   static constexpr bool supports_transfer               = true;
   static constexpr bool supports_hostname               = true;
   static constexpr bool supports_connected_callback     = true;
-  static constexpr bool supports_timeout_callback       = false;
+  static constexpr bool supports_timeout_callback       = true;
   static constexpr bool require_external_transaction_id = false;
   static constexpr bool supports_unknown_callback       = false;
   static constexpr bool use_reentrant_process           = false;
