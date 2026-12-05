@@ -17,11 +17,21 @@
   2. `./configure`
   3. `make`
 
-# Push New Branches
-- When told to implement changes without being explicitly told to make a PR;
-- If the branch you were asked to work against was AI generated / worked-on, commit directly there without asking.
-- If you have doubts whetever you should commit to that branch, create a new branch and commit to that.
-- Never leave work / artifiacts sitting in agent sessions.
+# Test Constraints & Push-First Philosophy
+- **Cap iterative debugging:** You may attempt up to 2 or 3 quick build-and-test iterations to fix obvious compilation errors or test failures. 
+- **Avoid deep rabbit holes:** Do not spend excessive tokens trying to resolve complex, stubborn, or edge-case failures on your own. If a fix isn't clear after a couple of runs, stop modifying the code.
+- **Push for review:** Once your brief testing passes—or once you hit the 2–3 attempt limit—immediately execute the Session Completion Protocol below so the user can review the code.
+
+# Push New Branches & Session Completion Protocol
+- **Branch Selection:**
+  - If the branch you were asked to work against was AI-generated or previously worked on, commit directly to it without asking.
+  - Otherwise, or if you have any doubts, create a new branch and switch to it.
+- **Mandatory Finalization (Do Not Skip):** You are **strictly forbidden** from concluding your session or outputting your final summary until you have executed these exact git commands in your terminal:
+  1. `git add -A`
+  2. `git commit -m "<descriptive summary of changes>"`
+  3. `git push -u origin HEAD`
+  4. `git status` (Verify that the working tree is clean and the branch is up to date with the remote).
+- **Zero-Artifact Rule:** Never leave uncommitted changes, local-only branches, or unpushed commits sitting in the agent session. Your final message to the user must include the exact name of the pushed branch and the commit hash.
 
 # C++ Code Style & Header Structure
 - **Match existing repository conventions strictly:** Before writing or refactoring any header or source file, inspect existing files in the repository for macro guards, typedef ordering, naming conventions, and comment blocks, and mirror them verbatim.
