@@ -23,7 +23,6 @@ struct UdpRouterInfo {
   static constexpr bool require_nonzero_id              = false;
   static constexpr bool use_bind_port                   = false;
   static constexpr bool use_ipv6_only                   = false;
-  static constexpr bool use_cancel_on_close             = false;
   static constexpr bool use_debug_logging               = false;
   static constexpr bool supports_transfer               = true;
   static constexpr bool supports_hostname               = true;
