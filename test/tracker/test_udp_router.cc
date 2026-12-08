@@ -10,6 +10,7 @@
 #include <unistd.h>
 
 #include "torrent/net/socket_address.h"
+#include "torrent/runtime/network_config.h"
 #include "tracker/udp_router.h"
 
 CPPUNIT_TEST_SUITE_NAMED_REGISTRATION(test_udp_router, "tracker");
@@ -95,6 +96,65 @@ test_udp_router::test_random_engine_seeding() {
     differs = differs || first() != second();
 
   CPPUNIT_ASSERT(differs);
+}
+
+void
+test_udp_router::test_close_cancels_connections() {
+  silent_tracker tracker;
+  UdpRouter      router;
+  request        req;
+
+  router.open(AF_INET);
+  router.connect(tracker.address, req.params());
+
+  CPPUNIT_ASSERT(router.has_connection_id(req.id));
+  CPPUNIT_ASSERT_EQUAL(1, req.writes);
+
+  router.close();
+
+  CPPUNIT_ASSERT(!router.has_connection_id(req.id));
+  CPPUNIT_ASSERT_EQUAL(ECANCELED, req.error);
+}
+
+// A request sent before the bind address changes must not keep the
+// requests sent after it from timing out.
+void
+test_udp_router::test_reopen_times_out() {
+  silent_tracker tracker;
+  UdpRouter      router;
+  request        before, after;
+
+  router.open(AF_INET);
+  router.connect(tracker.address, before.params());
+
+  torrent::runtime::network_config()->set_bind_address("127.0.0.1");
+  router.updated_network_config(AF_INET);
+  router.connect(tracker.address, after.params());
+
+  for (auto seconds : {15, 30, 45}) {
+    m_main_thread->test_add_cached_time(std::chrono::seconds(seconds));
+    m_main_thread->test_process_events_without_cached_time();
+  }
+
+  CPPUNIT_ASSERT_EQUAL(3, after.writes);
+  CPPUNIT_ASSERT_EQUAL(ETIMEDOUT, after.error);
+  CPPUNIT_ASSERT(!router.has_connection_id(after.id));
+
+  router.close();
+}
+
+void
+test_udp_router::test_close_with_resolving_disconnected() {
+  UdpRouter router;
+  request   req;
+
+  router.open(AF_INET);
+  router.connect("tracker.invalid", 6969, req.params());
+  router.disconnect(req.id);
+
+  CPPUNIT_ASSERT_NO_THROW(router.close());
+  CPPUNIT_ASSERT(!router.has_connection_id(req.id));
+  CPPUNIT_ASSERT_EQUAL(0, req.error);
 }
 
 // The timeout callback hears each timeout before the retry, and the
