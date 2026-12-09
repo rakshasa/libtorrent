@@ -4,6 +4,7 @@
 
 #include <arpa/inet.h>
 #include <fcntl.h>
+#include <netdb.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <sys/socket.h>
@@ -48,6 +49,12 @@ CPPUNIT_TEST_SUITE_REGISTRATION(TestDhtAnnounceWalk);
 namespace {
 
 constexpr uint16_t dht_port = 43841;
+
+class TestTrackerUdpRouter : public torrent::tracker::UdpRouter {
+public:
+  using torrent::tracker::UdpRouter::connect_unsafe;
+  using torrent::tracker::UdpRouter::resolved_hostname;
+};
 
 torrent::HashString
 walk_target() {
@@ -769,6 +776,12 @@ TestDhtAnnounceWalk::test_udp_router_keyed_dispatch() {
     timeout, {}
   });
 
+  CPPUNIT_ASSERT_THROW(router.connect(key, address, {
+    prepare,
+    [](auto, auto&) { return true; },
+    timeout, {}
+  }), torrent::internal_error);
+
   auto second_key = torrent::DhtTransaction::key(address.get(), 8);
   router.connect(second_key, address, {
     prepare,
@@ -907,6 +920,68 @@ TestDhtAnnounceWalk::test_tracker_udp_router_dispatch() {
   send(node, transferred_id);
   send(node, transferred_id);
   CPPUNIT_ASSERT_EQUAL(1u, responses);
+  router.close();
+}
+
+void
+TestDhtAnnounceWalk::test_tracker_udp_router_hostname() {
+  FakeNode node(1);
+  unsigned int sent = 0;
+  unsigned int failures = 0;
+  int failure_error = 0;
+  uint32_t id = 0;
+  TestTrackerUdpRouter router;
+  torrent::utils::scope_guard close_router([&] { router.close(); });
+  router.open(AF_INET);
+  CPPUNIT_ASSERT(router.is_open());
+
+  torrent::tracker::UdpRouter::connection_params params{
+    [](auto, auto& buffer) { buffer.write_8('x'); },
+    [](auto, auto&) { return true; },
+    [&](auto, int, int gai_error) { ++failures; failure_error = gai_error; },
+    [&](auto value) { id = value; },
+    [&](auto) { ++sent; }
+  };
+
+  router.connect("127.0.0.1", node.port(), params);
+  CPPUNIT_ASSERT(id != 0);
+  CPPUNIT_ASSERT_EQUAL(1u, sent);
+  router.disconnect(id);
+
+  id = 0;
+  router.connect("::1", node.port(), params);
+  CPPUNIT_ASSERT_EQUAL(uint32_t{0}, id);
+  CPPUNIT_ASSERT_EQUAL(1u, sent);
+
+  router.connect_unsafe(0, nullptr, params);
+  CPPUNIT_ASSERT(id != 0);
+  torrent::c_sin_shared_ptr sin = torrent::sin_make_h(INADDR_LOOPBACK, 0);
+  torrent::c_sin6_shared_ptr sin6;
+  router.resolved_hostname(id, node.port(), sin, 0, sin6, 0);
+  CPPUNIT_ASSERT_EQUAL(2u, sent);
+  router.disconnect(id);
+
+  router.connect_unsafe(0, nullptr, params);
+  auto failed_id = id;
+  torrent::c_sin_shared_ptr no_address;
+  router.resolved_hostname(failed_id, node.port(), no_address, EAI_NONAME, sin6, 0);
+  CPPUNIT_ASSERT_EQUAL(1u, failures);
+  CPPUNIT_ASSERT_EQUAL(EAI_NONAME, failure_error);
+  CPPUNIT_ASSERT_THROW(router.disconnect(failed_id), torrent::internal_error);
+
+  router.connect_unsafe(0, nullptr, params);
+  auto cancelled_id = id;
+  router.disconnect(cancelled_id);
+  router.resolved_hostname(cancelled_id, node.port(), sin, 0, sin6, 0);
+  CPPUNIT_ASSERT_EQUAL(2u, sent);
+  CPPUNIT_ASSERT_EQUAL(1u, failures);
+  CPPUNIT_ASSERT_THROW(router.disconnect(cancelled_id), torrent::internal_error);
+
+  id = 0;
+  router.connect("pending.invalid", node.port(), params);
+  CPPUNIT_ASSERT(id != 0);
+  CPPUNIT_ASSERT_EQUAL(2u, sent);
+  router.disconnect(id);
   router.close();
 }
 
