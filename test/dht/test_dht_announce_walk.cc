@@ -847,29 +847,78 @@ TestDhtAnnounceWalk::test_udp_router_keyed_dispatch() {
 }
 
 void
-TestDhtAnnounceWalk::test_udp_router_cleanup_on_exception() {
+TestDhtAnnounceWalk::test_tracker_udp_router_dispatch() {
   FakeNode node(1);
-  auto address = torrent::sa_make_inet_h(INADDR_LOOPBACK, node.port());
-  int failure = 0;
+  FakeNode other(2, 0x7f000002);
+  torrent::tracker::UdpRouter router;
+  router.open(AF_INET);
+  CPPUNIT_ASSERT(router.is_open());
 
-  auto run = [&] {
-    torrent::dht::UdpRouter router;
-    torrent::utils::scope_guard close_router([&] { router.close(); });
-    router.open(AF_INET, 0);
-    CPPUNIT_ASSERT(router.is_open());
-    router.connect(torrent::DhtTransaction::key(address.get(), 1), torrent::sa_copy(address.get()), {
-      [](auto, auto& buffer) { buffer.write_8('x'); },
-      [](auto, auto&) { return true; },
-      [&](auto, int error, int) { failure = error; },
-      {}
-    });
-    CPPUNIT_FAIL("Expected test failure");
+  sockaddr_in server{};
+  socklen_t server_length = sizeof(server);
+  CPPUNIT_ASSERT_EQUAL(0, ::getsockname(router.file_descriptor(), reinterpret_cast<sockaddr*>(&server), &server_length));
+
+  uint32_t id = 0;
+  unsigned int responses = 0;
+  auto address = torrent::sa_make_inet_h(INADDR_LOOPBACK, node.port());
+  router.connect(torrent::sa_copy(address.get()), {
+    [](auto, auto& buffer) { buffer.write_8('x'); },
+    [&](auto received_id, auto&) { CPPUNIT_ASSERT_EQUAL(id, received_id); ++responses; return false; },
+    [](auto, int, int) { CPPUNIT_FAIL("Unexpected tracker failure"); },
+    [&](auto value) { id = value; },
+    {}
+  });
+
+  auto send = [&](const FakeNode& sender, uint32_t transaction_id) {
+    uint32_t packet[] = {htonl(0), htonl(transaction_id)};
+    std::string data(reinterpret_cast<const char*>(packet), sizeof(packet));
+    CPPUNIT_ASSERT_EQUAL(static_cast<ssize_t>(data.size()), sender.send_to_port(data, ntohs(server.sin_port)));
+    static_cast<torrent::system::Event&>(router).event_read();
   };
 
-  CPPUNIT_ASSERT_THROW(run(), CppUnit::Exception);
-  CPPUNIT_ASSERT_EQUAL(ECANCELED, failure);
-  m_main_thread->test_add_cached_time(std::chrono::seconds(60));
-  m_main_thread->test_process_events_without_cached_time();
+  send(node, id ^ 1);
+  send(other, id);
+  CPPUNIT_ASSERT_EQUAL(0u, responses);
+  send(node, id);
+  send(node, id);
+  CPPUNIT_ASSERT_EQUAL(1u, responses);
+  router.close();
+}
+
+void
+TestDhtAnnounceWalk::test_udp_router_empty_write() {
+  FakeNode node(1);
+  auto address = torrent::sa_make_inet_h(INADDR_LOOPBACK, node.port());
+  torrent::dht::UdpRouter dht_router;
+  dht_router.open(AF_INET, 0);
+  CPPUNIT_ASSERT(dht_router.is_open());
+
+  auto key = torrent::DhtTransaction::key(address.get(), 1);
+  int failure = 0;
+  dht_router.connect(key, torrent::sa_copy(address.get()), {
+    [](auto, auto&) {},
+    [](auto, auto&) { return true; },
+    [&](auto, int err, int) { failure = err; },
+    {},
+    {}
+  });
+  CPPUNIT_ASSERT_EQUAL(EINVAL, failure);
+  CPPUNIT_ASSERT(!dht_router.has_connection_id(key));
+  dht_router.close();
+
+  torrent::tracker::UdpRouter tracker_router;
+  tracker_router.open(AF_INET);
+  CPPUNIT_ASSERT(tracker_router.is_open());
+  uint32_t id = 0;
+  CPPUNIT_ASSERT_THROW(tracker_router.connect(torrent::sa_copy(address.get()), {
+    [](auto, auto&) {},
+    [](auto, auto&) { return true; },
+    [](auto, int, int) { CPPUNIT_FAIL("Unexpected tracker failure"); },
+    [&](auto value) { id = value; },
+    {}
+  }), torrent::internal_error);
+  tracker_router.disconnect(id);
+  tracker_router.close();
 }
 
 void
