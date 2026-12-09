@@ -39,4 +39,8 @@
 - **Match existing repository conventions strictly:** Before writing or refactoring any header or source file, inspect existing files in the repository for macro guards, typedef ordering, naming conventions, and comment blocks, and mirror them verbatim.
 - **Separate declarations from definitions:** Inside a `class` or `struct` declaration, include ONLY member function declarations. NEVER write inline function bodies inside the class declaration.
 - **Out-of-line inline definitions:** Place ALL `inline` member function definitions at the bottom of the header file, outside the class body, explicitly prefixed with `inline`.
-- **Preserve whitespace and alignment:** Maintain exact indentation widths, tab/space usage, and vertical column alignment of member function names, return types, and variables as seen in the reference headers.
+- **Preserve whitespace and alignment:** In classes, align member names and function names to column 22 by default, using a later column if needed for longer types. Align `=` in adjacent assignments and declarations.
+- **Align after code generation:** After writing code, make a separate alignment pass over the changed declarations and assignments before finalizing.
+- **Prefer early returns:** Use an unbraced `if` with a single `return` instead of wrapping the rest of the function in an `else`, including for `if constexpr` when valid.
+- **Prefer inferred local types:** Use `auto` with appropriately typed initializers, such as `auto index = 0u`, where the type is clear.
+- **Brace nested control statements:** When an `if`, `for`, or similar control statement contains another control statement as its only body, brace the outer body.

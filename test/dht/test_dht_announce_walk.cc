@@ -1343,7 +1343,7 @@ TestDhtAnnounceWalk::test_timeout_bucket_pointer_stability() {
 void
 TestDhtAnnounceWalk::test_deque_buckets_priority() {
   torrent::utils::deque_buckets<int, 3> buckets;
-  for (int i = 0; i < 8; ++i) {
+  for (auto i = 0; i < 8; ++i) {
     buckets.push_back(0, i);
     buckets.push_back(1, i + 10);
     buckets.push_back(2, i + 20);
@@ -1361,10 +1361,10 @@ TestDhtAnnounceWalk::test_deque_buckets_priority() {
   CPPUNIT_ASSERT_EQUAL(27, *reply);
 
   buckets.clear();
-  for (unsigned int index = 0; index < 3; ++index)
+  for (auto index = 0u; index < 3; ++index)
     buckets.push_back(index, index);
   std::array<unsigned int, 3> serviced{};
-  for (unsigned int i = 0; i < 400; ++i) {
+  for (auto i = 0u; i < 400; ++i) {
     auto index = buckets.next_index();
     ++serviced[index];
     buckets.pop_front();
@@ -1377,7 +1377,7 @@ TestDhtAnnounceWalk::test_deque_buckets_priority() {
   buckets.clear();
   buckets.push_back(1, 42);
   auto* stable = &buckets.front(1);
-  for (int i = 0; i < 1000; ++i) {
+  for (auto i = 0; i < 1000; ++i) {
     buckets.push_back(0, i);
     buckets.push_back(1, i);
   }

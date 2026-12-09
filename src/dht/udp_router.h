@@ -10,9 +10,9 @@ struct UdpRouterInfo {
   using key_type    = uint64_t;
   using buffer_type = ProtocolBuffer<2048>;
 
-  static constexpr unsigned int priority_high  = 0;
-  static constexpr unsigned int priority_low   = 1;
-  static constexpr unsigned int priority_reply = 2;
+  static constexpr unsigned int priority_high       = 0;
+  static constexpr unsigned int priority_low        = 1;
+  static constexpr unsigned int priority_reply      = 2;
   static constexpr unsigned int write_queue_buckets = 3;
 
   struct connection_params {

@@ -14,7 +14,7 @@ class deque_buckets {
 public:
   static_assert(Size > 0 && Size <= std::numeric_limits<unsigned int>::digits);
 
-  using deque_type      = std::deque<T>;
+  using deque_type     = std::deque<T>;
   using iterator       = typename deque_type::iterator;
   using const_iterator = typename deque_type::const_iterator;
 
@@ -59,7 +59,7 @@ public:
 
 private:
   std::array<deque_type, Size> m_deques;
-  unsigned int m_counter{};
+  unsigned int                 m_counter{};
 };
 
 template <typename T, unsigned int Size>
@@ -71,9 +71,10 @@ deque_buckets<T, Size>::empty(unsigned int index) const {
 template <typename T, unsigned int Size>
 inline bool
 deque_buckets<T, Size>::empty() const {
-  for (const auto& deque : m_deques)
+  for (const auto& deque : m_deques) {
     if (!deque.empty())
       return false;
+  }
 
   return true;
 }
@@ -89,26 +90,26 @@ inline unsigned int
 deque_buckets<T, Size>::next_index() const {
   assert(!empty());
 
-  if constexpr (Size == 1) {
+  if constexpr (Size == 1)
     return 0;
-  } else {
-    auto sequence = m_counter + 1;
-    unsigned int index = 0;
 
-    while (index + 1 < Size && (sequence & 1) == 0) {
-      sequence >>= 1;
-      ++index;
-    }
+  auto sequence = m_counter + 1;
+  auto index    = 0u;
 
+  while (index + 1 < Size && (sequence & 1) == 0) {
+    sequence >>= 1;
+    ++index;
+  }
+
+  if (!empty(index))
+    return index;
+
+  for (index = 0; index < Size; ++index) {
     if (!empty(index))
       return index;
-
-    for (index = 0; index < Size; ++index)
-      if (!empty(index))
-        return index;
-
-    return Size;
   }
+
+  return Size;
 }
 
 template <typename T, unsigned int Size>

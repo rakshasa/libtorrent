@@ -751,7 +751,7 @@ template <typename Info>
 void
 UdpRouterBase<Info>::event_write() {
   while (!m_write_queue.empty()) {
-    auto bucket = m_write_queue.next_index();
+    auto bucket     = m_write_queue.next_index();
     auto [id, info] = m_write_queue.front(bucket);
 
     if (info == nullptr) {
