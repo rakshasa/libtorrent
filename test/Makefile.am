@@ -193,7 +193,10 @@ LibTorrent_Test_Tracker_SOURCES = $(LibTorrent_Test_Common) \
 	tracker/test_udp_router.cc \
 	tracker/test_udp_router.h \
 	tracker/test_tracker_http.cc \
-	tracker/test_tracker_http.h
+	tracker/test_tracker_http.h \
+	tracker/test_tracker_udp.cc \
+	tracker/test_tracker_udp.h \
+	tracker/silent_tracker.h
 
 LibTorrent_Test_SOURCES = $(LibTorrent_Test_Common) \
 	\

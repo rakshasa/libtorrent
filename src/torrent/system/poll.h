@@ -6,6 +6,12 @@
 #include <vector>
 #include <torrent/system/common.h>
 
+namespace torrent {
+
+class RuntimeManager;
+
+}
+
 namespace torrent::system {
 
 class PollEvent;
@@ -49,6 +55,7 @@ public:
 
 protected:
   friend class Thread;
+  friend class torrent::RuntimeManager;
 
   void                init_thread();
   void                cleanup_thread();

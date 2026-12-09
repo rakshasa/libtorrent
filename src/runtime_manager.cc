@@ -10,6 +10,10 @@
 #include "torrent/runtime/runtime.h"
 #include "torrent/runtime/socket_manager.h"
 #include "torrent/runtime/proxy_manager.h"
+#include "torrent/system/callbacks.h"
+#include "torrent/system/poll.h"
+#include "tracker/thread_tracker.h"
+#include "tracker/udp_router.h"
 
 namespace torrent {
 
@@ -95,7 +99,16 @@ RuntimeManager::quick_shutdown() {
   g_runtime->m_shutdown_called       = true;
   g_runtime->m_quick_shutdown_called = true;
 
-  // TODO: This should e.g. timeout all udp, http, dns, etc requests.
+  auto* thread = ThreadTracker::thread_tracker();
+
+  if (thread == nullptr)
+    return;
+
+  thread->callback([thread]() {
+      thread->udp_inet_router()->close();
+      thread->udp_inet6_router()->close();
+      main_thread::callback([] { this_thread::poll()->do_shutdown_interrupt(); });
+    });
 }
 
 void
