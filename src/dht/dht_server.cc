@@ -541,7 +541,10 @@ DhtServer::add_search_contacts(DhtTransactionSearch* transaction, const DhtMessa
         if (*node_id == m_router->id())
           continue;
 
-        auto sin6 = sin6_make_n(itr + 20, *reinterpret_cast<const uint16_t*>(itr + 36));
+        uint16_t port;
+        std::memcpy(&port, itr + 36, sizeof(port));
+
+        auto sin6 = sin6_make_n(itr + 20, port);
 
         // a v4-mapped entry is an IPv4 node in disguise: not this table's
         if (sin6_is_v4mapped(sin6.get()) || sin6_is_any(sin6.get()) || sin6->sin6_port == 0)
@@ -561,7 +564,12 @@ DhtServer::add_search_contacts(DhtTransactionSearch* transaction, const DhtMessa
         if (*node_id == m_router->id())
           continue;
 
-        auto sin = sin_make_n(*reinterpret_cast<const uint32_t*>(itr + 20), *reinterpret_cast<const uint16_t*>(itr + 24));
+        uint32_t addr;
+        uint16_t port;
+        std::memcpy(&addr, itr + 20, sizeof(addr));
+        std::memcpy(&port, itr + 24, sizeof(port));
+
+        auto sin = sin_make_n(addr, port);
 
         if (sin_is_any(sin.get()) || sin->sin_port == 0)
           continue;

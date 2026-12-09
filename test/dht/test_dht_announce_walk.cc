@@ -60,23 +60,30 @@ struct Query {
 
 class FakeNode {
 public:
-  explicit FakeNode(uint8_t distance)
-    : m_id(node_id_at(distance)),
+  explicit FakeNode(uint8_t distance, int family = AF_INET)
+    : m_family(family),
+      m_id(node_id_at(distance)),
       m_token("tk" + std::to_string(distance)) {
 
-    m_fd = ::socket(AF_INET, SOCK_DGRAM, 0);
+    m_fd = ::socket(family, SOCK_DGRAM, 0);
 
-    sockaddr_in sa{};
-    sa.sin_family      = AF_INET;
-    sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    sockaddr_in6 sa{};
+    socklen_t    len = family == AF_INET6 ? sizeof(sockaddr_in6) : sizeof(sockaddr_in);
+
+    if (family == AF_INET6) {
+      sa.sin6_family = AF_INET6;
+      sa.sin6_addr   = in6addr_loopback;
+    } else {
+      reinterpret_cast<sockaddr_in*>(&sa)->sin_family      = AF_INET;
+      reinterpret_cast<sockaddr_in*>(&sa)->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    }
 
     if (m_fd == -1 || ::fcntl(m_fd, F_SETFL, O_NONBLOCK) != 0 ||
-        ::bind(m_fd, reinterpret_cast<sockaddr*>(&sa), sizeof(sa)) != 0)
+        ::bind(m_fd, reinterpret_cast<sockaddr*>(&sa), len) != 0)
       throw std::runtime_error("FakeNode: could not bind a loopback UDP socket");
 
-    socklen_t len = sizeof(sa);
     ::getsockname(m_fd, reinterpret_cast<sockaddr*>(&sa), &len);
-    m_port = ntohs(sa.sin_port);
+    m_port = family == AF_INET6 ? ntohs(sa.sin6_port) : ntohs(reinterpret_cast<sockaddr_in*>(&sa)->sin_port);
   }
 
   ~FakeNode() { ::close(m_fd); }
@@ -94,7 +101,11 @@ public:
     uint32_t    addr = htonl(INADDR_LOOPBACK);
     uint16_t    port = htons(m_port);
 
-    node.append(reinterpret_cast<const char*>(&addr), 4);
+    if (m_family == AF_INET6)
+      node.append(reinterpret_cast<const char*>(&in6addr_loopback), 16);
+    else
+      node.append(reinterpret_cast<const char*>(&addr), 4);
+
     node.append(reinterpret_cast<const char*>(&port), 2);
     return node;
   }
@@ -118,6 +129,7 @@ public:
 private:
   static std::string target_string() { return std::string(walk_target().data(), torrent::HashString::size_data); }
 
+  int                 m_family;
   int                 m_fd{-1};
   uint16_t            m_port{0};
   torrent::HashString m_id;
@@ -129,9 +141,9 @@ FakeNode::service() {
   char buffer[2048];
 
   while (true) {
-    sockaddr_in from{};
-    socklen_t   from_len = sizeof(from);
-    ssize_t     size     = ::recvfrom(m_fd, buffer, sizeof(buffer), 0, reinterpret_cast<sockaddr*>(&from), &from_len);
+    sockaddr_in6 from{};
+    socklen_t    from_len = sizeof(from);
+    ssize_t      size     = ::recvfrom(m_fd, buffer, sizeof(buffer), 0, reinterpret_cast<sockaddr*>(&from), &from_len);
 
     if (size <= 0)
       return;
@@ -171,7 +183,7 @@ FakeNode::service() {
     r.insert_key("id", std::string(m_id.data(), torrent::HashString::size_data));
 
     if (query.method == "find_node" || query.method == "get_peers")
-      r.insert_key("nodes", nodes);
+      r.insert_key(m_family == AF_INET6 ? "nodes6" : "nodes", nodes);
 
     if (query.method == "get_peers")
       r.insert_key("token", m_token);
@@ -187,26 +199,31 @@ FakeNode::service() {
   }
 }
 
-// A DhtRouter on 127.0.0.1 whose table holds the given fake nodes.
+// A DhtRouter on 127.0.0.1, or ::1, whose table holds the given fake nodes.
 class Walk {
 public:
-  explicit Walk(const std::vector<FakeNode*>& cached) {
+  explicit Walk(const std::vector<FakeNode*>& cached, int family = AF_INET) {
     torrent::HashString self_id;
     self_id.clear(0x55);
 
     auto cache = torrent::Object::create_map();
     cache.insert_key("self_id", self_id.str());
 
-    auto& cache_nodes = cache.insert_key("nodes", torrent::Object::create_map());
+    auto& cache_nodes = cache.insert_key(family == AF_INET6 ? "nodes6" : "nodes", torrent::Object::create_map());
 
     for (auto node : cached) {
       auto& entry = cache_nodes.insert_key(node->id().str(), torrent::Object::create_map());
-      entry.insert_key("i", int64_t{0x7f000001});
+
+      if (family == AF_INET6)
+        entry.insert_key("i6", std::string(reinterpret_cast<const char*>(&in6addr_loopback), 16));
+      else
+        entry.insert_key("i", int64_t{0x7f000001});
+
       entry.insert_key("p", int64_t{node->port()});
       entry.insert_key("t", int64_t{0});
     }
 
-    m_router = std::make_unique<torrent::DhtRouter>(torrent::runtime::network_manager()->dht_controller(), cache);
+    m_router = std::make_unique<torrent::DhtRouter>(torrent::runtime::network_manager()->dht_controller(), cache, family);
     m_router->start(dht_port);
   }
 
@@ -389,4 +406,20 @@ TestDhtAnnounceWalk::test_oversized_token_keeps_walking() {
   CPPUNIT_ASSERT_EQUAL(1u, near.count("get_peers"));
   CPPUNIT_ASSERT_EQUAL(1u, near.count("announce_peer"));
   CPPUNIT_ASSERT_EQUAL(0u, far.count("announce_peer"));
+}
+
+void
+TestDhtAnnounceWalk::test_walk_reads_nodes6() {
+  // The IPv6 router reads a 38-byte node from a "nodes6" reply, and walks on to it.
+  FakeNode far(0x40, AF_INET6), near(1, AF_INET6);
+  far.nodes = near.compact();
+
+  std::vector<FakeNode*> all{ &far, &near };
+  Walk                   walk({ &far }, AF_INET6);
+
+  walk.announce();
+  Walk::pump(all, [&] { return near.count("announce_peer") == 1; }, std::chrono::milliseconds(2000));
+
+  CPPUNIT_ASSERT_EQUAL(1u, near.count("get_peers"));
+  CPPUNIT_ASSERT_EQUAL(1u, near.count("announce_peer"));
 }
