@@ -41,6 +41,6 @@
 - **Out-of-line inline definitions:** Place ALL `inline` member function definitions at the bottom of the header file, outside the class body, explicitly prefixed with `inline`.
 - **Preserve whitespace and alignment:** In classes, align member names and function names to column 22 by default, using a later column if needed for longer types. Align `=` in adjacent assignments and declarations.
 - **Align after code generation:** After writing code, make a separate alignment pass over the changed declarations and assignments before finalizing.
-- **Prefer early returns:** Use an unbraced `if` with a single `return` instead of wrapping the rest of the function in an `else`, including for `if constexpr` when valid.
-- **Prefer inferred local types:** Use `auto` with appropriately typed initializers, such as `auto index = 0u`, where the type is clear.
+- **Make control flow convey intent:** Prefer an unbraced `if` with a single `return` over wrapping the rest of a function in `else`, including for `if constexpr` when valid. If a multi-line `if` handles an exceptional case, follow it with the usual path outside an `else`, so the usual path is clear. Do not complicate control flow merely to emphasize this distinction.
+- **Make local types clear:** Prefer `auto&` and `auto*` when declaring references and pointers to make their use visible. Spell out simple scalar types such as `bool` and `int` instead of using `auto`.
 - **Brace nested control statements:** When an `if`, `for`, or similar control statement contains another control statement as its only body, brace the outer body.
