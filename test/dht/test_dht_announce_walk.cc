@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cerrno>
 #include <chrono>
 #include <functional>
@@ -53,7 +54,13 @@ constexpr uint16_t dht_port = 43841;
 class TestTrackerUdpRouter : public torrent::tracker::UdpRouter {
 public:
   using torrent::tracker::UdpRouter::connect_unsafe;
+  using torrent::tracker::UdpRouter::process_datagram;
   using torrent::tracker::UdpRouter::resolved_hostname;
+};
+
+class TestDhtUdpRouter : public torrent::dht::UdpRouter {
+public:
+  using torrent::dht::UdpRouter::process_datagram;
 };
 
 torrent::HashString
@@ -1034,6 +1041,90 @@ TestDhtAnnounceWalk::test_udp_router_network_config() {
   CPPUNIT_ASSERT_EQUAL(1u, dht_cancellations);
   CPPUNIT_ASSERT_EQUAL(0u, tracker_failures);
   CPPUNIT_ASSERT(!dht_router.has_connection_id(key));
+  tracker_router.disconnect(tracker_id);
+}
+
+void
+TestDhtAnnounceWalk::test_udp_router_debug_logging() {
+  FakeNode node(1);
+  std::atomic<unsigned int> dht_writes{0};
+  std::atomic<unsigned int> tracker_writes{0};
+  std::atomic<unsigned int> dht_reads{0};
+  std::atomic<unsigned int> tracker_reads{0};
+  torrent::log_open_output("router_debug_test", [&](const char* data, size_t size, int group) {
+    std::string message(data, size);
+    if (message.find("udp-router : wrote datagram") != std::string::npos) {
+      if (group == torrent::LOG_DHT_ROUTER)
+        ++dht_writes;
+      else if (group == torrent::LOG_TRACKER_REQUESTS)
+        ++tracker_writes;
+    } else if (message.find("udp-router : received ") != std::string::npos) {
+      if (group == torrent::LOG_DHT_ROUTER)
+        ++dht_reads;
+      else if (group == torrent::LOG_TRACKER_REQUESTS)
+        ++tracker_reads;
+    }
+  });
+  torrent::utils::scope_guard close_output([&] { torrent::log_close_output("router_debug_test"); });
+  torrent::log_add_group_output(torrent::LOG_DHT_ROUTER, "router_debug_test");
+  torrent::log_add_group_output(torrent::LOG_TRACKER_REQUESTS, "router_debug_test");
+
+  TestDhtUdpRouter dht_router;
+  TestTrackerUdpRouter tracker_router;
+  torrent::utils::scope_guard close_routers([&] { dht_router.close(); tracker_router.close(); });
+  dht_router.open(AF_INET, 0);
+  tracker_router.open(AF_INET);
+  CPPUNIT_ASSERT(dht_router.is_open());
+  CPPUNIT_ASSERT(tracker_router.is_open());
+  CPPUNIT_ASSERT_EQUAL(std::string("dht_udp_router"), std::string(dht_router.type_name()));
+  CPPUNIT_ASSERT_EQUAL(std::string("tracker_udp_router"), std::string(tracker_router.type_name()));
+
+  auto address = torrent::sa_make_inet_h(INADDR_LOOPBACK, node.port());
+  auto key = torrent::DhtTransaction::key(address.get(), 1);
+  uint32_t tracker_id = 0;
+  dht_router.connect(key, torrent::sa_copy(address.get()), {
+    [](auto, auto& buffer) { buffer.write_8('x'); },
+    [](auto, auto&) { return true; },
+    [](auto, int, int) {},
+    {},
+    {}
+  });
+  tracker_router.connect(torrent::sa_copy(address.get()), {
+    [](auto, auto& buffer) { buffer.write_8('x'); },
+    [](auto, auto&) { return true; },
+    [](auto, int, int) {},
+    [&](auto id) { tracker_id = id; },
+    {}
+  });
+  CPPUNIT_ASSERT_EQUAL(1u, dht_writes.load());
+  CPPUNIT_ASSERT_EQUAL(0u, tracker_writes.load());
+
+  torrent::dht::UdpRouter::buffer_type dht_buffer;
+  auto dispatch_dht = [&](const std::string& data) {
+    dht_buffer.reset();
+    for (unsigned char byte : data)
+      dht_buffer.write_8(byte);
+    dht_router.process_datagram(address.get(), dht_buffer, data.size());
+  };
+  dispatch_dht("de");
+  dispatch_dht(std::string("d1:t2:\0\2e", 9));
+  dispatch_dht(std::string("d1:t2:\0\1e", 9));
+
+  torrent::tracker::UdpRouter::buffer_type tracker_buffer;
+  auto dispatch_tracker = [&](uint32_t id, bool valid) {
+    tracker_buffer.reset();
+    tracker_buffer.write_32(0);
+    if (valid)
+      tracker_buffer.write_32(id);
+    tracker_router.process_datagram(address.get(), tracker_buffer, tracker_buffer.size_end());
+  };
+  dispatch_tracker(0, false);
+  dispatch_tracker(tracker_id ^ 1, true);
+  dispatch_tracker(tracker_id, true);
+
+  CPPUNIT_ASSERT_EQUAL(3u, dht_reads.load());
+  CPPUNIT_ASSERT_EQUAL(0u, tracker_reads.load());
+  dht_router.disconnect(key);
   tracker_router.disconnect(tracker_id);
 }
 

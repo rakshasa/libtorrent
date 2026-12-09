@@ -25,9 +25,6 @@
 #define LT_LOG_DUMP(data, size, log_fmt, ...)                           \
   lt_log_print_dump(LOG_DHT_ROUTER, data, size, "udp-router : " log_fmt, __VA_ARGS__);
 
-// TODO: Add m_connections::iterator to info so we don't need to look them up. We should be able to
-// replace unordered_map with map then to reduce memory usage after initial startup dht rush.
-
 namespace torrent {
 
 enum dht_key_keys {
@@ -51,13 +48,6 @@ namespace torrent::dht {
 int
 UdpRouterInfo::empty_write() {
   return EINVAL;
-}
-
-UdpRouter::UdpRouter()
-  : m_unknown_callback([](auto, auto, auto&) {}) {}
-
-UdpRouter::~UdpRouter() {
-  // this_thread::resolver()->cancel(m_resolver_callback_id);
 }
 
 UdpRouterInfo::key_type
@@ -87,11 +77,6 @@ UdpRouterInfo::peek_transaction_id(const sockaddr* sa, ProtocolBuffer<2048>& buf
   }
 
   return DhtTransaction::key(sa, txid.data(), txid.size());
-}
-
-void
-UdpRouterInfo::unknown_datagram(UdpRouter& router, key_type id, sockaddr* address, buffer_type& buffer) {
-  router.m_unknown_callback(id, address, buffer);
 }
 
 } // namespace torrent::dht

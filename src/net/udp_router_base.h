@@ -32,6 +32,8 @@ public:
   using prepare_func     = std::function<void(key_type, buffer_type&)>;
   using process_func     = std::function<bool(key_type, buffer_type&)>;
   using failure_func     = std::function<void(key_type, int, int)>;
+  using unknown_func     = std::function<void(key_type, sockaddr*, buffer_type&)>;
+  using connected_func   = std::function<void(key_type)>;
   using packet_sent_func = std::function<void(key_type)>;
   using timeout_func     = std::function<bool(key_type, unsigned int)>;
 
@@ -39,6 +41,10 @@ public:
   static constexpr unsigned int max_read_datagrams = 64;
 
   UdpRouterBase();
+  const char*         type_name() const override;
+  bool                has_connection_id(key_type id) const;
+  template <typename T = Info>
+  void                set_unknown_callback(unknown_func fn);
 
   template <typename T = Info>
   void                open(int family);
@@ -62,6 +68,8 @@ public:
 
 protected:
   static random_engine create_random_engine();
+
+  struct unused_unknown_callback {};
 
   struct connection_info {
     c_sa_shared_ptr      address;
@@ -122,13 +130,35 @@ protected:
   system::SchedulerEntry m_task_timeout;
   system::callback_id   m_resolver_callback_id;
   random_engine         m_random_engine;
+  [[no_unique_address]] std::conditional_t<Info::supports_unknown_callback, unknown_func, unused_unknown_callback> m_unknown_callback;
 };
+
+template <typename Info>
+inline const char*
+UdpRouterBase<Info>::type_name() const {
+  return Info::type_name;
+}
+
+template <typename Info>
+inline bool
+UdpRouterBase<Info>::has_connection_id(key_type id) const {
+  return m_connections.find(id) != m_connections.end();
+}
+
+template <typename Info>
+template <typename T>
+inline void
+UdpRouterBase<Info>::set_unknown_callback(unknown_func fn) {
+  static_assert(Info::supports_unknown_callback && std::is_same_v<T, Info>, "This router does not support an unknown-packet callback.");
+  if constexpr (Info::supports_unknown_callback)
+    m_unknown_callback = std::move(fn);
+}
 
 template <typename Info>
 template <typename T>
 inline void
 UdpRouterBase<Info>::open(int family) {
-  static_assert(!Info::bind_port && std::is_same_v<T, Info>, "This router requires an explicit port.");
+  static_assert(!Info::use_bind_port && std::is_same_v<T, Info>, "This router requires an explicit port.");
   open_impl(family, 0);
 }
 
@@ -136,7 +166,7 @@ template <typename Info>
 template <typename T>
 inline void
 UdpRouterBase<Info>::open(int family, uint16_t port) {
-  static_assert(Info::bind_port && std::is_same_v<T, Info>, "This router does not accept an explicit port.");
+  static_assert(Info::use_bind_port && std::is_same_v<T, Info>, "This router does not accept an explicit port.");
   open_impl(family, port);
 }
 
@@ -144,7 +174,7 @@ template <typename Info>
 template <typename T>
 inline void
 UdpRouterBase<Info>::connect(key_type id, c_sa_shared_ptr address, connection_params params) {
-  static_assert(Info::external_transaction_id && std::is_same_v<T, Info>, "This router generates transaction IDs.");
+  static_assert(Info::require_external_transaction_id && std::is_same_v<T, Info>, "This router generates transaction IDs.");
   connect_address(id, std::move(address), std::move(params));
 }
 
@@ -152,7 +182,7 @@ template <typename Info>
 template <typename T>
 inline void
 UdpRouterBase<Info>::connect(c_sa_shared_ptr address, connection_params params) {
-  static_assert(!Info::external_transaction_id && std::is_same_v<T, Info>, "This router requires a transaction ID.");
+  static_assert(!Info::require_external_transaction_id && std::is_same_v<T, Info>, "This router requires a transaction ID.");
   connect_address(0, std::move(address), std::move(params));
 }
 
