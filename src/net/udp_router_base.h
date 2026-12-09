@@ -1,15 +1,18 @@
 #ifndef LIBTORRENT_NET_UDP_ROUTER_BASE_H
 #define LIBTORRENT_NET_UDP_ROUTER_BASE_H
 
+#include <cassert>
 #include <deque>
 #include <functional>
 #include <list>
 #include <limits>
 #include <random>
+#include <type_traits>
 #include <unordered_map>
 
 #include "net/protocol_buffer.h"
 #include "net/socket_datagram.h"
+#include "torrent/exceptions.h"
 #include "torrent/net/fd.h"
 #include "torrent/net/socket_address.h"
 #include "torrent/system/callbacks.h"
@@ -35,6 +38,16 @@ public:
   static constexpr unsigned int max_read_datagrams = 64;
 
   UdpRouterBase();
+
+  template <typename T = Info>
+  void                open(int family);
+  template <typename T = Info>
+  void                open(int family, uint16_t port);
+  void                close();
+  void                updated_network_config(int family);
+
+  template <typename T = Info>
+  void                transfer(key_type id, typename T::connection_params params);
 
   void                disconnect(key_type id);
   void                try_disconnect(key_type id);
@@ -68,6 +81,7 @@ protected:
   void                disconnect_failure_unsafe(typename connection_map::iterator itr, int errno_err, int gai_err);
 
   int                 router_family() const { return socket_address()->sa_family; }
+  void                open_impl(int family, uint16_t port);
   int                 open_socket(int family, fd_flags flags, const sockaddr* bind_address, const std::string& device_name);
   void                register_socket(int fd, sa_unique_ptr bind_address, const std::string& device_name);
   void                close_socket();
@@ -83,6 +97,7 @@ protected:
 
   unsigned int        next_timeout_bucket() const;
   void                receive_timeout();
+  void                process_datagram(sockaddr* address, buffer_type& buffer, int bytes_read);
   void                event_read() override;
   void                event_write() override;
   void                event_error() override;
@@ -94,6 +109,48 @@ protected:
   system::SchedulerEntry m_task_timeout;
   system::callback_id   m_resolver_callback_id;
 };
+
+template <typename Info>
+template <typename T>
+inline void
+UdpRouterBase<Info>::open(int family) {
+  static_assert(!Info::bind_port && std::is_same_v<T, Info>, "This router requires an explicit port.");
+  open_impl(family, 0);
+}
+
+template <typename Info>
+template <typename T>
+inline void
+UdpRouterBase<Info>::open(int family, uint16_t port) {
+  static_assert(Info::bind_port && std::is_same_v<T, Info>, "This router does not accept an explicit port.");
+  open_impl(family, port);
+}
+
+template <typename Info>
+template <typename T>
+inline void
+UdpRouterBase<Info>::transfer(key_type id, typename T::connection_params params) {
+  static_assert(Info::supports_transfer && std::is_same_v<T, Info>, "This router does not support transfer.");
+  if constexpr (Info::supports_transfer) {
+    assert(m_thread == this_thread::thread());
+
+    auto itr = m_connections.find(id);
+
+    if (itr == m_connections.end())
+      throw internal_error("UdpRouter::transfer_connection() called with invalid connection ID.");
+
+    if (itr->second.address == nullptr)
+      throw internal_error("UdpRouter::transfer_connection() called but connection does not have an address.");
+
+    auto& router = *static_cast<typename Info::router_type*>(this);
+    auto new_itr = router.connect_unsafe(std::move(itr->second.address), params);
+
+    // connect_unsafe inserts into m_connections, which invalidates iterators when it rehashes.
+    disconnect_unsafe(m_connections.find(id));
+
+    try_write_with_queues(new_itr->first, &new_itr->second);
+  }
+}
 
 } // namespace torrent::net
 
