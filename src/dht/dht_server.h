@@ -95,9 +95,9 @@ private:
     "announce_peer",
   };
 
-  static constexpr int packet_prio_high  = 2;
-  static constexpr int packet_prio_low   = 1;
-  static constexpr int packet_prio_reply = 0;
+  static constexpr unsigned int packet_prio_high  = dht::UdpRouterInfo::priority_high;
+  static constexpr unsigned int packet_prio_low   = dht::UdpRouterInfo::priority_low;
+  static constexpr unsigned int packet_prio_reply = dht::UdpRouterInfo::priority_reply;
 
   void                process_query(const HashString& id, const sockaddr* sa, const DhtMessage& req);
 
@@ -120,13 +120,13 @@ private:
   void                create_error(const DhtMessage& req, const sockaddr* sa, int num, const char* msg);
   void                create_error(const DhtMessage& req, const sockaddr* sa, int num, const std::string& msg);
 
-  void                send_reply(const sockaddr* sa, DhtMessage& reply, int priority);
+  void                send_reply(const sockaddr* sa, DhtMessage& reply, unsigned int priority);
 
   void                create_find_node_response(const DhtMessage& arg, DhtMessage& reply);
   void                create_get_peers_response(const DhtMessage& arg, const sockaddr* sa, DhtMessage& reply);
   void                create_announce_peer_response(const DhtMessage& arg, const sockaddr* sa, DhtMessage& reply);
 
-  int                 add_transaction(std::shared_ptr<DhtTransaction> transaction, int priority);
+  int                 add_transaction(std::shared_ptr<DhtTransaction> transaction, unsigned int priority);
 
   // This returns the iterator after the given one or end()
   transaction_itr     failed_transaction(transaction_itr itr, bool quick, bool router_disconnected = false);

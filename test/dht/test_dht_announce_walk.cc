@@ -61,7 +61,21 @@ public:
 class TestDhtUdpRouter : public torrent::dht::UdpRouter {
 public:
   using torrent::dht::UdpRouter::process_datagram;
+
+  void enqueue(key_type key, torrent::c_sa_shared_ptr address, connection_params params);
+  void write_queued();
 };
+
+void
+TestDhtUdpRouter::enqueue(key_type key, torrent::c_sa_shared_ptr address, connection_params params) {
+  auto itr = connect_unsafe(key, std::move(address), std::move(params));
+  queue_write(itr->first, &itr->second);
+}
+
+void
+TestDhtUdpRouter::write_queued() {
+  event_write();
+}
 
 torrent::HashString
 walk_target() {
@@ -1324,6 +1338,111 @@ TestDhtAnnounceWalk::test_timeout_bucket_pointer_stability() {
   CPPUNIT_ASSERT_EQUAL(10, *entry);
   CPPUNIT_ASSERT(buckets.empty(0));
   CPPUNIT_ASSERT(buckets.empty(2));
+}
+
+void
+TestDhtAnnounceWalk::test_deque_buckets_priority() {
+  torrent::utils::deque_buckets<int, 3> buckets;
+  for (int i = 0; i < 8; ++i) {
+    buckets.push_back(0, i);
+    buckets.push_back(1, i + 10);
+    buckets.push_back(2, i + 20);
+  }
+
+  auto* reply = &buckets.back(2);
+  const std::array<unsigned int, 8> expected{0, 1, 0, 2, 0, 1, 0, 2};
+  for (auto index : expected) {
+    CPPUNIT_ASSERT_EQUAL(index, buckets.next_index());
+    buckets.pop_front();
+  }
+  CPPUNIT_ASSERT_EQUAL(4u, buckets.size(0));
+  CPPUNIT_ASSERT_EQUAL(6u, buckets.size(1));
+  CPPUNIT_ASSERT_EQUAL(6u, buckets.size(2));
+  CPPUNIT_ASSERT_EQUAL(27, *reply);
+
+  buckets.clear();
+  for (unsigned int index = 0; index < 3; ++index)
+    buckets.push_back(index, index);
+  std::array<unsigned int, 3> serviced{};
+  for (unsigned int i = 0; i < 400; ++i) {
+    auto index = buckets.next_index();
+    ++serviced[index];
+    buckets.pop_front();
+    buckets.push_back(index, index);
+  }
+  CPPUNIT_ASSERT_EQUAL(200u, serviced[0]);
+  CPPUNIT_ASSERT_EQUAL(100u, serviced[1]);
+  CPPUNIT_ASSERT_EQUAL(100u, serviced[2]);
+
+  buckets.clear();
+  buckets.push_back(1, 42);
+  auto* stable = &buckets.front(1);
+  for (int i = 0; i < 1000; ++i) {
+    buckets.push_back(0, i);
+    buckets.push_back(1, i);
+  }
+  CPPUNIT_ASSERT_EQUAL(stable, &buckets.front(1));
+  CPPUNIT_ASSERT_EQUAL(42, *stable);
+
+  buckets.clear();
+  buckets.push_back(2, 30);
+  buckets.push_back(2, 31);
+  CPPUNIT_ASSERT_EQUAL(2u, buckets.next_index());
+  CPPUNIT_ASSERT_EQUAL(30, buckets.front(2));
+  buckets.pop_front();
+  CPPUNIT_ASSERT_EQUAL(31, buckets.front(2));
+  buckets.pop_front();
+  CPPUNIT_ASSERT(buckets.empty());
+
+  torrent::utils::deque_buckets<int, 1> single;
+  single.push_back(0, 1);
+  single.push_back(0, 2);
+  CPPUNIT_ASSERT_EQUAL(0u, single.next_index());
+  single.pop_front();
+  CPPUNIT_ASSERT_EQUAL(2, single.front(0));
+}
+
+void
+TestDhtAnnounceWalk::test_udp_router_priority() {
+  using Info = torrent::dht::UdpRouterInfo;
+  FakeNode node(1);
+  TestDhtUdpRouter router;
+  torrent::utils::scope_guard close_router([&] { router.close(); });
+  router.open(AF_INET, 0);
+  auto address = torrent::sa_make_inet_h(INADDR_LOOPBACK, node.port());
+  std::vector<uint64_t> sent;
+
+  auto params = [&](unsigned int priority) {
+    return torrent::dht::UdpRouter::connection_params{
+      [](auto, auto& buffer) { buffer.write_8('x'); },
+      [](auto, auto&) { return true; },
+      [](auto, int error, int) { if (error != ECANCELED) CPPUNIT_FAIL("Unexpected router failure"); },
+      {},
+      [&](auto key) { sent.push_back(key); },
+      priority
+    };
+  };
+
+  router.enqueue(10, torrent::sa_copy(address.get()), params(Info::priority_reply));
+  router.connect(11, torrent::sa_copy(address.get()), params(Info::priority_low));
+  router.connect(12, torrent::sa_copy(address.get()), params(Info::priority_high));
+  router.connect(13, torrent::sa_copy(address.get()), params(Info::priority_high));
+  router.connect(14, torrent::sa_copy(address.get()), params(Info::priority_reply));
+  router.disconnect(14);
+  CPPUNIT_ASSERT(sent.empty());
+  CPPUNIT_ASSERT_THROW(router.connect(15, torrent::sa_copy(address.get()), params(Info::write_queue_buckets)), torrent::internal_error);
+  router.write_queued();
+  CPPUNIT_ASSERT(sent == std::vector<uint64_t>({12, 11, 13, 10}));
+
+  sent.clear();
+  auto reply = params(Info::priority_reply);
+  reply.packet_sent = [&](auto key) {
+    sent.push_back(key);
+    router.connect(21, torrent::sa_copy(address.get()), params(Info::priority_high));
+  };
+  router.enqueue(20, torrent::sa_copy(address.get()), std::move(reply));
+  router.write_queued();
+  CPPUNIT_ASSERT(sent == std::vector<uint64_t>({20, 21}));
 }
 
 void

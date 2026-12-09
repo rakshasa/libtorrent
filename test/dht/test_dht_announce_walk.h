@@ -27,6 +27,8 @@ class TestDhtAnnounceWalk : public TestFixtureWithMainNetTrackerThread {
   CPPUNIT_TEST(test_sent_transaction_timeout_marks_node_inactive);
   CPPUNIT_TEST(test_error_completes_transaction);
   CPPUNIT_TEST(test_timeout_bucket_pointer_stability);
+  CPPUNIT_TEST(test_deque_buckets_priority);
+  CPPUNIT_TEST(test_udp_router_priority);
   CPPUNIT_TEST(test_retry_deadline_order);
   CPPUNIT_TEST(test_tracker_retry_deadline_order);
   CPPUNIT_TEST(test_late_reply_after_cancel);
@@ -61,6 +63,8 @@ public:
   void test_sent_transaction_timeout_marks_node_inactive();
   void test_error_completes_transaction();
   void test_timeout_bucket_pointer_stability();
+  void test_deque_buckets_priority();
+  void test_udp_router_priority();
   void test_retry_deadline_order();
   void test_tracker_retry_deadline_order();
   void test_late_reply_after_cancel();

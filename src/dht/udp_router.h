@@ -10,12 +10,18 @@ struct UdpRouterInfo {
   using key_type    = uint64_t;
   using buffer_type = ProtocolBuffer<2048>;
 
+  static constexpr unsigned int priority_high  = 0;
+  static constexpr unsigned int priority_low   = 1;
+  static constexpr unsigned int priority_reply = 2;
+  static constexpr unsigned int write_queue_buckets = 3;
+
   struct connection_params {
     std::function<void(key_type, buffer_type&)> prepare;
     std::function<bool(key_type, buffer_type&)> process;
     std::function<void(key_type, int, int)>     failure;
     std::function<bool(key_type, unsigned int)> timeout;
     std::function<void(key_type)>               packet_sent;
+    unsigned int                               priority = priority_low;
   };
 
   static constexpr int  log_group                       = LOG_DHT_ROUTER;

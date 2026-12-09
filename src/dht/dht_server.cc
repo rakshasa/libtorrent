@@ -725,7 +725,7 @@ DhtServer::create_error(const DhtMessage& req, const sockaddr* sa, int num, cons
 // TODO: Replies go through UdpRouter::connect() and are retried at 15s/30s as unsolicited
 // duplicates; master sent them once.
 void
-DhtServer::send_reply(const sockaddr* sa, DhtMessage& reply, [[maybe_unused]] int priority) {
+DhtServer::send_reply(const sockaddr* sa, DhtMessage& reply, unsigned int priority) {
   auto start_id = m_next_reply_id;
 
   do {
@@ -747,7 +747,6 @@ DhtServer::send_reply(const sockaddr* sa, DhtMessage& reply, [[maybe_unused]] in
 
   message->set_end_ptr(result.second);
 
-  // UdpRouter has no one-shot or prioritized send; replies are retried as connections.
   m_udp_router.connect(m_next_reply_id, sa_copy(sa), dht::UdpRouter::connection_params{
       [message = std::move(message)](auto, auto& buffer) {
         buffer.write_range(message->begin(), message->end());
@@ -755,12 +754,13 @@ DhtServer::send_reply(const sockaddr* sa, DhtMessage& reply, [[maybe_unused]] in
       nullptr,
       [](auto, int, int) {},
       nullptr,
-      [this](auto) { m_queries_sent++; }
+      [this](auto) { m_queries_sent++; },
+      priority
     });
 }
 
 int
-DhtServer::add_transaction(std::shared_ptr<DhtTransaction> transaction, [[maybe_unused]] int priority) {
+DhtServer::add_transaction(std::shared_ptr<DhtTransaction> transaction, unsigned int priority) {
   if (!is_active()) {
     LT_LOG_THIS("cannot send query : UDP router is closed", 0);
     return -1;
@@ -829,9 +829,10 @@ DhtServer::add_transaction(std::shared_ptr<DhtTransaction> transaction, [[maybe_
 
         itr->second->set_packet_sent();
       },
+      priority
     };
 
-    // UdpRouter has no priority. The first timeout (15s, previously the 4s quick timeout) marks the
+    // The first timeout (15s, previously the 4s quick timeout) marks the
     // search transaction as stalled so the search requests more nodes.
     m_udp_router.connect(itr->first, transaction->address_ptr(), params);
 

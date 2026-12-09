@@ -6,6 +6,7 @@
 
 # Environment Initialization & Session Scope
 - **This session may start account-scoped without a repository checkout.**
+- Before working in a repository or on its branch, read that repository's `.github/copilot-instructions.md`, even if the session started in another repository.
 - If the repository files are not present in the current working directory, you must immediately perform a repository checkout to establish the workspace.
 - **Explicitly initialize standard tool paths.** Ensure `/usr/bin`, `/usr/local/bin`, and `/usr/share/aclocal` are actively appended to the PATH and fully exported before running any tools, preventing "aclocal not found" errors.
 
@@ -24,8 +25,9 @@
 
 # Push New Branches & Session Completion Protocol
 - **Branch Selection:**
-  - If the branch you were asked to work against was AI-generated or previously worked on, commit directly to it without asking.
-  - Otherwise, or if you have any doubts, create a new branch and switch to it.
+  - If the user explicitly asks to commit to a particular branch, use that branch.
+  - Otherwise, commit directly to a branch only if it is clearly agent-created for the current work.
+  - For any other base branch, or if in doubt, create and switch to a new branch before committing. A branch is not agent-created merely because the agent has previously worked on it.
 - **Mandatory Finalization (Do Not Skip):** You are **strictly forbidden** from concluding your session or outputting your final summary until you have executed these exact git commands in your terminal:
   1. `git add -A`
   2. `git commit -m "<descriptive summary of changes>"`
