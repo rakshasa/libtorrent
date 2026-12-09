@@ -1,15 +1,7 @@
 #ifndef LIBTORRENT_DHT_UDP_ROUTER_H
 #define LIBTORRENT_DHT_UDP_ROUTER_H
 
-#include <deque>
-#include <functional>
-#include <random>
-#include <unordered_map>
-
-#include "net/protocol_buffer.h"
-#include "net/socket_datagram.h"
-#include "torrent/system/scheduler.h"
-#include "torrent/utils/list_buckets.h"
+#include "net/udp_router_base.h"
 
 namespace torrent::dht {
 

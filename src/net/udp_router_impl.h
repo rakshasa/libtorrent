@@ -7,10 +7,13 @@
 
 #include "net/udp_router_base.h"
 #include "torrent/net/resolver.h"
+#include "torrent/net/socket_address.h"
 #include "torrent/runtime/network_config.h"
 #include "torrent/runtime/socket_manager.h"
+#include "torrent/system/callbacks.h"
 #include "torrent/system/poll.h"
 #include "torrent/system/types.h"
+#include "torrent/utils/log.h"
 
 #define LT_UR_LOG(log_fmt, ...) \
   lt_log_print(Info::log_group, "udp-router : " log_fmt, __VA_ARGS__)
@@ -94,14 +97,18 @@ UdpRouterBase<Info>::close() {
 
   close_socket();
 
-  // TODO: This likely should be done always.
-  if constexpr (Info::use_cancel_on_close) {
-    while (!m_connections.empty())
-      disconnect_failure_unsafe(m_connections.begin(), ECANCELED, 0);
+  while (!m_connections.empty()) {
+    auto itr = m_connections.begin();
 
-    m_write_queue.clear();
-    m_timeout_queue.clear();
+    // Disconnected while resolving the hostname, see disconnect_and_clear_unsafe().
+    if (itr->second.failure == nullptr)
+      disconnect_unsafe(itr);
+    else
+      disconnect_failure_unsafe(itr, ECANCELED, 0);
   }
+
+  m_write_queue.clear();
+  m_timeout_queue.clear();
 
   LT_UR_LOG("closed udp router", 0);
 }
