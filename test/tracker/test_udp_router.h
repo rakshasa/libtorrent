@@ -7,6 +7,7 @@ class test_udp_router : public TestFixtureWithMainNetTrackerThread {
   CPPUNIT_TEST(test_close_cancels_connections);
   CPPUNIT_TEST(test_reopen_times_out);
   CPPUNIT_TEST(test_close_with_resolving_disconnected);
+  CPPUNIT_TEST(test_timeout_callback);
   CPPUNIT_TEST_SUITE_END();
 
 public:
@@ -15,4 +16,5 @@ public:
   void test_close_cancels_connections();
   void test_reopen_times_out();
   void test_close_with_resolving_disconnected();
+  void test_timeout_callback();
 };

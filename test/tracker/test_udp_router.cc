@@ -156,3 +156,47 @@ test_udp_router::test_close_with_resolving_disconnected() {
   CPPUNIT_ASSERT(!router.has_connection_id(req.id));
   CPPUNIT_ASSERT_EQUAL(0, req.error);
 }
+
+// The timeout callback hears each timeout before the retry, and the
+// connection is retried while it returns true.
+void
+test_udp_router::test_timeout_callback() {
+  silent_tracker tracker;
+  UdpRouter      router;
+  request        req;
+
+  int          timeouts{};
+  unsigned int last_retry_count{};
+
+  auto params    = req.params();
+  params.timeout = [&](auto, auto retry_count) { timeouts++; last_retry_count = retry_count; return true; };
+
+  router.open(AF_INET);
+  router.connect(tracker.address, params);
+
+  m_main_thread->test_add_cached_time(std::chrono::seconds(14));
+  m_main_thread->test_process_events_without_cached_time();
+
+  CPPUNIT_ASSERT_EQUAL(0, timeouts);
+
+  m_main_thread->test_add_cached_time(std::chrono::seconds(1));
+  m_main_thread->test_process_events_without_cached_time();
+
+  CPPUNIT_ASSERT_EQUAL(1, timeouts);
+  CPPUNIT_ASSERT_EQUAL(1u, last_retry_count);
+  CPPUNIT_ASSERT_EQUAL(2, req.writes);
+  CPPUNIT_ASSERT(router.has_connection_id(req.id));
+
+  for (auto seconds : {30, 45}) {
+    m_main_thread->test_add_cached_time(std::chrono::seconds(seconds));
+    m_main_thread->test_process_events_without_cached_time();
+  }
+
+  CPPUNIT_ASSERT_EQUAL(2, timeouts);
+  CPPUNIT_ASSERT_EQUAL(2u, last_retry_count);
+  CPPUNIT_ASSERT_EQUAL(3, req.writes);
+  CPPUNIT_ASSERT_EQUAL(ETIMEDOUT, req.error);
+  CPPUNIT_ASSERT(!router.has_connection_id(req.id));
+
+  router.close();
+}
