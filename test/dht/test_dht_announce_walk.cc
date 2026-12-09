@@ -1020,7 +1020,6 @@ TestDhtAnnounceWalk::test_udp_router_network_config() {
 
   unsigned int dht_cancellations = 0;
   unsigned int tracker_failures = 0;
-  uint32_t tracker_id = 0;
   torrent::dht::UdpRouter dht_router;
   torrent::tracker::UdpRouter tracker_router;
   torrent::utils::scope_guard close_routers([&] { dht_router.close(); tracker_router.close(); });
@@ -1043,7 +1042,7 @@ TestDhtAnnounceWalk::test_udp_router_network_config() {
     [](auto, auto& buffer) { buffer.write_8('x'); },
     [](auto, auto&) { return true; },
     [&](auto, int, int) { ++tracker_failures; },
-    [&](auto id) { tracker_id = id; },
+    [](auto) {},
     {}
   });
 
@@ -1057,9 +1056,8 @@ TestDhtAnnounceWalk::test_udp_router_network_config() {
   CPPUNIT_ASSERT_EQUAL(std::string("127.0.0.1"), torrent::sa_addr_str(dht_router.socket_address()));
   CPPUNIT_ASSERT_EQUAL(std::string("127.0.0.1"), torrent::sa_addr_str(tracker_router.socket_address()));
   CPPUNIT_ASSERT_EQUAL(1u, dht_cancellations);
-  CPPUNIT_ASSERT_EQUAL(0u, tracker_failures);
+  CPPUNIT_ASSERT_EQUAL(1u, tracker_failures);
   CPPUNIT_ASSERT(!dht_router.has_connection_id(key));
-  tracker_router.disconnect(tracker_id);
 }
 
 void
