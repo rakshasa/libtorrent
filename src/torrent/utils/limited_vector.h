@@ -137,7 +137,7 @@ limited_vector<_Tp, _Compare, _Size>::reduce_to_limit() {
 // Helpers methods:
 //
 
-template <typename _Tp, typename _Compare, typename _Size, typename _InputIt>
+template <typename _Tp, typename _Compare, typename _InputIt>
 void
 copy_limited(_InputIt first, _InputIt last, limited_vector<_Tp, _Compare, _Size>& vec) {
   vec.reduce_to_limit();
