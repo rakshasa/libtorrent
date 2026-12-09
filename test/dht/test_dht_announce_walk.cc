@@ -725,13 +725,14 @@ void
 TestDhtAnnounceWalk::test_udp_router_keyed_dispatch() {
   FakeNode node(1);
   FakeNode other(2);
+  CPPUNIT_ASSERT(node.port() != other.port());
   unsigned int responses = 0;
   unsigned int errors = 0;
   unsigned int unknown = 0;
   unsigned int second_responses = 0;
   unsigned int reentrant_responses = 0;
   std::vector<torrent::DhtTransaction::key_type> multi_byte_responses;
-  torrent::dht::UdpRouter router;
+  TestDhtUdpRouter router;
   torrent::utils::scope_guard close_router([&] { router.close(); });
   router.set_unknown_callback([&](auto, auto*, auto&) { ++unknown; });
 
@@ -801,10 +802,19 @@ TestDhtAnnounceWalk::test_udp_router_keyed_dispatch() {
   });
 
   send(node, 'r', std::string("\0\x09", 2));
+  CPPUNIT_ASSERT_EQUAL(1u, unknown);
   send(other, 'r', std::string("\0\x07", 2));
-  CPPUNIT_ASSERT_EQUAL(2u, unknown);
+  CPPUNIT_ASSERT_EQUAL(1u, unknown);
   CPPUNIT_ASSERT_EQUAL(0u, responses);
   CPPUNIT_ASSERT_EQUAL(0u, second_responses);
+  auto other_address = torrent::sa_make_inet_h(0x7f000002, node.port());
+  torrent::dht::UdpRouter::buffer_type other_buffer;
+  other_buffer.reset();
+  for (unsigned char byte : std::string("d1:t2:\0\7e", 9))
+    other_buffer.write_8(byte);
+  router.process_datagram(other_address.get(), other_buffer, other_buffer.size_end());
+  CPPUNIT_ASSERT_EQUAL(2u, unknown);
+  CPPUNIT_ASSERT_EQUAL(0u, responses);
   send(node, 'r', std::string("\0\x08", 2));
   CPPUNIT_ASSERT_EQUAL(1u, second_responses);
   CPPUNIT_ASSERT_EQUAL(0u, responses);
@@ -874,8 +884,9 @@ TestDhtAnnounceWalk::test_udp_router_keyed_dispatch() {
 void
 TestDhtAnnounceWalk::test_tracker_udp_router_dispatch() {
   FakeNode node(1);
-  FakeNode other(2, 0x7f000002);
-  torrent::tracker::UdpRouter router;
+  FakeNode other(2);
+  CPPUNIT_ASSERT(node.port() != other.port());
+  TestTrackerUdpRouter router;
   torrent::utils::scope_guard close_router([&] { router.close(); });
   router.open(AF_INET);
   CPPUNIT_ASSERT(router.is_open());
@@ -912,6 +923,13 @@ TestDhtAnnounceWalk::test_tracker_udp_router_dispatch() {
 
   send(node, id ^ 1);
   send(other, id);
+  CPPUNIT_ASSERT_EQUAL(0u, responses);
+  auto other_address = torrent::sa_make_inet_h(0x7f000002, node.port());
+  torrent::tracker::UdpRouter::buffer_type other_buffer;
+  other_buffer.reset();
+  other_buffer.write_32(0);
+  other_buffer.write_32(id);
+  router.process_datagram(other_address.get(), other_buffer, other_buffer.size_end());
   CPPUNIT_ASSERT_EQUAL(0u, responses);
   torrent::tracker::UdpRouter::connection_params params{
     [](auto, auto& buffer) { buffer.write_8('x'); },
