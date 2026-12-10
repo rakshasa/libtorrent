@@ -12,6 +12,7 @@
 #include "torrent/exceptions.h"
 #include "torrent/peer/peer_info.h"
 #include "torrent/utils/functional.h"
+#include "utils/instrumentation.h"
 
 CPPUNIT_TEST_SUITE_REGISTRATION(TestRequestList);
 
@@ -240,6 +241,42 @@ TestRequestList::test_single_canceled() {
 
   CPPUNIT_ASSERT(peer_info->transfer_counter() == 0);
 
+  CLEAR_TRANSFERS();
+}
+
+void
+TestRequestList::test_out_of_order_requests() {
+  SETUP_ALL(basic);
+
+#ifdef LT_INSTRUMENTATION
+  int64_t queued_added      = torrent::instrumentation_values[torrent::INSTRUMENTATION_TRANSFER_REQUESTS_QUEUED_ADDED].load();
+  int64_t queued_moved      = torrent::instrumentation_values[torrent::INSTRUMENTATION_TRANSFER_REQUESTS_QUEUED_MOVED].load();
+  int64_t queued_removed    = torrent::instrumentation_values[torrent::INSTRUMENTATION_TRANSFER_REQUESTS_QUEUED_REMOVED].load();
+  int64_t queued_total      = torrent::instrumentation_values[torrent::INSTRUMENTATION_TRANSFER_REQUESTS_QUEUED_TOTAL].load();
+  int64_t unordered_added   = torrent::instrumentation_values[torrent::INSTRUMENTATION_TRANSFER_REQUESTS_UNORDERED_ADDED].load();
+  int64_t unordered_removed = torrent::instrumentation_values[torrent::INSTRUMENTATION_TRANSFER_REQUESTS_UNORDERED_REMOVED].load();
+  int64_t unordered_total   = torrent::instrumentation_values[torrent::INSTRUMENTATION_TRANSFER_REQUESTS_UNORDERED_TOTAL].load();
+#endif
+
+  auto pieces = request_list->delegate(3);
+  CPPUNIT_ASSERT_EQUAL(size_t{3}, pieces.size());
+  CPPUNIT_ASSERT(request_list->downloading(*pieces[2]));
+  VERIFY_QUEUE_SIZES(0, 2, 0, 0);
+  request_list->skipped();
+  CPPUNIT_ASSERT(request_list->downloading(*pieces[0]));
+  VERIFY_QUEUE_SIZES(0, 1, 0, 0);
+  request_list->skipped();
+  request_list->clear();
+
+#ifdef LT_INSTRUMENTATION
+  CPPUNIT_ASSERT_EQUAL(queued_added + 3, torrent::instrumentation_values[torrent::INSTRUMENTATION_TRANSFER_REQUESTS_QUEUED_ADDED].load());
+  CPPUNIT_ASSERT_EQUAL(queued_moved + 2, torrent::instrumentation_values[torrent::INSTRUMENTATION_TRANSFER_REQUESTS_QUEUED_MOVED].load());
+  CPPUNIT_ASSERT_EQUAL(queued_removed + 1, torrent::instrumentation_values[torrent::INSTRUMENTATION_TRANSFER_REQUESTS_QUEUED_REMOVED].load());
+  CPPUNIT_ASSERT_EQUAL(queued_total, torrent::instrumentation_values[torrent::INSTRUMENTATION_TRANSFER_REQUESTS_QUEUED_TOTAL].load());
+  CPPUNIT_ASSERT_EQUAL(unordered_added + 2, torrent::instrumentation_values[torrent::INSTRUMENTATION_TRANSFER_REQUESTS_UNORDERED_ADDED].load());
+  CPPUNIT_ASSERT_EQUAL(unordered_removed + 2, torrent::instrumentation_values[torrent::INSTRUMENTATION_TRANSFER_REQUESTS_UNORDERED_REMOVED].load());
+  CPPUNIT_ASSERT_EQUAL(unordered_total, torrent::instrumentation_values[torrent::INSTRUMENTATION_TRANSFER_REQUESTS_UNORDERED_TOTAL].load());
+#endif
   CLEAR_TRANSFERS();
 }
 

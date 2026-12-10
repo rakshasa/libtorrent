@@ -18,6 +18,7 @@
 #include "torrent/runtime/socket_manager.h"
 #include "torrent/runtime/memory_manager.h"
 #include "torrent/utils/log.h"
+#include "utils/instrumentation.h"
 
 #define LT_LOG_PIECE_EVENTS(log_fmt, ...)                               \
   lt_log_print_info(LOG_PROTOCOL_PIECE_EVENTS, this->download()->info(), "%40.40s : piece_events : " log_fmt, this->peer_info()->id_hex(), __VA_ARGS__);

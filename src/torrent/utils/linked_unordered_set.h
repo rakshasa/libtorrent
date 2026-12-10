@@ -46,6 +46,7 @@ public:
   bool                insert_back(const Key& key);
 
   Key                 pop_front();
+  Key                 pop_back();
 
   bool                erase(const Key& key);
   const_iterator      erase(const_iterator pos);
@@ -168,6 +169,19 @@ linked_unordered_set<Key, Hash, KeyEqual>::pop_front() {
   rebalance_after_erase();
 
   return front_key;
+}
+
+template <typename Key, typename Hash, typename KeyEqual>
+inline Key
+linked_unordered_set<Key, Hash, KeyEqual>::pop_back() {
+  Key back_key = m_tail->first;
+
+  unlink(m_tail);
+  m_lookup_map.erase(back_key);
+
+  rebalance_after_erase();
+
+  return back_key;
 }
 
 template <typename Key, typename Hash, typename KeyEqual>

@@ -14,30 +14,88 @@
 
 namespace torrent {
 
-const instrumentation_enum request_list_constants::instrumentation_added[bucket_count] = {
+namespace {
+
+constexpr instrumentation_enum instrumentation_added[] = {
   INSTRUMENTATION_TRANSFER_REQUESTS_QUEUED_ADDED,
   INSTRUMENTATION_TRANSFER_REQUESTS_UNORDERED_ADDED,
   INSTRUMENTATION_TRANSFER_REQUESTS_STALLED_ADDED,
   INSTRUMENTATION_TRANSFER_REQUESTS_CHOKED_ADDED
 };
-const instrumentation_enum request_list_constants::instrumentation_moved[bucket_count] = {
+constexpr instrumentation_enum instrumentation_moved[] = {
   INSTRUMENTATION_TRANSFER_REQUESTS_QUEUED_MOVED,
   INSTRUMENTATION_TRANSFER_REQUESTS_UNORDERED_MOVED,
   INSTRUMENTATION_TRANSFER_REQUESTS_STALLED_MOVED,
   INSTRUMENTATION_TRANSFER_REQUESTS_CHOKED_MOVED
 };
-const instrumentation_enum request_list_constants::instrumentation_removed[bucket_count] = {
+constexpr instrumentation_enum instrumentation_removed[] = {
   INSTRUMENTATION_TRANSFER_REQUESTS_QUEUED_REMOVED,
   INSTRUMENTATION_TRANSFER_REQUESTS_UNORDERED_REMOVED,
   INSTRUMENTATION_TRANSFER_REQUESTS_STALLED_REMOVED,
   INSTRUMENTATION_TRANSFER_REQUESTS_CHOKED_REMOVED
 };
-const instrumentation_enum request_list_constants::instrumentation_total[bucket_count] = {
+constexpr instrumentation_enum instrumentation_total[] = {
   INSTRUMENTATION_TRANSFER_REQUESTS_QUEUED_TOTAL,
   INSTRUMENTATION_TRANSFER_REQUESTS_UNORDERED_TOTAL,
   INSTRUMENTATION_TRANSFER_REQUESTS_STALLED_TOTAL,
   INSTRUMENTATION_TRANSFER_REQUESTS_CHOKED_TOTAL
 };
+
+using queues_type = RequestList::queues_type;
+
+void
+push_request(queues_type& queues, unsigned int index, BlockTransfer* transfer) {
+  queues.push_back(index, transfer);
+  instrumentation_update(instrumentation_added[index], 1);
+  instrumentation_update(instrumentation_total[index], 1);
+}
+
+BlockTransfer*
+take_request(queues_type& queues, unsigned int index, queues_type::iterator itr) {
+  auto* transfer = *itr;
+  queues.erase(index, itr);
+  instrumentation_update(instrumentation_removed[index], 1);
+  instrumentation_update(instrumentation_total[index], -1);
+  return transfer;
+}
+
+void
+destroy_requests(queues_type& queues, unsigned int index, queues_type::iterator first, queues_type::iterator last) {
+  auto count = std::distance(first, last);
+  instrumentation_update(instrumentation_removed[index], count);
+  instrumentation_update(instrumentation_total[index], -count);
+  std::for_each(first, last, [](BlockTransfer* transfer) { Block::release(transfer); });
+  queues.erase(index, first, last);
+}
+
+void
+clear_requests(queues_type& queues, unsigned int index) {
+  destroy_requests(queues, index, queues.begin(index), queues.end(index));
+}
+
+void
+move_requests(queues_type& queues, unsigned int source, queues_type::iterator first, queues_type::iterator last, unsigned int destination) {
+  auto count = std::distance(first, last);
+  instrumentation_update(instrumentation_moved[source], count);
+  instrumentation_update(instrumentation_total[source], -count);
+  instrumentation_update(instrumentation_added[destination], count);
+  instrumentation_update(instrumentation_total[destination], count);
+
+  if (queues.empty(destination) && first == queues.begin(source) && last == queues.end(source)) {
+    queues.swap(source, destination);
+    return;
+  }
+
+  queues.insert(destination, queues.end(destination), first, last);
+  queues.erase(source, first, last);
+}
+
+void
+move_requests(queues_type& queues, unsigned int source, unsigned int destination) {
+  move_requests(queues, source, queues.begin(source), queues.end(source), destination);
+}
+
+} // namespace
 
 // TODO: Add a to-be-cancelled list, timer, and use that to avoid
 // cancelling pieces on CHOKE->UNCHOKE weirdness in some clients.
@@ -80,7 +138,7 @@ RequestList::delegate(uint32_t maxPieces) {
   instrumentation_update(INSTRUMENTATION_TRANSFER_REQUESTS_DELEGATED, transfers.size());
 
   for (auto transfer : transfers) {
-    m_queues.push_back(bucket_queued, transfer);
+    push_request(m_queues, bucket_queued, transfer);
     pieces.push_back(&transfer->piece());
   }
 
@@ -92,10 +150,10 @@ RequestList::delegate(uint32_t maxPieces) {
 
 void
 RequestList::stall_initial() {
-  queue_bucket_for_all_in_queue(m_queues, bucket_queued, &Block::stalled);
-  m_queues.move_all_to(bucket_queued, bucket_stalled);
-  queue_bucket_for_all_in_queue(m_queues, bucket_unordered, &Block::stalled);
-  m_queues.move_all_to(bucket_unordered, bucket_stalled);
+  std::for_each(m_queues.begin(bucket_queued), m_queues.end(bucket_queued), &Block::stalled);
+  move_requests(m_queues, bucket_queued, bucket_stalled);
+  std::for_each(m_queues.begin(bucket_unordered), m_queues.end(bucket_unordered), &Block::stalled);
+  move_requests(m_queues, bucket_unordered, bucket_stalled);
 }
 
 void
@@ -103,22 +161,22 @@ RequestList::stall_prolonged() {
   if (m_transfer != nullptr)
     Block::stalled(m_transfer);
 
-  queue_bucket_for_all_in_queue(m_queues, bucket_queued, &Block::stalled);
-  m_queues.move_all_to(bucket_queued, bucket_stalled);
-  queue_bucket_for_all_in_queue(m_queues, bucket_unordered, &Block::stalled);
-  m_queues.move_all_to(bucket_unordered, bucket_stalled);
+  std::for_each(m_queues.begin(bucket_queued), m_queues.end(bucket_queued), &Block::stalled);
+  move_requests(m_queues, bucket_queued, bucket_stalled);
+  std::for_each(m_queues.begin(bucket_unordered), m_queues.end(bucket_unordered), &Block::stalled);
+  move_requests(m_queues, bucket_unordered, bucket_stalled);
 
   // Currently leave the the requests until the peer gets disconnected. (?)
 }
 
 void
 RequestList::choked() {
-  if (m_queues.queue_empty(bucket_queued) && m_queues.queue_empty(bucket_unordered) && m_queues.queue_empty(bucket_stalled))
+  if (m_queues.empty(bucket_queued) && m_queues.empty(bucket_unordered) && m_queues.empty(bucket_stalled))
     return;
 
-  m_queues.move_all_to(bucket_queued, bucket_choked);
-  m_queues.move_all_to(bucket_unordered, bucket_choked);
-  m_queues.move_all_to(bucket_stalled, bucket_choked);
+  move_requests(m_queues, bucket_queued, bucket_choked);
+  move_requests(m_queues, bucket_unordered, bucket_choked);
+  move_requests(m_queues, bucket_stalled, bucket_choked);
 
   torrent::this_thread::scheduler()->update_wait_for_ceil_seconds(&m_delay_remove_choked, timeout_remove_choked);
 }
@@ -131,7 +189,7 @@ RequestList::unchoked() {
   // This handles the case where a peer does a choke immediately
   // followed unchoke before starting to send pieces.
 
-  if (!m_queues.queue_empty(bucket_choked))
+  if (!m_queues.empty(bucket_choked))
     torrent::this_thread::scheduler()->update_wait_for_ceil_seconds(&m_delay_remove_choked, timeout_remove_choked);
   else
     torrent::this_thread::scheduler()->erase(&m_delay_remove_choked);
@@ -139,13 +197,12 @@ RequestList::unchoked() {
 
 void
 RequestList::delay_remove_choked() {
-  m_queues.clear(bucket_choked);
+  clear_requests(m_queues, bucket_choked);
 }
 
 void
 RequestList::prepare_process_unordered(queues_type::iterator itr) {
-  m_queues.move_to(bucket_queued, m_queues.begin(bucket_queued), itr,
-                   bucket_unordered);
+  move_requests(m_queues, bucket_queued, m_queues.begin(bucket_queued), itr, bucket_unordered);
 
   if (m_delay_process_unordered.is_scheduled())
     return;
@@ -162,7 +219,7 @@ RequestList::delay_process_unordered() {
 
   instrumentation_update(INSTRUMENTATION_TRANSFER_REQUESTS_FINISHED, m_last_unordered_position);
 
-  m_queues.destroy(bucket_unordered,
+  destroy_requests(m_queues, bucket_unordered,
                    m_queues.begin(bucket_unordered),
                    m_queues.begin(bucket_unordered) + m_last_unordered_position);
 
@@ -177,10 +234,10 @@ RequestList::clear() {
   if (is_downloading())
     skipped();
 
-  m_queues.clear(bucket_queued);
-  m_queues.clear(bucket_unordered);
-  m_queues.clear(bucket_stalled);
-  m_queues.clear(bucket_choked);
+  clear_requests(m_queues, bucket_queued);
+  clear_requests(m_queues, bucket_unordered);
+  clear_requests(m_queues, bucket_stalled);
+  clear_requests(m_queues, bucket_choked);
 }
 
 bool
@@ -190,15 +247,14 @@ RequestList::downloading(const Piece& piece) {
 
   instrumentation_update(INSTRUMENTATION_TRANSFER_REQUESTS_DOWNLOADING, 1);
 
-  std::pair<int, queues_type::iterator> itr =
-    queue_bucket_find_if_in_any(m_queues, request_list_same_piece(piece));
+  auto itr = utils::find_if_in_buckets(m_queues, request_list_same_piece(piece));
 
   switch (itr.first) {
   case bucket_queued:
     if (itr.second != m_queues.begin(bucket_queued))
       prepare_process_unordered(itr.second);
 
-    m_transfer = m_queues.take(itr.first, itr.second);
+    m_transfer = take_request(m_queues, itr.first, itr.second);
     break;
 
   case bucket_unordered:
@@ -209,16 +265,16 @@ RequestList::downloading(const Piece& piece) {
     if (std::distance(m_queues.begin(itr.first), itr.second) < static_cast<std::ptrdiff_t>(m_last_unordered_position))
       m_last_unordered_position--;
 
-    m_transfer = m_queues.take(itr.first, itr.second);
+    m_transfer = take_request(m_queues, itr.first, itr.second);
     break;
 
   case bucket_stalled:
     // Do special handling of unordered pieces.
 
-    m_transfer = m_queues.take(itr.first, itr.second);
+    m_transfer = take_request(m_queues, itr.first, itr.second);
     break;
   case bucket_choked:
-    m_transfer = m_queues.take(itr.first, itr.second);
+    m_transfer = take_request(m_queues, itr.first, itr.second);
 
     // We make sure that the choked queue eventually gets cleared if
     // the peer has skipped sending some pieces from the choked queue.

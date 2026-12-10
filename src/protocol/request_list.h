@@ -1,12 +1,12 @@
 #ifndef LIBTORRENT_REQUEST_LIST_H
 #define LIBTORRENT_REQUEST_LIST_H
 
-#include <deque>
 #include <optional>
 #include <vector>
 
-#include "protocol/queue_buckets.h"
+#include "torrent/data/block_transfer.h"
 #include "torrent/system/scheduler.h"
+#include "torrent/utils/deque_buckets.h"
 
 namespace torrent {
 
@@ -15,7 +15,7 @@ class Delegator;
 
 class RequestList {
 public:
-  using queues_type = QueueBuckets;
+  using queues_type = utils::deque_buckets<BlockTransfer*, 4>;
 
   static constexpr int bucket_queued    = 0;
   static constexpr int bucket_unordered = 1;
@@ -54,14 +54,14 @@ public:
 
   const Piece&         next_queued_piece() const          { return m_queues.front(bucket_queued)->piece(); }
 
-  bool                 queued_empty() const               { return m_queues.queue_empty(bucket_queued); }
-  size_t               queued_size() const                { return m_queues.queue_size(bucket_queued); }
-  bool                 unordered_empty() const            { return m_queues.queue_empty(bucket_unordered); }
-  size_t               unordered_size() const             { return m_queues.queue_size(bucket_unordered); }
-  bool                 stalled_empty() const              { return m_queues.queue_empty(bucket_stalled); }
-  size_t               stalled_size() const               { return m_queues.queue_size(bucket_stalled); }
-  bool                 choked_empty() const               { return m_queues.queue_empty(bucket_choked); }
-  size_t               choked_size() const                { return m_queues.queue_size(bucket_choked); }
+  bool                 queued_empty() const              { return m_queues.empty(bucket_queued); }
+  size_t               queued_size() const               { return m_queues.size(bucket_queued); }
+  bool                 unordered_empty() const           { return m_queues.empty(bucket_unordered); }
+  size_t               unordered_size() const            { return m_queues.size(bucket_unordered); }
+  bool                 stalled_empty() const             { return m_queues.empty(bucket_stalled); }
+  size_t               stalled_size() const              { return m_queues.size(bucket_stalled); }
+  bool                 choked_empty() const              { return m_queues.empty(bucket_choked); }
+  size_t               choked_size() const               { return m_queues.size(bucket_choked); }
 
   uint32_t             pipe_size() const;
   uint32_t             calculate_pipe_size(uint32_t rate, uint32_t max_size);
