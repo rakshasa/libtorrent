@@ -1,6 +1,7 @@
 #ifndef LIBTORRENT_TORRENT_UTILS_DEQUE_BUCKETS_H
 #define LIBTORRENT_TORRENT_UTILS_DEQUE_BUCKETS_H
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <deque>
@@ -17,6 +18,8 @@ public:
   using deque_type     = std::deque<T>;
   using iterator       = typename deque_type::iterator;
   using const_iterator = typename deque_type::const_iterator;
+
+  static constexpr unsigned int bucket_count = Size;
 
   bool                empty(unsigned int index) const;
   bool                empty() const;
@@ -49,6 +52,8 @@ public:
 
   iterator            insert(unsigned int index, const_iterator pos, const T& value);
   iterator            insert(unsigned int index, const_iterator pos, T&& value);
+  template <typename InputIt>
+  iterator            insert(unsigned int index, const_iterator pos, InputIt first, InputIt last);
   void                pop_front(unsigned int index);
   void                pop_front();
   void                pop_back(unsigned int index);
@@ -56,11 +61,15 @@ public:
   iterator            erase(unsigned int index, const_iterator first, const_iterator last);
   void                clear(unsigned int index);
   void                clear();
+  void                swap(unsigned int first, unsigned int second);
 
 private:
   std::array<deque_type, Size> m_deques;
   unsigned int                 m_counter{};
 };
+
+template <typename Buckets, typename Predicate>
+auto find_if_in_buckets(Buckets& buckets, Predicate predicate) -> std::pair<unsigned int, decltype(buckets.begin(0))>;
 
 template <typename T, unsigned int Size>
 inline bool
@@ -218,6 +227,13 @@ deque_buckets<T, Size>::insert(unsigned int index, const_iterator pos, T&& value
 }
 
 template <typename T, unsigned int Size>
+template <typename InputIt>
+inline typename deque_buckets<T, Size>::iterator
+deque_buckets<T, Size>::insert(unsigned int index, const_iterator pos, InputIt first, InputIt last) {
+  return m_deques[index].insert(pos, first, last);
+}
+
+template <typename T, unsigned int Size>
 inline void
 deque_buckets<T, Size>::pop_front(unsigned int index) {
   m_deques[index].pop_front();
@@ -263,6 +279,25 @@ deque_buckets<T, Size>::clear() {
 
   if constexpr (Size > 1)
     m_counter = 0;
+}
+
+template <typename T, unsigned int Size>
+inline void
+deque_buckets<T, Size>::swap(unsigned int first, unsigned int second) {
+  m_deques[first].swap(m_deques[second]);
+}
+
+template <typename Buckets, typename Predicate>
+auto
+find_if_in_buckets(Buckets& buckets, Predicate predicate) -> std::pair<unsigned int, decltype(buckets.begin(0))> {
+  for (unsigned int index = 0; index < Buckets::bucket_count; ++index) {
+    auto itr = std::find_if(buckets.begin(index), buckets.end(index), predicate);
+
+    if (itr != buckets.end(index))
+      return {index, itr};
+  }
+
+  return {Buckets::bucket_count, buckets.end(Buckets::bucket_count - 1)};
 }
 
 } // namespace torrent::utils

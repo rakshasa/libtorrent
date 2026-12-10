@@ -182,8 +182,7 @@ libtorrent_other_la_SOURCES = \
 	utils/partial_queue.h \
 	utils/rc4.h \
 	utils/sha1.h \
-	utils/thread_internal.h \
-	utils/queue_buckets.h
+	utils/thread_internal.h
 
 AM_CPPFLAGS = -I$(srcdir) -I$(top_srcdir)
 
