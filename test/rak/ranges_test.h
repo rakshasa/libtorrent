@@ -2,7 +2,7 @@
 
 #include <vector>
 
-#include "torrent/utils/ranges.h"
+#include "torrent/container/ranges.h"
 
 class RangesTest : public CppUnit::TestFixture {
   CPPUNIT_TEST_SUITE(RangesTest);

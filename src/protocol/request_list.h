@@ -6,7 +6,7 @@
 
 #include "torrent/data/block_transfer.h"
 #include "torrent/system/scheduler.h"
-#include "torrent/utils/deque_buckets.h"
+#include "torrent/container/deque_buckets.h"
 
 namespace torrent {
 
@@ -15,7 +15,7 @@ class Delegator;
 
 class RequestList {
 public:
-  using queues_type = utils::deque_buckets<BlockTransfer*, 4>;
+  using queues_type = container::deque_buckets<BlockTransfer*, 4>;
 
   static constexpr int bucket_queued    = 0;
   static constexpr int bucket_unordered = 1;

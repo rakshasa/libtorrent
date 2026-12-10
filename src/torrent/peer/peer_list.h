@@ -5,7 +5,7 @@
 #include <memory>
 #include <torrent/common.h>
 #include <torrent/net/socket_address_key.h>
-#include <torrent/utils/extents.h>
+#include <torrent/container/extents.h>
 
 namespace torrent {
 
@@ -13,7 +13,7 @@ class DownloadInfo;
 class ProtocolExtension;
 class raw_string;
 
-using ipv4_table = extents<uint32_t, int>;
+using ipv4_table = container::extents<uint32_t, int>;
 
 class LIBTORRENT_EXPORT PeerList : private std::multimap<socket_address_key, std::unique_ptr<PeerInfo>> {
 public:

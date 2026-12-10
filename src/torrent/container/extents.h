@@ -1,11 +1,11 @@
-#ifndef LIBTORRENT_UTILS_EXTENTS_H
-#define LIBTORRENT_UTILS_EXTENTS_H
+#ifndef LIBTORRENT_TORRENT_CONTAINER_EXTENTS_H
+#define LIBTORRENT_TORRENT_CONTAINER_EXTENTS_H
 
 
 #include <map>
 #include <stdexcept>
 
-namespace torrent {
+namespace torrent::container {
 
 template <class Address, class Value, class Compare=std::less<Address> >
 class extents {
@@ -123,6 +123,6 @@ unsigned int extents<Address, Value, Compare>::sizeof_data() const {
   return entry_size * range_map.size();
 }
 
-} // namespace torrent
+} // namespace torrent::container
 
 #endif

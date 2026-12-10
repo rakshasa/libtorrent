@@ -7,7 +7,7 @@
 
 #include "data/chunk_handle.h"
 #include "torrent/system/scheduler.h"
-#include "torrent/utils/ranges.h"
+#include "torrent/container/ranges.h"
 
 namespace torrent {
 
@@ -15,7 +15,7 @@ class ChunkList;
 
 class HashTorrent {
 public:
-  using Ranges = ranges<uint32_t>;
+  using Ranges = container::ranges<uint32_t>;
 
   using slot_chunk_handle = std::function<void(ChunkHandle)>;
 

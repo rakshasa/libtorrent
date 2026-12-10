@@ -13,7 +13,7 @@
 #include "torrent/exceptions.h"
 #include "torrent/data/file.h"
 #include "torrent/utils/chrono.h"
-#include "torrent/utils/limited_vector.h"
+#include "torrent/container/limited_vector.h"
 #include "utils/fd_close_queue.h"
 
 namespace torrent {
@@ -174,9 +174,9 @@ FileManager::get_least_active(unsigned int count) {
   if (count == 0)
     return {};
 
-  utils::limited_vector<File*, compare_file_by_last_touched> files(count);
+  container::limited_vector<File*, compare_file_by_last_touched> files(count);
 
-  utils::copy_limited(begin(), end(), files);
+  container::copy_limited(begin(), end(), files);
 
   return files.move_as_vector();
 }

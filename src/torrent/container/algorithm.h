@@ -1,10 +1,10 @@
-#ifndef LIBTORRENT_TORRENT_UTILS_ALGORITHM_H
-#define LIBTORRENT_TORRENT_UTILS_ALGORITHM_H
+#ifndef LIBTORRENT_TORRENT_CONTAINER_ALGORITHM_H
+#define LIBTORRENT_TORRENT_CONTAINER_ALGORITHM_H
 
 #include <iterator>
 #include <tuple>
 
-namespace torrent::utils {
+namespace torrent::container {
 
 template <typename T, typename Container>
 std::tuple<T, typename Container::iterator, bool>
@@ -29,6 +29,6 @@ find_unused_key(Container& container, T start_key, T min_key, T max_key) {
   }
 }
 
-} // namespace torrent::utils
+} // namespace torrent::container
 
 #endif

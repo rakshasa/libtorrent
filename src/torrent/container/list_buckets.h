@@ -1,11 +1,11 @@
-#ifndef LIBTORRENT_TORRENT_UTILS_LIST_BUCKETS_H
-#define LIBTORRENT_TORRENT_UTILS_LIST_BUCKETS_H
+#ifndef LIBTORRENT_TORRENT_CONTAINER_LIST_BUCKETS_H
+#define LIBTORRENT_TORRENT_CONTAINER_LIST_BUCKETS_H
 
 #include <array>
 #include <list>
 #include <utility>
 
-namespace torrent::utils {
+namespace torrent::container {
 
 template <typename T, unsigned int Size>
 class list_buckets {
@@ -208,6 +208,6 @@ list_buckets<T, Size>::clear() {
     list.clear();
 }
 
-} // namespace torrent::utils
+} // namespace torrent::container
 
 #endif

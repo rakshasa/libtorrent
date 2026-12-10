@@ -16,7 +16,7 @@
 #include "torrent/object_stream.h"
 #include "torrent/net/socket_address.h"
 #include "torrent/runtime/runtime.h"
-#include "torrent/utils/algorithm.h"
+#include "torrent/container/algorithm.h"
 #include "torrent/utils/string_manip.h"
 #include "torrent/utils/log.h"
 #include "tracker/tracker_dht.h"
@@ -784,7 +784,7 @@ DhtServer::add_transaction(std::shared_ptr<DhtTransaction> transaction, unsigned
   // node, a collision is extremely unlikely, and a linear search for the first
   // open one is the most efficient.
 
-  auto [key_id, lower_bound, found] = utils::find_unused_key(m_transactions,
+  auto [key_id, lower_bound, found] = container::find_unused_key(m_transactions,
                                                              address_key | (1 + random() % 0xffff),
                                                              address_key | 1,
                                                              address_key | 0xffff);

@@ -247,7 +247,7 @@ RequestList::downloading(const Piece& piece) {
 
   instrumentation_update(INSTRUMENTATION_TRANSFER_REQUESTS_DOWNLOADING, 1);
 
-  auto itr = utils::find_if_in_buckets(m_queues, request_list_same_piece(piece));
+  auto itr = container::find_if_in_buckets(m_queues, request_list_same_piece(piece));
 
   switch (itr.first) {
   case bucket_queued:
