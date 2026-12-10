@@ -145,19 +145,19 @@ jobs:
     env:
       # TODO: Try without this:
       TEST_IGNORE_SIGNAL_INTERRUPT_LATENCY: YES
-      AUTOCONF_VERSION: 2.65
-      AUTOMAKE_VERSION: 1.18
+      AUTOCONF_VERSION: 2.73
+      AUTOMAKE_VERSION: 1.19
     steps:
       - uses: actions/checkout@v4
       - uses: vmactions/openbsd-vm@v1
         with:
           # Upgraded to utilize native EVFILT_USER features in 7.9 release:
-          release: "7.9"
+          release: "8.0"
           envs: 'TEST_IGNORE_SIGNAL_INTERRUPT_LATENCY AUTOCONF_VERSION AUTOMAKE_VERSION'
           prepare: |
             pkg_add -v -I \
-              automake-1.18.1 \
-              autoconf-2.65p1 \
+              automake-1.19 \
+              autoconf-2.73 \
               cppunit \
               curl \
               libtool \
