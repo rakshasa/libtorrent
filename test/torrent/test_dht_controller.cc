@@ -93,7 +93,7 @@ add_peer_node_and_count_queries(unsigned int expected_queries) {
   auto dht = torrent::runtime::network_manager()->dht_controller();
 
   auto queries_sent = dht->get_statistics().queries_sent;
-  auto sa = torrent::sa_make_inet_h(0x7f000002, 0);
+  auto sa = torrent::sa_make_inet_h(INADDR_LOOPBACK, 0);
 
   torrent::runtime::network_manager()->dht_add_peer_node(sa.get(), 6881);
 
@@ -289,7 +289,7 @@ test_dht_controller::test_inet6_peer_node_goes_to_the_inet6_router() {
   CPPUNIT_ASSERT_EQUAL(1u, q6);
 
   // a v4-mapped address is an IPv4 node
-  auto mapped = make_inet6("::ffff:127.0.0.3", 0);
+  auto mapped = make_inet6("::ffff:127.0.0.1", 0);
   auto [m4, m6] = add_peer_node_and_count_queries_both(mapped.get(), 1);
   CPPUNIT_ASSERT_EQUAL(1u, m4);
   CPPUNIT_ASSERT_EQUAL(0u, m6);
