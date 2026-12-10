@@ -64,6 +64,8 @@ libtorrent_other_la_SOURCES = \
 	dht/transactions/dht_announce.h \
 	dht/transactions/dht_search.cc \
 	dht/transactions/dht_search.h \
+	dht/udp_router.cc \
+	dht/udp_router.h \
 	\
 	download/available_list.cc \
 	download/available_list.h \
@@ -79,6 +81,8 @@ libtorrent_other_la_SOURCES = \
 	download/download_main.h \
 	download/download_wrapper.cc \
 	download/download_wrapper.h \
+	download/stall_watch.cc \
+	download/stall_watch.h \
 	\
 	net/address_list.cc \
 	net/address_list.h \
@@ -113,6 +117,8 @@ libtorrent_other_la_SOURCES = \
 	net/udns_resolver.h \
 	net/udns_library.cc \
 	net/udns_library.h \
+	net/udp_router_base.h \
+	net/udp_router_impl.h \
 	\
 	net/proxy/proxy.h \
 	net/proxy/proxy_http.cc \
@@ -143,6 +149,7 @@ libtorrent_other_la_SOURCES = \
 	protocol/peer_connection_leech.h \
 	protocol/peer_connection_metadata.cc \
 	protocol/peer_connection_metadata.h \
+	protocol/peer_connection_state.h \
 	protocol/peer_factory.cc \
 	protocol/peer_factory.h \
 	protocol/protocol_base.h \
@@ -172,7 +179,6 @@ libtorrent_other_la_SOURCES = \
 	utils/diffie_hellman.h \
 	utils/fd_close_queue.cc \
 	utils/fd_close_queue.h \
-	utils/functional.h \
 	utils/instrumentation.cc \
 	utils/instrumentation.h \
 	utils/partial_queue.h \

@@ -138,7 +138,7 @@ fd_open(fd_flags flags) {
     fd = fd__socket(PF_INET6, domain, protocol);
   }
 
-  if (fd == -1 && !(flags & fd_flag_v6only)) {
+  if (fd == -1 && !(flags & (fd_flag_v6 | fd_flag_v6only))) {
     LT_LOG_FLAG("fd_open opening ipv4 socket");
     fd = fd__socket(PF_INET, domain, protocol);
   }
@@ -180,6 +180,8 @@ fd_open_family(fd_flags flags, int family) {
 
   if (family == AF_INET)
     flags |= fd_flag_v4;
+  else
+    flags |= fd_flag_v6;
 
   return fd_open(flags);
 }
@@ -335,11 +337,30 @@ fd_close(int fd) {
 
 void
 fd_close_and_clear(int& fd) {
+  fd_close(fd);
+  fd = -1;
+}
+
+void
+fd_close_and_clear_if_open(int& fd) {
   if (fd == -1)
     return;
 
   fd_close(fd);
   fd = -1;
+}
+
+int
+fd_socket(int domain, int type, int protocol) {
+  int fd = fd__socket(domain, type, protocol);
+
+  if (fd == -1) {
+    LT_LOG_FD_ERROR("fd_socket() failed");
+    return -1;
+  }
+
+  LT_LOG_FD("fd_socket() succeeded");
+  return fd;
 }
 
 int
@@ -563,6 +584,22 @@ fd_get_socket_error(int fd, int* value) {
   }
 
   LT_LOG_FD_VALUE("fd_get_socket_error() succeeded", *value);
+  return true;
+}
+
+bool
+fd_get_socket_error_using_peek(int fd, int* value) {
+  char buffer[1];
+  ssize_t result = recv(fd, buffer, sizeof(buffer), MSG_PEEK | MSG_DONTWAIT);
+
+  if (result != -1) {
+    *value = 0;
+    LT_LOG_FD_VALUE("fd_get_socket_error_using_peek() did not find an error", *value);
+    return false;
+  }
+
+  *value = errno;
+  LT_LOG_FD_VALUE("fd_get_socket_error_using_peek() succeeded", *value);
   return true;
 }
 

@@ -37,7 +37,6 @@ libtorrent_torrent_la_SOURCES = \
 \
 	net/address_info.cc \
 	net/address_info.h \
-	net/connection_state.h \
 	net/fd.cc \
 	net/fd.h \
 	net/http_get.cc \
@@ -111,11 +110,15 @@ libtorrent_torrent_la_SOURCES = \
 	types/string_utf8.cc \
 	types/string_utf8.h \
 \
+	utils/algorithm.h \
 	utils/chrono.h \
+	utils/deque_buckets.h \
 	utils/directory_events.cc \
 	utils/directory_events.h \
 	utils/extents.h \
 	utils/file_stat.h \
+	utils/functional.h \
+	utils/list_buckets.h \
 	utils/linked_unordered_set.h \
 	utils/log.cc \
 	utils/log.h \
@@ -129,6 +132,7 @@ libtorrent_torrent_la_SOURCES = \
 	utils/resume.cc \
 	utils/resume.h \
 	utils/scope.h \
+	utils/limited_vector.h \
 	utils/string_manip.cc \
 	utils/string_manip.h \
 	utils/unordered_vector.h \
@@ -189,7 +193,6 @@ libtorrent_torrent_download_include_HEADERS = \
 libtorrent_torrent_net_includedir = $(includedir)/torrent/net
 libtorrent_torrent_net_include_HEADERS = \
 	net/address_info.h \
-	net/connection_state.h \
 	net/fd.h \
 	net/http_get.h \
 	net/http_stack.h \
@@ -243,16 +246,21 @@ libtorrent_torrent_types_include_HEADERS = \
 
 libtorrent_torrent_utils_includedir = $(includedir)/torrent/utils
 libtorrent_torrent_utils_include_HEADERS = \
+	utils/algorithm.h \
 	utils/chrono.h \
 	utils/directory_events.h \
 	utils/extents.h \
 	utils/file_stat.h \
+	utils/functional.h \
+	utils/list_buckets.h \
+	utils/linked_unordered_set.h \
 	utils/log.h \
 	utils/log_buffer.h \
 	utils/option_strings.h \
 	utils/random.h \
 	utils/ranges.h \
 	utils/resume.h \
+	utils/limited_vector.h \
 	utils/string_manip.h \
 	utils/unordered_vector.h \
 	utils/uri_parser.h

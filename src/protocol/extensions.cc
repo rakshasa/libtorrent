@@ -4,6 +4,7 @@
 
 #include <cstdarg>
 #include <cstdio>
+#include <limits>
 
 #include "manager.h"
 #include "download/download_main.h"
@@ -35,6 +36,7 @@ const ExtHandshakeMessage::key_list_type ExtHandshakeMessage::keys = {
 template <>
 const ExtPEXMessage::key_list_type ExtPEXMessage::keys = {
   { key_pex_added,    "added*S" },
+  { key_pex_added6,   "added6*S" },
 };
 
 // DEBUG: Add type info.
@@ -314,6 +316,13 @@ ProtocolExtension::parse_handshake() {
   if (message[key_metadataSize].is_value())
     m_download->set_metadata_size(message[key_metadataSize].as_value());
 
+  if (message[key_reqq].is_value()) {
+    int64_t reqq = message[key_reqq].as_value();
+
+    if (reqq > 0)
+      m_peer_request_queue = std::min<int64_t>(reqq, std::numeric_limits<uint32_t>::max());
+  }
+
   m_flags &= ~flag_initial_handshake;
 
   return true;
@@ -328,10 +337,12 @@ ProtocolExtension::parse_ut_pex() {
   static_map_read_bencode(m_read, m_readPos, message);
 
   // TODO: Check if pex is enabled?
-  if (!message[key_pex_added].is_raw_string())
-    return true;
+  if (message[key_pex_added].is_raw_string())
+    m_download->peer_list()->insert_pex_list(message[key_pex_added].as_raw_string());
 
-  m_download->peer_list()->insert_pex_list(message[key_pex_added].as_raw_string());
+  if (message[key_pex_added6].is_raw_string())
+    m_download->peer_list()->insert_pex_list6(message[key_pex_added6].as_raw_string());
+
   return true;
 }
 

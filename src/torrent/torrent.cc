@@ -93,6 +93,11 @@ cleanup() {
   if (manager == nullptr)
     throw internal_error("torrent::cleanup() called but the library is not initialized.");
 
+  // ~DownloadWrapper() unregisters from the tracker and disk threads destroyed below, so first
+  // remove the downloads the client left behind, the same way download_remove() does.
+  while (!manager->download_manager()->empty())
+    manager->cleanup_download(*manager->download_manager()->rbegin());
+
   // Might need to wait for the threads to finish?
   runtime::network_manager()->cleanup();
 
@@ -125,20 +130,24 @@ Throttle* up_throttle_global()   { return manager->upload_throttle(); }
 const Rate* down_rate()          { return manager->download_throttle()->rate(); }
 const Rate* up_rate()            { return manager->upload_throttle()->rate(); }
 
-Download
-download_add(Object* object, uint32_t tracker_key) {
+static Download
+download_add_impl(Object* object, uint32_t tracker_key, bool is_session) {
   auto download = std::make_unique<DownloadWrapper>();
 
   DownloadConstructor ctor;
 
   ctor.set_download(download.get());
-  ctor.initialize(*object);
+  ctor.initialize(*object, is_session);
 
   std::string infoHash;
   if (download->info()->is_meta_download())
     infoHash = object->get_key("info").get_key("pieces").as_string();
   else
     infoHash = object_sha1(&object->get_key("info"));
+
+  // tracker::Manager::add_controller() treats a zero hash as an internal error.
+  if (infoHash == std::string(HashString::size_data, '\0'))
+    throw input_error("Info hash is zero.");
 
   if (manager->download_manager()->find(infoHash) != manager->download_manager()->end())
     throw input_error("Info hash already used by another torrent.");
@@ -171,6 +180,16 @@ download_add(Object* object, uint32_t tracker_key) {
   return Download(download.release());
 }
 
+Download
+download_add(Object* object, uint32_t tracker_key) {
+  return download_add_impl(object, tracker_key, false);
+}
+
+Download
+download_add_session(Object* object, uint32_t tracker_key) {
+  return download_add_impl(object, tracker_key, true);
+}
+
 void
 download_remove(Download d) {
   manager->cleanup_download(d.ptr());
@@ -185,7 +204,16 @@ download_list(DList& dlist) {
 // Make sure you check that it's valid.
 Download
 download_find(const std::string& infohash) {
-  return *manager->download_manager()->find(infohash);
+  // DownloadManager::find() reads a full hash from the string.
+  if (infohash.size() != HashString::size_data)
+    return Download();
+
+  auto itr = manager->download_manager()->find(infohash);
+
+  if (itr == manager->download_manager()->end())
+    return Download();
+
+  return Download(*itr);
 }
 
 uint32_t

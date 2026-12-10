@@ -10,14 +10,23 @@
 
 namespace torrent::utils {
 
+namespace {
+
+constexpr uint32_t utf8_min_code[] = {0x00, 0x80, 0x800, 0x10000};
+
+template <bool text>
 bool
-is_valid_utf8(const std::string& str) {
+validate_utf8(const std::string& str) {
   auto itr       = str.begin();
   const auto end = str.end();
 
   while (itr != end) {
     int  num{};
     auto byte = static_cast<unsigned char>(*itr);
+
+    // Carriage return counts as a control character, as XML parsers turn it into a line feed.
+    if (text && byte < 0x20 && byte != '\t' && byte != '\n')
+      return false;
 
     // Verify leading byte.
     if ((byte & 0x80) == 0x00)
@@ -31,6 +40,8 @@ is_valid_utf8(const std::string& str) {
     else
       return false;
 
+    uint32_t code = byte & (0x7F >> num);
+
     ++itr;
 
     // Check continuation bytes.
@@ -41,11 +52,31 @@ is_valid_utf8(const std::string& str) {
       if ((static_cast<unsigned char>(*itr) & 0xC0) != 0x80)
         return false;
 
+      code = (code << 6) | (static_cast<unsigned char>(*itr) & 0x3F);
+
       ++itr;
     }
+
+    if (code < utf8_min_code[num - 1] || code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF))
+      return false;
+
+    if (text && (code == 0xFFFE || code == 0xFFFF))
+      return false;
   }
 
   return true;
+}
+
+} // namespace
+
+bool
+is_valid_utf8(const std::string& str) {
+  return validate_utf8<false>(str);
+}
+
+bool
+is_valid_utf8_text(const std::string& str) {
+  return validate_utf8<true>(str);
 }
 
 std::string_view

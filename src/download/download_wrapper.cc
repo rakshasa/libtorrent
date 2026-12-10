@@ -18,7 +18,7 @@
 #include "torrent/utils/log.h"
 #include "tracker/thread_tracker.h"
 #include "tracker/tracker_list.h"
-#include "utils/functional.h"
+#include "torrent/utils/functional.h"
 #include "utils/sha1.h"
 
 #define LT_LOG_DEBUG(log_fmt, ...)                                     \
@@ -238,13 +238,13 @@ DownloadWrapper::receive_tracker_success(AddressList* l) {
   m_main->receive_connect_peers();
   m_main->receive_tracker_success();
 
-  ::utils::slot_list_call(info()->signal_tracker_success());
+  utils::slot_list_call(info()->signal_tracker_success());
   return inserted;
 }
 
 void
 DownloadWrapper::receive_tracker_failed(const std::string& msg) {
-  ::utils::slot_list_call(info()->signal_tracker_failed(), msg);
+  utils::slot_list_call(info()->signal_tracker_failed(), msg);
 }
 
 void
@@ -258,6 +258,8 @@ DownloadWrapper::receive_tick(uint32_t ticks) {
 
   if (!info()->is_open())
     return;
+
+  m_main->update_idle_peers();
 
   // Every 2 minutes.
   if (ticks % 4 == 0) {
@@ -274,11 +276,14 @@ DownloadWrapper::receive_tick(uint32_t ticks) {
       }
     }
 
-    for (auto itr = m_main->connection_list()->begin(); itr != m_main->connection_list()->end();)
-      if (!(*itr)->m_ptr()->receive_keepalive())
-        itr = m_main->connection_list()->erase(itr, ConnectionList::disconnect_available);
+    for (auto itr = m_main->connection_list()->begin(); itr != m_main->connection_list()->end();) {
+      int flags = (*itr)->m_ptr()->receive_keepalive();
+
+      if (flags != 0)
+        itr = m_main->connection_list()->erase(itr, flags);
       else
         itr++;
+    }
   }
 
   auto have_queue = m_main->have_queue();
@@ -328,9 +333,12 @@ DownloadWrapper::receive_update_priorities() {
   }
 
   bool was_partial = data()->wanted_chunks() != 0;
-  data()->update_wanted_chunks();
 
-  m_main->chunk_selector()->update_priorities();
+  if (!m_main->chunk_selector()->empty()) {
+    data()->update_wanted_chunks();
+
+    m_main->chunk_selector()->update_priorities();
+  }
 
   for (const auto& peer : *m_main->connection_list()) {
     peer->m_ptr()->update_interested();
@@ -361,6 +369,7 @@ DownloadWrapper::finished_download() {
   this_thread::scheduler()->update_wait_for(&m_main->delay_download_done(), 0us);
 
   m_main->connection_list()->erase_seeders();
+  m_main->stop_stall_watch();
   info()->mutable_down_rate()->reset_rate();
 }
 

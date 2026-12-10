@@ -24,6 +24,7 @@ public:
   static constexpr int flag_restart   = (1 << 4);
   static constexpr int flag_unwanted  = (1 << 5);
   static constexpr int flag_preferred = (1 << 6);
+  static constexpr int flag_idle_dropped = (1 << 7);  // Dropped as idle; refused until PeerList::idle_refuse_seconds pass.
 
   static constexpr int mask_ip_table = flag_unwanted | flag_preferred;
 
@@ -37,6 +38,7 @@ public:
   bool                is_restart() const                    { return m_flags & flag_restart; }
   bool                is_unwanted() const                   { return m_flags & flag_unwanted; }
   bool                is_preferred() const                  { return m_flags & flag_preferred; }
+  bool                is_idle_dropped() const               { return m_flags & flag_idle_dropped; }
 
   int                 flags() const                         { return m_flags; }
 
@@ -60,6 +62,10 @@ public:
 
   uint32_t            last_handshake() const                { return m_lastHandshake; }
   void                set_last_handshake(uint32_t tvsec)    { m_lastHandshake = tvsec; }
+
+  // When PeerList last put the peer back on the list to dial after a connection closed (0: never).
+  uint32_t            last_redial() const                   { return m_lastRedial; }
+  void                set_last_redial(uint32_t tvsec)       { m_lastRedial = tvsec; }
 
   bool                supports_dht() const                  { return m_options[7] & 0x01; }
   bool                supports_extensions() const           { return m_options[5] & 0x10; }
@@ -104,6 +110,7 @@ private:
   uint32_t            m_transferCounter{0};
   uint32_t            m_lastConnection{0};
   uint32_t            m_lastHandshake{0};
+  uint32_t            m_lastRedial{0};
 
   uint16_t            m_listenPort{0};
 

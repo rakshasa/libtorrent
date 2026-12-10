@@ -27,7 +27,7 @@ public:
 
   void                initialize_custom() override;
   void                update_interested() override;
-  bool                receive_keepalive() override;
+  int                 receive_keepalive() override;
 
   void                event_read() override;
   void                event_write() override;
@@ -41,6 +41,7 @@ private:
 
   void                offer_chunk();
   bool                should_upload();
+  void                request_pieces_if_pending();
 
   inline void         fill_write_buffer();
 

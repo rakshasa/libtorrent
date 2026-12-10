@@ -11,6 +11,7 @@
 #include "download/chunk_selector.h"
 #include "download/chunk_statistics.h"
 #include "download/download_wrapper.h"
+#include "download/stall_watch.h"
 #include "protocol/extensions.h"
 #include "protocol/handshake_manager.h"
 #include "protocol/initial_seed.h"
@@ -49,7 +50,7 @@ DownloadMain::DownloadMain()
 
   // Only set trivial values here, the rest is done in DownloadWrapper.
 
-  m_delegator.slot_chunk_find() = [this](auto pc, auto prio) { return m_chunkSelector->find(pc, prio); };
+  m_delegator.slot_chunk_find() = [this](auto pc) { return m_chunkSelector->find(pc); };
   m_delegator.slot_chunk_size() = [this](auto i) { return file_list()->chunk_index_size(i); };
 
   m_delegator.transfer_list()->slot_canceled()  = [this](auto i) { m_chunkSelector->not_using_index(i); };
@@ -164,6 +165,9 @@ void DownloadMain::start(int flags) {
   info()->set_flags(DownloadInfo::flag_active);
   chunk_list()->set_flags(ChunkList::flag_active);
 
+  if (!info()->is_meta_download() && !file_list()->is_done())
+    m_stall_watch = std::make_unique<StallWatch>();
+
   m_delegator.set_aggressive(false);
   update_endgame();
 
@@ -184,6 +188,8 @@ DownloadMain::stop() {
 
   m_slot_stop_handshakes(this);
   connection_list()->erase_remaining(connection_list()->begin(), ConnectionList::disconnect_available);
+
+  stop_stall_watch();
 
   m_initial_seeding.reset();
 
@@ -320,6 +326,32 @@ DownloadMain::receive_connect_peers() {
 }
 
 void
+DownloadMain::update_idle_peers() {
+  if (m_stall_watch == nullptr)
+    return;
+
+  auto idle_timeout = [this](bool stalled) {
+    // Below min the download dials by itself, and a small swarm keeps every peer.
+    if (connection_list()->size() < connection_list()->min_size())
+      return std::chrono::seconds{};
+
+    return stalled ? idle_peer_timeout_stalled : idle_peer_timeout;
+  };
+
+  bool stalled = m_stall_watch->update(info()->down_rate()->total());
+
+  info()->change_flags(DownloadInfo::flag_stalled, stalled);
+  info()->set_peer_idle_timeout(idle_timeout(stalled));
+}
+
+void
+DownloadMain::stop_stall_watch() {
+  info()->unset_flags(DownloadInfo::flag_stalled);
+  info()->set_peer_idle_timeout(std::chrono::seconds{});
+  m_stall_watch.reset();
+}
+
+void
 DownloadMain::receive_tracker_success() {
   assert(std::this_thread::get_id() == main_thread::thread_id());
 
@@ -360,14 +392,14 @@ DownloadMain::do_peer_exchange() {
       m_peerList.available_list()->size() < m_peerList.available_list()->max_size() / 4) {
     m_info->set_flags(DownloadInfo::flag_pex_active);
 
-    // Only set PEX_ENABLE if we don't have max_size_pex set to zero.
+    // Only enable PEX if we don't have max_size_pex set to zero.
     if (m_info->size_pex() < m_info->max_size_pex())
-      togglePex = PeerConnectionBase::PEX_ENABLE;
+      togglePex = protocol::StateUp::PEX_ENABLE;
 
   } else if (m_info->is_pex_active() &&
              m_connectionList->size() >= m_connectionList->min_size()) {
 //              m_peerList.available_list()->size() >= m_peerList.available_list()->max_size() / 2) {
-    togglePex = PeerConnectionBase::PEX_DISABLE;
+    togglePex = protocol::StateUp::PEX_DISABLE;
     m_info->unset_flags(DownloadInfo::flag_pex_active);
   }
 
@@ -400,7 +432,7 @@ DownloadMain::do_peer_exchange() {
     if (!pcb->extensions()->is_remote_supported(ProtocolExtension::UT_PEX))
       continue;
 
-    if (togglePex == PeerConnectionBase::PEX_ENABLE) {
+    if (togglePex == protocol::StateUp::PEX_ENABLE) {
       pcb->set_peer_exchange(true);
 
       if (m_info->size_pex() >= m_info->max_size_pex())
@@ -409,7 +441,7 @@ DownloadMain::do_peer_exchange() {
     } else if (!pcb->extensions()->is_local_enabled(ProtocolExtension::UT_PEX)) {
       continue;
 
-    } else if (togglePex == PeerConnectionBase::PEX_DISABLE) {
+    } else if (togglePex == protocol::StateUp::PEX_DISABLE) {
       pcb->set_peer_exchange(false);
 
       continue;
