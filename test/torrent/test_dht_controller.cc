@@ -268,7 +268,7 @@ test_dht_controller::test_inet6_peer_node_goes_to_the_inet6_router() {
   dht->initialize(create_dht_cache(0));
   CPPUNIT_ASSERT(dht->start());
 
-  auto v6 = make_inet6("2001:db8::1", 0);
+  auto v6 = make_inet6("::1", 0);
   auto [q4, q6] = add_peer_node_and_count_queries_both(v6.get());
   CPPUNIT_ASSERT_EQUAL(0u, q4);
   CPPUNIT_ASSERT_EQUAL(1u, q6);
@@ -297,7 +297,7 @@ test_dht_controller::test_inet6_peer_node_while_inet_is_populated() {
   CPPUNIT_ASSERT_EQUAL(0u, q4);
   CPPUNIT_ASSERT_EQUAL(0u, q4_6);
 
-  auto v6 = make_inet6("2001:db8::2", 0);
+  auto v6 = make_inet6("::1", 0);
   auto [q6_4, q6] = add_peer_node_and_count_queries_both(v6.get());
   CPPUNIT_ASSERT_EQUAL(0u, q6_4);
   CPPUNIT_ASSERT_EQUAL(1u, q6);
