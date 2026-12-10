@@ -9,6 +9,7 @@ namespace torrent::tracker {
 struct UdpRouterInfo {
   using key_type    = uint32_t;
   using buffer_type = ProtocolBuffer<2048>;
+  static constexpr unsigned int write_queue_buckets = 1;
 
   struct connection_params {
     std::function<void(key_type, buffer_type&)> prepare;
@@ -17,6 +18,7 @@ struct UdpRouterInfo {
     std::function<void(key_type)>               connected;
     std::function<void(key_type)>               packet_sent;
     std::function<bool(key_type, unsigned int)> timeout;
+    unsigned int                               priority = 0;
   };
 
   static constexpr int  log_group                       = LOG_TRACKER_REQUESTS;

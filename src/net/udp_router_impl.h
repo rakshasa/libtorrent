@@ -202,6 +202,9 @@ UdpRouterBase<Info>::connect_unsafe(key_type id, c_sa_shared_ptr address, connec
   assert(params.prepare);
   assert(params.failure);
 
+  if (params.priority >= Info::write_queue_buckets)
+    throw internal_error("UdpRouter::connect() called with invalid priority.");
+
   if constexpr (Info::supports_connected_callback) {
     assert(params.process);
     assert(params.connected);
@@ -242,6 +245,7 @@ UdpRouterBase<Info>::connect_unsafe(key_type id, c_sa_shared_ptr address, connec
   itr->second.process     = std::move(params.process);
   itr->second.failure     = std::move(params.failure);
   itr->second.packet_sent = std::move(params.packet_sent);
+  itr->second.priority    = params.priority;
 
   if constexpr (Info::supports_timeout_callback)
     itr->second.timeout   = std::move(params.timeout);
@@ -476,6 +480,11 @@ bool
 UdpRouterBase<Info>::try_write_with_queues(key_type id, connection_info* info) {
   clear_timeout(info);
 
+  if (!m_write_queue.empty()) {
+    queue_write(id, info);
+    return false;
+  }
+
   int err = try_write(id, info);
 
   if (err == EAGAIN) {
@@ -615,9 +624,7 @@ UdpRouterBase<Info>::queue_write(key_type id, connection_info* info) {
   if (m_write_queue.empty())
     this_thread::poll()->insert_write(this);
 
-  m_write_queue.emplace_back(id, info);
-
-  info->queue_ptr = &m_write_queue.back().second;
+  info->queue_ptr = &m_write_queue.emplace_back(info->priority, id, info).second;
 }
 
 template <typename Info>
@@ -744,10 +751,11 @@ template <typename Info>
 void
 UdpRouterBase<Info>::event_write() {
   while (!m_write_queue.empty()) {
-    auto [id, info] = m_write_queue.front();
+    auto bucket     = m_write_queue.next_index();
+    auto [id, info] = m_write_queue.front(bucket);
 
     if (info == nullptr) {
-      m_write_queue.pop_front();
+      m_write_queue.pop_front(bucket);
       continue;
     }
 
@@ -760,13 +768,13 @@ UdpRouterBase<Info>::event_write() {
       break;
 
     if (err != 0) {
-      assert(std::get<1>(m_write_queue.front()) == nullptr);
+      assert(std::get<1>(m_write_queue.front(bucket)) == nullptr);
 
-      m_write_queue.pop_front();
+      m_write_queue.pop_front(bucket);
       continue;
     }
 
-    m_write_queue.pop_front();
+    m_write_queue.pop_front(bucket);
 
     info->queue_ptr = nullptr;
     queue_timeout(id, info);

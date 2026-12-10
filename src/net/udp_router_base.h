@@ -2,7 +2,6 @@
 #define LIBTORRENT_NET_UDP_ROUTER_BASE_H
 
 #include <cassert>
-#include <deque>
 #include <functional>
 #include <limits>
 #include <random>
@@ -14,6 +13,7 @@
 #include "torrent/exceptions.h"
 #include "torrent/net/fd.h"
 #include "torrent/system/scheduler.h"
+#include "torrent/utils/deque_buckets.h"
 #include "torrent/utils/list_buckets.h"
 
 namespace torrent::net {
@@ -86,13 +86,14 @@ protected:
     packet_sent_func     packet_sent{};
 
     unsigned int         retry_count{};
+    unsigned int         priority{};
 
     connection_info**    queue_ptr{};
     connection_info**    timeout_ptr{};
   };
 
   using connection_map     = std::unordered_map<key_type, connection_info>;
-  using write_queue_type   = std::deque<std::pair<key_type, connection_info*>>;
+  using write_queue_type   = utils::deque_buckets<std::pair<key_type, connection_info*>, Info::write_queue_buckets>;
   using timeout_queue_type = utils::list_buckets<std::tuple<key_type, std::chrono::seconds, connection_info*>, max_retries>;
 
   void                              connect_address(key_type id, c_sa_shared_ptr address, connection_params params);

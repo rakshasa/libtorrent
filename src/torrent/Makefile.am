@@ -112,6 +112,7 @@ libtorrent_torrent_la_SOURCES = \
 \
 	utils/algorithm.h \
 	utils/chrono.h \
+	utils/deque_buckets.h \
 	utils/directory_events.cc \
 	utils/directory_events.h \
 	utils/extents.h \
