@@ -10,6 +10,8 @@
 #include <sys/resource.h>
 #include <unistd.h>
 
+#include "data/chunk_list.h"
+#include "download/download_wrapper.h"
 #include "torrent/data/file.h"
 #include "torrent/data/file_list.h"
 #include "torrent/download.h"
@@ -111,6 +113,22 @@ test_torrent::test_cleanup_removes_downloads() {
   auto download = downloads()->add_new(create_metafile("data", 4), 0);
   download.file_list()->set_root_dir(root_dir);
   download.open();
+
+  auto* chunk_list = download.ptr()->chunk_list();
+  auto  handle     = chunk_list->get(0, torrent::ChunkList::get_not_hashing);
+  CPPUNIT_ASSERT(handle.is_valid());
+  auto  release = torrent::utils::scope_guard([&] { chunk_list->release(&handle, torrent::ChunkList::release_default); });
+  auto* address = handle.chunk()->front().chunk().begin() + 2;
+  auto  result  = downloads()->find_with_chunk_address(address);
+  CPPUNIT_ASSERT(result.download.ptr() == download.ptr());
+  CPPUNIT_ASSERT_EQUAL(uint32_t(0), result.chunk_index);
+  CPPUNIT_ASSERT_EQUAL(uint32_t(2), result.chunk_offset);
+  CPPUNIT_ASSERT_EQUAL(uint64_t(2), result.file_offset);
+  CPPUNIT_ASSERT_EQUAL(data_path, std::string(result.file_path));
+  CPPUNIT_ASSERT(!downloads()->find_with_chunk_address(nullptr).download.is_valid());
+  chunk_list->release(&handle, torrent::ChunkList::release_default);
+  release.reset();
+
   download.hash_check(false);
   CPPUNIT_ASSERT(torrent::main_thread::hash_queue_size() == 1);
 

@@ -28,6 +28,7 @@ public:
 
   void                list(std::list<Download>& downloads) const;
   Download            find(const std::string& infohash) const;
+  chunk_info_result   find_with_chunk_address(void* address) const;
 
   uint32_t            priority(Download download) const;
   void                set_priority(Download download, uint32_t priority);
@@ -36,7 +37,6 @@ protected:
   friend struct std::default_delete<DownloadManager>;
   friend class torrent::RuntimeManager;
   friend class torrent::Manager;
-  friend chunk_info_result torrent::chunk_list_address_info(void* address);
 
   using download_list_type = std::vector<std::unique_ptr<DownloadWrapper>>;
   using iterator           = download_list_type::iterator;
@@ -52,7 +52,6 @@ protected:
   DownloadWrapper*    back();
 
   iterator            find_hash(const HashString& hash);
-  iterator            find_chunk_list(ChunkList* chunk_list);
   DownloadMain*       find_main(const char* hash);
   DownloadMain*       find_main_obfuscated(const char* hash);
 

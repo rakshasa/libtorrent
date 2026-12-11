@@ -8,11 +8,13 @@
 
 #include "manager.h"
 #include "thread_main.h"
+#include "data/chunk_list.h"
 #include "data/chunk_manager.h"
 #include "download/download_constructor.h"
 #include "download/download_main.h"
 #include "download/download_wrapper.h"
 #include "protocol/peer_factory.h"
+#include "torrent/data/file.h"
 #include "torrent/download/resource_manager.h"
 #include "torrent/download_info.h"
 #include "torrent/exceptions.h"
@@ -132,12 +134,35 @@ DownloadManager::find(const std::string& infohash) const {
   return Download(itr->get());
 }
 
+chunk_info_result
+DownloadManager::find_with_chunk_address(void* address) const {
+  for (const auto& download : m_downloads) {
+    auto* chunk_list = download->chunk_list();
+    auto  result     = chunk_list->find_address(address);
+
+    if (result.first == chunk_list->end())
+      continue;
+
+    chunk_info_result ci;
+    ci.download     = Download(download.get());
+    ci.chunk_index  = result.first->index();
+    ci.chunk_offset = result.second->position() +
+                      std::distance(result.second->chunk().begin(), static_cast<char*>(address));
+    ci.file_path    = result.second->file()->frozen_path().c_str();
+    ci.file_offset  = result.second->file_offset() +
+                      std::distance(result.second->chunk().begin(), static_cast<char*>(address));
+
+    return ci;
+  }
+
+  return chunk_info_result();
+}
+
 uint32_t
 DownloadManager::priority(Download download) const {
-  auto* resource_manager = manager->resource_manager();
-  auto  itr              = resource_manager->find(download.ptr()->main());
+  auto itr = manager->resource_manager()->find(download.ptr()->main());
 
-  if (itr == resource_manager->end())
+  if (itr == manager->resource_manager()->end())
     throw internal_error("DownloadManager::priority could not find the download in the resource manager.");
 
   return itr->priority();
@@ -145,10 +170,9 @@ DownloadManager::priority(Download download) const {
 
 void
 DownloadManager::set_priority(Download download, uint32_t priority) {
-  auto* resource_manager = manager->resource_manager();
-  auto  itr              = resource_manager->find(download.ptr()->main());
+  auto itr = manager->resource_manager()->find(download.ptr()->main());
 
-  if (itr == resource_manager->end())
+  if (itr == manager->resource_manager()->end())
     throw internal_error("DownloadManager::set_priority could not find the download in the resource manager.");
 
   if (priority > 1024)
@@ -182,15 +206,9 @@ DownloadManager::find_hash(const HashString& hash) {
   return std::find_if(begin(), end(), [&hash](const auto& wrapper) { return hash == wrapper->info()->hash(); });
 }
 
-DownloadManager::iterator
-DownloadManager::find_chunk_list(ChunkList* chunk_list) {
-  return std::find_if(begin(), end(), [chunk_list](const auto& wrapper) { return chunk_list == wrapper->chunk_list(); });
-}
-
 DownloadMain*
 DownloadManager::find_main(const char* hash) {
-  auto hash_str = *HashString::cast_from(hash);
-  auto itr      = std::find_if(begin(), end(), [&hash_str](const auto& wrapper) { return hash_str == wrapper->info()->hash(); });
+  auto itr = std::find_if(begin(), end(), [hash](const auto& wrapper) { return *HashString::cast_from(hash) == wrapper->info()->hash(); });
 
   if (itr == end())
     return nullptr;
@@ -200,8 +218,7 @@ DownloadManager::find_main(const char* hash) {
 
 DownloadMain*
 DownloadManager::find_main_obfuscated(const char* hash) {
-  auto hash_str = *HashString::cast_from(hash);
-  auto itr      = std::find_if(begin(), end(), [&hash_str](const auto& wrapper) { return hash_str == wrapper->info()->hash_obfuscated(); });
+  auto itr = std::find_if(begin(), end(), [hash](const auto& wrapper) { return *HashString::cast_from(hash) == wrapper->info()->hash_obfuscated(); });
 
   if (itr == end())
     return nullptr;

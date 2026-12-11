@@ -79,20 +79,10 @@ Manager::initialize_download(std::unique_ptr<DownloadWrapper> download) {
       return m_handshake_manager->erase_download(download);
     });
 
-  bool resource_registered = false;
-  bool chunk_registered    = false;
-  auto rollback            = utils::scope_guard([&] {
-    if (resource_registered)
-      m_resource_manager->erase(d->main());
-  });
   m_resource_manager->insert(d->main(), 1);
-  resource_registered = true;
-  rollback.append([&] {
-    if (chunk_registered)
-      m_chunk_manager->erase(d->main()->chunk_list());
-  });
+  auto rollback = utils::scope_guard([&] { m_resource_manager->erase(d->main()); });
   m_chunk_manager->insert(d->main()->chunk_list());
-  chunk_registered = true;
+  rollback.append([&] { m_chunk_manager->erase(d->main()->chunk_list()); });
 
   d->main()->chunk_list()->set_chunk_size(d->main()->file_list()->chunk_size());
 
@@ -124,6 +114,7 @@ Manager::receive_tick() {
   // various limited resources, like sockets for handshakes, cycle the
   // group in reverse order.
   auto* downloads = runtime::download_manager();
+
   if (!downloads->empty()) {
     auto split = downloads->end() - m_ticks % downloads->size() - 1;
 

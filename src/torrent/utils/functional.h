@@ -34,7 +34,7 @@ scope_guard::reset() { m_on_exit_scope = [] {}; }
 
 inline void
 scope_guard::append(std::function<void()> on_exit_scope) {
-  m_on_exit_scope = [first = m_on_exit_scope, second = std::move(on_exit_scope)] {
+  m_on_exit_scope = [first = std::move(m_on_exit_scope), second = std::move(on_exit_scope)] {
       second();
       first();
     };
