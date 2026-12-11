@@ -93,6 +93,8 @@ LibTorrent_Test_Torrent_Net_SOURCES = $(LibTorrent_Test_Common) \
 	torrent/net/test_socket_address_key.h
 
 LibTorrent_Test_Torrent_Runtime_SOURCES = $(LibTorrent_Test_Common) \
+	torrent/runtime/test_download_manager.cc \
+	torrent/runtime/test_download_manager.h \
 	torrent/runtime/test_network_config.cc \
 	torrent/runtime/test_network_config.h \
 	torrent/runtime/test_network_manager.cc \

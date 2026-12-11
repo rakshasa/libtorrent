@@ -29,8 +29,6 @@ libtorrent_torrent_la_SOURCES = \
 	download/choke_group.h \
 	download/choke_queue.cc \
 	download/choke_queue.h \
-	download/download_manager.cc \
-	download/download_manager.h \
 	download/group_entry.h \
 	download/resource_manager.cc \
 	download/resource_manager.h \
@@ -67,6 +65,8 @@ libtorrent_torrent_la_SOURCES = \
 \
 	runtime/client_config.cc \
 	runtime/client_config.h \
+	runtime/download_manager.cc \
+	runtime/download_manager.h \
 	runtime/memory_manager.cc \
 	runtime/memory_manager.h \
 	runtime/network_config.cc \
@@ -186,7 +186,6 @@ libtorrent_torrent_download_includedir = $(includedir)/torrent/download
 libtorrent_torrent_download_include_HEADERS = \
 	download/choke_group.h \
 	download/choke_queue.h \
-	download/download_manager.h \
 	download/group_entry.h \
 	download/resource_manager.h \
 	download/types.h
@@ -215,6 +214,7 @@ libtorrent_torrent_peer_include_HEADERS = \
 libtorrent_torrent_runtime_includedir = $(includedir)/torrent/runtime
 libtorrent_torrent_runtime_include_HEADERS = \
 	runtime/client_config.h \
+	runtime/download_manager.h \
 	runtime/memory_manager.h \
 	runtime/network_config.h \
 	runtime/network_manager.h \

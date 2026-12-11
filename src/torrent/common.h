@@ -96,6 +96,7 @@ class Resolver;
 namespace runtime {
 
 class ClientConfig;
+class DownloadManager;
 class NetworkConfig;
 class NetworkManager;
 class MemoryManager;

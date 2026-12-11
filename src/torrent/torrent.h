@@ -27,32 +27,6 @@ Throttle*           up_throttle_global() LIBTORRENT_EXPORT;
 const Rate*         down_rate() LIBTORRENT_EXPORT;
 const Rate*         up_rate() LIBTORRENT_EXPORT;
 
-using DList = std::list<Download>;
-
-// Will always return a valid Download. On errors it
-// throws.
-//
-// The Object must be on the heap allocated with 'new'. If
-// 'download_add' throws the client must handle the deletion, else it
-// is done by 'download_remove'.
-//
-// Might consider redesigning that...
-Download            download_add(Object* s, uint32_t tracker_key) LIBTORRENT_EXPORT;
-
-// Only use for session data loaded from a trusted source.
-Download            download_add_session(Object* s, uint32_t tracker_key) LIBTORRENT_EXPORT;
-void                download_remove(Download d) LIBTORRENT_EXPORT;
-
-// Add all downloads to dlist. The client is responsible for clearing
-// it before the call.
-void                download_list(DList& dlist) LIBTORRENT_EXPORT;
-
-// Make sure you check the returned Download's is_valid().
-Download            download_find(const std::string& infohash) LIBTORRENT_EXPORT;
-
-uint32_t            download_priority(Download d) LIBTORRENT_EXPORT;
-void                download_set_priority(Download d, uint32_t pri) LIBTORRENT_EXPORT;
-
 } // namespace torrent
 
 #endif

@@ -10,7 +10,6 @@
 
 namespace torrent {
 
-class DownloadManager;
 class FileManager;
 class ResourceManager;
 
@@ -20,7 +19,6 @@ public:
   ~Manager();
 
   auto*               chunk_manager()      { return m_chunk_manager.get(); }
-  auto*               download_manager()   { return m_download_manager.get(); }
   auto*               file_manager()       { return m_file_manager.get(); }
   auto*               handshake_manager()  { return m_handshake_manager.get(); }
   auto*               resource_manager()   { return m_resource_manager.get(); }
@@ -32,14 +30,13 @@ public:
 
   void                cleanup();
 
-  void                initialize_download(DownloadWrapper* d);
-  void                cleanup_download(DownloadWrapper* d);
+  void                initialize_download(std::unique_ptr<DownloadWrapper> d);
+  void                cleanup_downloads();
 
   void                receive_tick();
 
 private:
   std::unique_ptr<ChunkManager>      m_chunk_manager;
-  std::unique_ptr<DownloadManager>   m_download_manager;
   std::unique_ptr<FileManager>       m_file_manager;
   std::unique_ptr<HandshakeManager>  m_handshake_manager;
   std::unique_ptr<ResourceManager>   m_resource_manager;
