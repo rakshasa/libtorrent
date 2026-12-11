@@ -6,13 +6,13 @@
 #include <memory>
 #include <vector>
 
-#include <torrent/utils/linked_unordered_set.h>
+#include <torrent/ext/linked_unordered_set.h>
 
 CPPUNIT_TEST_SUITE_NAMED_REGISTRATION(test_linked_unordered_set, "torrent/utils");
 
 namespace {
 
-using int_set = torrent::utils::linked_unordered_set<int>;
+using int_set = torrent::ext::linked_unordered_set<int>;
 
 static_assert(std::forward_iterator<int_set::const_iterator>);
 
@@ -40,7 +40,7 @@ struct entry_equal {
   bool operator()(const std::shared_ptr<entry>& lhs, const std::shared_ptr<entry>& rhs) const { return lhs->id == rhs->id; }
 };
 
-using entry_set = torrent::utils::linked_unordered_set<std::shared_ptr<entry>, entry_hash, entry_equal>;
+using entry_set = torrent::ext::linked_unordered_set<std::shared_ptr<entry>, entry_hash, entry_equal>;
 
 } // namespace
 

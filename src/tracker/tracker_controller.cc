@@ -4,8 +4,8 @@
 
 #include "torrent/exceptions.h"
 #include "torrent/download_info.h"
+#include "torrent/ext/chrono.h"
 #include "torrent/utils/log.h"
-#include "torrent/utils/chrono.h"
 #include "tracker/tracker_list.h"
 
 #define LT_LOG_TRACKER_EVENTS(log_fmt, ...)                              \
@@ -79,16 +79,16 @@ TrackerController::seconds_to_next_timeout() const {
 
   // LT_LOG_TRACKER_EVENTS("seconds_to_next_timeout() : %" PRId64, timeout.count());
 
-  // LT_LOG_TRACKER_EVENTS("seconds_to_next_timeout() : %" PRId64, utils::ceil_cast_seconds(timeout).count());
+  // LT_LOG_TRACKER_EVENTS("seconds_to_next_timeout() : %" PRId64, ext::ceil_cast_seconds(timeout).count());
 
-  return utils::ceil_cast_seconds(timeout).count();
+  return ext::ceil_cast_seconds(timeout).count();
 }
 
 uint32_t
 TrackerController::seconds_to_next_scrape() const {
   auto timeout = std::max(m_task_scrape.time_or_zero() - this_thread::cached_time(), std::chrono::microseconds{});
 
-  return utils::ceil_cast_seconds(timeout).count();
+  return ext::ceil_cast_seconds(timeout).count();
 }
 
 void
@@ -332,12 +332,12 @@ tracker_next_timeout(const tracker::Tracker& tracker, int controller_flags) {
     return ~uint32_t();
 
   if ((controller_flags & TrackerController::flag_promiscuous_mode))
-    return utils::next_timeout_seconds(state.activity_time_next_minimum(), this_thread::cached_seconds());
+    return ext::next_timeout_seconds(state.activity_time_next_minimum(), this_thread::cached_seconds());
 
   if ((controller_flags & TrackerController::flag_send_update))
     return tracker_next_timeout_update(tracker);
 
-  return utils::next_timeout_seconds(state.activity_time_next(), this_thread::cached_seconds());
+  return ext::next_timeout_seconds(state.activity_time_next(), this_thread::cached_seconds());
 }
 
 uint32_t
@@ -349,7 +349,7 @@ tracker_next_timeout_update(const tracker::Tracker& tracker) {
   // Make sure we don't request _too_ often, check last activity.
   // int32_t last_activity = this_thread::cached_seconds().count() - tracker.activity_time_last();
 
-  return utils::next_timeout_seconds(tracker.state().activity_time_next_minimum(), this_thread::cached_seconds());
+  return ext::next_timeout_seconds(tracker.state().activity_time_next_minimum(), this_thread::cached_seconds());
 }
 
 uint32_t

@@ -1,5 +1,5 @@
-#ifndef LIBTORRENT_TORRENT_UTILS_LINKED_UNORDERED_SET_H
-#define LIBTORRENT_TORRENT_UTILS_LINKED_UNORDERED_SET_H
+#ifndef LIBTORRENT_TORRENT_EXT_LINKED_UNORDERED_SET_H
+#define LIBTORRENT_TORRENT_EXT_LINKED_UNORDERED_SET_H
 
 #include <cstddef>
 #include <functional>
@@ -7,7 +7,7 @@
 #include <unordered_map>
 #include <utility>
 
-namespace torrent::utils {
+namespace torrent::ext {
 
 template <typename Key>
 struct linked_list_node {
@@ -299,6 +299,6 @@ linked_list_iterator<Key>::operator++(int) {
   return itr;
 }
 
-} // namespace torrent::utils
+} // namespace torrent::ext
 
 #endif

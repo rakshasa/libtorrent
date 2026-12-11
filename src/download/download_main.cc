@@ -24,6 +24,7 @@
 #include "torrent/download/choke_queue.h"
 #include "torrent/download/download_manager.h"
 #include "torrent/download_info.h"
+#include "torrent/ext/chrono.h"
 #include "torrent/peer/connection_list.h"
 #include "torrent/peer/peer.h"
 #include "torrent/peer/peer_info.h"
@@ -46,7 +47,7 @@ DownloadMain::DownloadMain()
     m_chunkStatistics(new ChunkStatistics),
     m_connectionList(new ConnectionList(this)) {
 
-  m_info->set_load_date(utils::cast_seconds(utils::time_since_epoch()).count());
+  m_info->set_load_date(ext::cast_seconds(ext::time_since_epoch()).count());
 
   // Only set trivial values here, the rest is done in DownloadWrapper.
 

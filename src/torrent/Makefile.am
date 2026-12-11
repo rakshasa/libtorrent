@@ -110,16 +110,20 @@ libtorrent_torrent_la_SOURCES = \
 	types/string_utf8.cc \
 	types/string_utf8.h \
 \
-	utils/algorithm.h \
-	utils/chrono.h \
-	utils/deque_buckets.h \
+	ext/algorithm.h \
+	ext/chrono.h \
+	ext/deque_buckets.h \
+	ext/extents.h \
+	ext/limited_vector.h \
+	ext/linked_unordered_set.h \
+	ext/list_buckets.h \
+	ext/ranges.h \
+	ext/unordered_vector.h \
+\
 	utils/directory_events.cc \
 	utils/directory_events.h \
-	utils/extents.h \
 	utils/file_stat.h \
 	utils/functional.h \
-	utils/list_buckets.h \
-	utils/linked_unordered_set.h \
 	utils/log.cc \
 	utils/log.h \
 	utils/log_buffer.cc \
@@ -128,14 +132,11 @@ libtorrent_torrent_la_SOURCES = \
 	utils/option_strings.h \
 	utils/random.cc \
 	utils/random.h \
-	utils/ranges.h \
 	utils/resume.cc \
 	utils/resume.h \
 	utils/scope.h \
-	utils/limited_vector.h \
 	utils/string_manip.cc \
 	utils/string_manip.h \
-	utils/unordered_vector.h \
 	utils/uri_parser.cc \
 	utils/uri_parser.h \
 \
@@ -244,25 +245,28 @@ libtorrent_torrent_types_includedir = $(includedir)/torrent/types
 libtorrent_torrent_types_include_HEADERS = \
 	types/string_utf8.h
 
+libtorrent_torrent_ext_includedir = $(includedir)/torrent/ext
+libtorrent_torrent_ext_include_HEADERS = \
+	ext/algorithm.h \
+	ext/chrono.h \
+	ext/extents.h \
+	ext/limited_vector.h \
+	ext/linked_unordered_set.h \
+	ext/list_buckets.h \
+	ext/ranges.h \
+	ext/unordered_vector.h
+
 libtorrent_torrent_utils_includedir = $(includedir)/torrent/utils
 libtorrent_torrent_utils_include_HEADERS = \
-	utils/algorithm.h \
-	utils/chrono.h \
 	utils/directory_events.h \
-	utils/extents.h \
 	utils/file_stat.h \
 	utils/functional.h \
-	utils/list_buckets.h \
-	utils/linked_unordered_set.h \
 	utils/log.h \
 	utils/log_buffer.h \
 	utils/option_strings.h \
 	utils/random.h \
-	utils/ranges.h \
 	utils/resume.h \
-	utils/limited_vector.h \
 	utils/string_manip.h \
-	utils/unordered_vector.h \
 	utils/uri_parser.h
 
 libtorrent_torrent_includedir = $(includedir)/torrent

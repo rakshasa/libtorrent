@@ -2,39 +2,39 @@
 
 #include "test_queue_buckets.h"
 
-#include "torrent/utils/deque_buckets.h"
+#include "torrent/ext/deque_buckets.h"
 
 CPPUNIT_TEST_SUITE_NAMED_REGISTRATION(test_queue_buckets, "torrent/utils");
 
 void
 test_queue_buckets::test_find() {
-  torrent::utils::deque_buckets<int, 3> buckets;
+  torrent::ext::deque_buckets<int, 3> buckets;
   auto matches = [](int value) { return value == 7; };
 
-  auto missing = torrent::utils::find_if_in_buckets(buckets, matches);
+  auto missing = torrent::ext::find_if_in_buckets(buckets, matches);
   CPPUNIT_ASSERT_EQUAL(3u, missing.first);
   CPPUNIT_ASSERT(missing.second == buckets.end(2));
 
   buckets.push_back(1, 2);
   buckets.push_back(1, 7);
   buckets.push_back(2, 7);
-  auto found = torrent::utils::find_if_in_buckets(buckets, matches);
+  auto found = torrent::ext::find_if_in_buckets(buckets, matches);
   CPPUNIT_ASSERT_EQUAL(1u, found.first);
   CPPUNIT_ASSERT_EQUAL(7, *found.second);
   *found.second = 8;
 
   const auto& const_buckets = buckets;
-  auto const_found = torrent::utils::find_if_in_buckets(const_buckets, matches);
+  auto const_found = torrent::ext::find_if_in_buckets(const_buckets, matches);
   CPPUNIT_ASSERT_EQUAL(2u, const_found.first);
   CPPUNIT_ASSERT_EQUAL(7, *const_found.second);
-  auto const_missing = torrent::utils::find_if_in_buckets(const_buckets, [](int value) { return value == 9; });
+  auto const_missing = torrent::ext::find_if_in_buckets(const_buckets, [](int value) { return value == 9; });
   CPPUNIT_ASSERT_EQUAL(3u, const_missing.first);
   CPPUNIT_ASSERT(const_missing.second == const_buckets.end(2));
 }
 
 void
 test_queue_buckets::test_move() {
-  torrent::utils::deque_buckets<int, 2> buckets;
+  torrent::ext::deque_buckets<int, 2> buckets;
   buckets.push_back(0, 1);
   buckets.push_back(0, 2);
   buckets.push_back(0, 3);

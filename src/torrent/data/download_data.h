@@ -5,8 +5,8 @@
 
 #include <torrent/common.h>
 #include <torrent/bitfield.h>
+#include <torrent/ext/ranges.h>
 #include <torrent/hash_string.h>
-#include <torrent/utils/ranges.h>
 
 namespace torrent {
 class ChunkListNode;
@@ -17,7 +17,7 @@ class FileList;
 
 class download_data {
 public:
-  using priority_ranges = ranges<uint32_t>;
+  using priority_ranges = ext::ranges<uint32_t>;
 
   using slot_void = std::function<void()>;
 

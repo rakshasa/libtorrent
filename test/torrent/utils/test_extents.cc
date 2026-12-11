@@ -4,7 +4,7 @@
 
 #include <stdexcept>
 
-#include <torrent/utils/extents.h>
+#include <torrent/ext/extents.h>
 #include <torrent/utils/log.h>
 
 CPPUNIT_TEST_SUITE_NAMED_REGISTRATION(test_extents, "torrent/utils");
@@ -12,7 +12,7 @@ CPPUNIT_TEST_SUITE_NAMED_REGISTRATION(test_extents, "torrent/utils");
 #define TEST_EXTENT_BEGIN(name)                                 \
   lt_log_print(torrent::LOG_MOCK_CALLS, "extent: %s", name);
 
-typedef torrent::extents<uint32_t, int> extent_type_1;
+typedef torrent::ext::extents<uint32_t, int> extent_type_1;
 
 template <typename Extent>
 bool

@@ -8,9 +8,9 @@ CPPUNIT_TEST_SUITE_REGISTRATION(RangesTest);
 
 template<typename Type>
 bool
-verify_ranges(const torrent::ranges<Type>& ranges) {
-  typename torrent::ranges<Type>::const_iterator first = ranges.begin();
-  typename torrent::ranges<Type>::const_iterator last = ranges.begin();
+verify_ranges(const torrent::ext::ranges<Type>& ranges) {
+  typename torrent::ext::ranges<Type>::const_iterator first = ranges.begin();
+  typename torrent::ext::ranges<Type>::const_iterator last = ranges.begin();
 
   if (first == last)
     return true;
@@ -38,7 +38,7 @@ RangesTest::test_basic() {
 
 void
 RangesTest::test_intersect() {
-  torrent::ranges<int> range;
+  torrent::ext::ranges<int> range;
   
   CPPUNIT_ASSERT(verify_ranges(range));
 
@@ -76,13 +76,13 @@ RangesTest::test_intersect() {
 
 void
 RangesTest::test_create_union() {
-  torrent::ranges<int> range_1l;
-  torrent::ranges<int> range_1r;
+  torrent::ext::ranges<int> range_1l;
+  torrent::ext::ranges<int> range_1r;
   
-  torrent::ranges<int> range_1u;
+  torrent::ext::ranges<int> range_1u;
 
   // Empty:
-  range_1u = torrent::ranges<int>::create_union(range_1l, range_1r);
+  range_1u = torrent::ext::ranges<int>::create_union(range_1l, range_1r);
 
   CPPUNIT_ASSERT(verify_ranges(range_1u));
   CPPUNIT_ASSERT(range_1u.intersect_distance(-5, 20) == 0);
@@ -90,13 +90,13 @@ RangesTest::test_create_union() {
   range_1l.insert(0, 5);
 
   // Left one entry:
-  range_1u = torrent::ranges<int>::create_union(range_1l, range_1r);
+  range_1u = torrent::ext::ranges<int>::create_union(range_1l, range_1r);
 
   CPPUNIT_ASSERT(verify_ranges(range_1u));
   CPPUNIT_ASSERT(range_1u.intersect_distance(-5, 20) == 5);
 
   // Right one entry:
-  range_1u = torrent::ranges<int>::create_union(range_1r, range_1l);
+  range_1u = torrent::ext::ranges<int>::create_union(range_1r, range_1l);
 
   CPPUNIT_ASSERT(verify_ranges(range_1u));
   CPPUNIT_ASSERT(range_1u.intersect_distance(-5, 20) == 5);
@@ -104,7 +104,7 @@ RangesTest::test_create_union() {
   range_1r.insert(10, 15);
 
   // Both one entry:
-  range_1u = torrent::ranges<int>::create_union(range_1l, range_1r);
+  range_1u = torrent::ext::ranges<int>::create_union(range_1l, range_1r);
 
   //  std::cout << "range_1u.intersect_distance(-5, 20) = " << range_1u.intersect_distance(-5, 20) << std::endl;
 
@@ -114,7 +114,7 @@ RangesTest::test_create_union() {
   range_1r.insert(4, 6);
 
   // Overlap:
-  range_1u = torrent::ranges<int>::create_union(range_1l, range_1r);
+  range_1u = torrent::ext::ranges<int>::create_union(range_1l, range_1r);
 
   //  std::cout << "range_1u.intersect_distance(-5, 20) = " << range_1u.intersect_distance(-5, 20) << std::endl;
 
@@ -124,7 +124,7 @@ RangesTest::test_create_union() {
   range_1r.insert(9, 10);
 
   // Boundary:
-  range_1u = torrent::ranges<int>::create_union(range_1l, range_1r);
+  range_1u = torrent::ext::ranges<int>::create_union(range_1l, range_1r);
 
   CPPUNIT_ASSERT(verify_ranges(range_1u));
   CPPUNIT_ASSERT(range_1u.intersect_distance(-5, 20) == 12);
@@ -133,7 +133,7 @@ RangesTest::test_create_union() {
   range_1l.insert(25, 30);
   range_1l.insert(35, 40);
 
-  range_1u = torrent::ranges<int>::create_union(range_1l, range_1r);
+  range_1u = torrent::ext::ranges<int>::create_union(range_1l, range_1r);
 
   CPPUNIT_ASSERT(verify_ranges(range_1u));
   CPPUNIT_ASSERT(range_1u.intersect_distance(-5, 50) == 22);
@@ -142,7 +142,7 @@ RangesTest::test_create_union() {
   range_1r.insert(37, 45);
   range_1r.insert(50, 55);
 
-  range_1u = torrent::ranges<int>::create_union(range_1l, range_1r);
+  range_1u = torrent::ext::ranges<int>::create_union(range_1l, range_1r);
 
   CPPUNIT_ASSERT(verify_ranges(range_1u));
   CPPUNIT_ASSERT(range_1u.intersect_distance(-5, 60) == 32);

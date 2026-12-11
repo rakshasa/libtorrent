@@ -5,15 +5,15 @@
 #include <string>
 
 #include "torrent/common.h"
-#include "torrent/utils/unordered_vector.h"
+#include "torrent/ext/unordered_vector.h"
 
 namespace torrent {
 
 class EncryptionPolicy;
 
-class HandshakeManager : private utils::unordered_vector<std::unique_ptr<Handshake>> {
+class HandshakeManager : private ext::unordered_vector<std::unique_ptr<Handshake>> {
 public:
-  using base_type = utils::unordered_vector<std::unique_ptr<Handshake>>;
+  using base_type = ext::unordered_vector<std::unique_ptr<Handshake>>;
   using base_type::size;
 
   using slot_download = std::function<DownloadMain*(const char*)>;
