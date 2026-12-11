@@ -7,7 +7,7 @@
 
 #include "data/chunk_manager.h"
 #include "download/download_wrapper.h"
-#include "torrent/download/download_manager.h"
+#include "torrent/runtime/download_manager.h"
 
 #include "data/chunk_list.h"
 #include "data/file.h"
@@ -42,13 +42,13 @@ chunk_list_address_info(void* address) {
     auto result = chunk->find_address(address);
 
     if (result.first != chunk->end()) {
-      auto d_itr = manager->download_manager()->find_chunk_list(chunk);
+      auto d_itr = runtime::download_manager()->find_chunk_list(chunk);
 
-      if (d_itr == manager->download_manager()->end())
+      if (d_itr == runtime::download_manager()->end())
         return chunk_info_result();
 
       chunk_info_result ci;
-      ci.download = Download(*d_itr);
+      ci.download = Download(d_itr->get());
       ci.chunk_index = result.first->index();
       ci.chunk_offset = result.second->position() +
                         std::distance(result.second->chunk().begin(), static_cast<char*>(address));

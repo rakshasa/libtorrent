@@ -18,6 +18,7 @@
 #include "torrent/object.h"
 #include "torrent/path.h"
 #include "torrent/runtime/client_config.h"
+#include "torrent/runtime/download_manager.h"
 #include "torrent/torrent.h"
 #include "torrent/tracker/tracker.h"
 #include "torrent/utils/functional.h"
@@ -231,6 +232,36 @@ test_torrent::test_download_find_wrong_size() {
   CPPUNIT_ASSERT(!torrent::download_find("").is_valid());
   // A longer string that starts with the registered hash.
   CPPUNIT_ASSERT(!torrent::download_find(std::string(19, '\x33') + std::string(1, '\0') + "x").is_valid());
+}
+
+void
+test_torrent::test_runtime_download_manager() {
+  auto* downloads = torrent::runtime::download_manager();
+  auto object = std::unique_ptr<torrent::Object>(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '7')));
+  auto download = downloads->add(std::move(object), 0);
+  scoped_download guard{download};
+  const std::string hash(20, '\x77');
+
+  CPPUNIT_ASSERT(download.is_valid());
+  CPPUNIT_ASSERT(downloads->find(hash).ptr() == download.ptr());
+  CPPUNIT_ASSERT(!downloads->find(std::string(19, '\x77')).is_valid());
+  CPPUNIT_ASSERT_THROW(downloads->add(std::unique_ptr<torrent::Object>(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '7'))), 0), torrent::input_error);
+  CPPUNIT_ASSERT_THROW(downloads->add(nullptr, 0), torrent::input_error);
+
+  std::list<torrent::Download> listed;
+  downloads->list(listed);
+  CPPUNIT_ASSERT_EQUAL(size_t(1), listed.size());
+  CPPUNIT_ASSERT(listed.front().ptr() == download.ptr());
+  downloads->set_priority(download, 2);
+  CPPUNIT_ASSERT_EQUAL(uint32_t(2), downloads->priority(download));
+
+  auto session = std::make_unique<torrent::Object>(*download.bencode());
+  downloads->remove(download);
+  guard.download = torrent::Download();
+  CPPUNIT_ASSERT(!downloads->find(hash).is_valid());
+
+  guard.download = downloads->add_session(std::move(session), 0);
+  CPPUNIT_ASSERT(downloads->find(hash).ptr() == guard.download.ptr());
 }
 
 void

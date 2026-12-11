@@ -18,6 +18,7 @@ void                quick_shutdown() LIBTORRENT_EXPORT;
 
 NetworkConfig*      network_config() LIBTORRENT_EXPORT;
 
+DownloadManager*    download_manager() LIBTORRENT_EXPORT;
 NetworkManager*     network_manager() LIBTORRENT_EXPORT;
 SocketManager*      socket_manager() LIBTORRENT_EXPORT;
 ProxyManager*       proxy_manager() LIBTORRENT_EXPORT;

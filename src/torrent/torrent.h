@@ -37,20 +37,27 @@ using DList = std::list<Download>;
 // is done by 'download_remove'.
 //
 // Might consider redesigning that...
+[[deprecated("Use runtime::download_manager()->add")]]
 Download            download_add(Object* s, uint32_t tracker_key) LIBTORRENT_EXPORT;
 
 // Only use for session data loaded from a trusted source.
+[[deprecated("Use runtime::download_manager()->add_session")]]
 Download            download_add_session(Object* s, uint32_t tracker_key) LIBTORRENT_EXPORT;
+[[deprecated("Use runtime::download_manager()->remove")]]
 void                download_remove(Download d) LIBTORRENT_EXPORT;
 
 // Add all downloads to dlist. The client is responsible for clearing
 // it before the call.
+[[deprecated("Use runtime::download_manager()->list")]]
 void                download_list(DList& dlist) LIBTORRENT_EXPORT;
 
 // Make sure you check the returned Download's is_valid().
+[[deprecated("Use runtime::download_manager()->find")]]
 Download            download_find(const std::string& infohash) LIBTORRENT_EXPORT;
 
+[[deprecated("Use runtime::download_manager()->priority")]]
 uint32_t            download_priority(Download d) LIBTORRENT_EXPORT;
+[[deprecated("Use runtime::download_manager()->set_priority")]]
 void                download_set_priority(Download d, uint32_t pri) LIBTORRENT_EXPORT;
 
 } // namespace torrent

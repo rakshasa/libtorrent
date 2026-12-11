@@ -22,10 +22,10 @@
 #include "torrent/throttle.h"
 #include "torrent/data/file_list.h"
 #include "torrent/download/choke_queue.h"
-#include "torrent/download/download_manager.h"
 #include "torrent/download_info.h"
 #include "torrent/ext/chrono.h"
 #include "torrent/peer/connection_list.h"
+#include "torrent/runtime/download_manager.h"
 #include "torrent/peer/peer.h"
 #include "torrent/peer/peer_info.h"
 #include "torrent/runtime/network_config.h"
@@ -232,7 +232,7 @@ DownloadMain::initial_seeding_done(PeerConnectionBase* pcb) {
   }
 
   // Switch to normal seeding.
-  auto itr = manager->download_manager()->find(m_info);
+  auto itr = runtime::download_manager()->find_info(m_info);
   (*itr)->set_connection_type(Download::CONNECTION_SEED);
   m_connectionList->slot_new_connection(&createPeerConnectionSeed);
 
