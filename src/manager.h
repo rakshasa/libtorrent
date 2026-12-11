@@ -31,7 +31,6 @@ public:
   void                cleanup();
 
   void                initialize_download(std::unique_ptr<DownloadWrapper> d);
-  void                cleanup_download(DownloadWrapper* d);
   void                cleanup_downloads();
 
   void                receive_tick();

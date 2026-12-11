@@ -8,6 +8,7 @@
 
 #include "manager.h"
 #include "thread_main.h"
+#include "data/chunk_manager.h"
 #include "download/download_constructor.h"
 #include "download/download_main.h"
 #include "download/download_wrapper.h"
@@ -43,21 +44,21 @@ DownloadManager::DownloadManager() = default;
 DownloadManager::~DownloadManager() = default;
 
 Download
-DownloadManager::add(std::unique_ptr<Object> object, uint32_t tracker_key) {
-  auto download = add_impl(object.get(), tracker_key, false);
+DownloadManager::add_new(std::unique_ptr<Object> object, uint32_t tracker_key) {
+  auto download = add_internal(object.get(), tracker_key, false);
   object.release();
   return download;
 }
 
 Download
 DownloadManager::add_session(std::unique_ptr<Object> object, uint32_t tracker_key) {
-  auto download = add_impl(object.get(), tracker_key, true);
+  auto download = add_internal(object.get(), tracker_key, true);
   object.release();
   return download;
 }
 
 Download
-DownloadManager::add_impl(Object* object, uint32_t tracker_key, bool is_session) {
+DownloadManager::add_internal(Object* object, uint32_t tracker_key, bool is_session) {
   if (object == nullptr)
     throw input_error("Cannot add a null torrent object.");
 
@@ -67,6 +68,7 @@ DownloadManager::add_impl(Object* object, uint32_t tracker_key, bool is_session)
   ctor.initialize(*object, is_session);
 
   std::string info_hash;
+
   if (download->info()->is_meta_download())
     info_hash = object->get_key("info").get_key("pieces").as_string();
   else
@@ -100,7 +102,13 @@ DownloadManager::add_impl(Object* object, uint32_t tracker_key, bool is_session)
 
 void
 DownloadManager::remove(Download download) {
-  manager->cleanup_download(download.ptr());
+  auto* d = download.ptr();
+  d->main()->stop();
+  d->close();
+
+  manager->resource_manager()->erase(d->main());
+  manager->chunk_manager()->erase(d->main()->chunk_list());
+  erase(d);
 }
 
 void
@@ -115,15 +123,19 @@ DownloadManager::find(const std::string& infohash) const {
     return Download();
 
   auto hash = *HashString::cast_from(infohash);
-  auto itr = std::find_if(m_downloads.begin(), m_downloads.end(),
-                          [&hash](const auto& download) { return hash == download->info()->hash(); });
-  return itr == m_downloads.end() ? Download() : Download(itr->get());
+  auto itr  = std::find_if(m_downloads.begin(), m_downloads.end(),
+                           [&hash](const auto& download) { return hash == download->info()->hash(); });
+
+  if (itr == m_downloads.end())
+    return Download();
+
+  return Download(itr->get());
 }
 
 uint32_t
 DownloadManager::priority(Download download) const {
   auto* resource_manager = manager->resource_manager();
-  auto itr = resource_manager->find(download.ptr()->main());
+  auto  itr              = resource_manager->find(download.ptr()->main());
 
   if (itr == resource_manager->end())
     throw internal_error("DownloadManager::priority could not find the download in the resource manager.");
@@ -134,7 +146,7 @@ DownloadManager::priority(Download download) const {
 void
 DownloadManager::set_priority(Download download, uint32_t priority) {
   auto* resource_manager = manager->resource_manager();
-  auto itr = resource_manager->find(download.ptr()->main());
+  auto  itr              = resource_manager->find(download.ptr()->main());
 
   if (itr == resource_manager->end())
     throw internal_error("DownloadManager::set_priority could not find the download in the resource manager.");
@@ -145,24 +157,21 @@ DownloadManager::set_priority(Download download, uint32_t priority) {
   ResourceManager::set_priority(itr, priority);
 }
 
-bool DownloadManager::empty() const { return m_downloads.empty(); }
-size_t DownloadManager::size() const { return m_downloads.size(); }
-DownloadManager::iterator DownloadManager::begin() { return m_downloads.begin(); }
-DownloadManager::iterator DownloadManager::end() { return m_downloads.end(); }
-DownloadWrapper* DownloadManager::back() { return m_downloads.back().get(); }
-
 void
 DownloadManager::insert(std::unique_ptr<DownloadWrapper>& download) {
   if (find_hash(download->info()->hash()) != end())
     throw internal_error("Could not add torrent as it already exists.");
+
   m_downloads.push_back(std::move(download));
 }
 
 void
 DownloadManager::erase(DownloadWrapper* download) {
   auto itr = std::find_if(begin(), end(), [download](const auto& entry) { return entry.get() == download; });
+
   if (itr == end())
     throw internal_error("Tried to remove a torrent that doesn't exist");
+
   m_downloads.erase(itr);
 }
 
@@ -174,11 +183,6 @@ DownloadManager::find_hash(const HashString& hash) {
 }
 
 DownloadManager::iterator
-DownloadManager::find_info(DownloadInfo* info) {
-  return std::find_if(begin(), end(), [info](const auto& wrapper) { return info == wrapper->info(); });
-}
-
-DownloadManager::iterator
 DownloadManager::find_chunk_list(ChunkList* chunk_list) {
   return std::find_if(begin(), end(), [chunk_list](const auto& wrapper) { return chunk_list == wrapper->chunk_list(); });
 }
@@ -186,15 +190,23 @@ DownloadManager::find_chunk_list(ChunkList* chunk_list) {
 DownloadMain*
 DownloadManager::find_main(const char* hash) {
   auto hash_str = *HashString::cast_from(hash);
-  auto itr = std::find_if(begin(), end(), [&hash_str](const auto& wrapper) { return hash_str == wrapper->info()->hash(); });
-  return itr == end() ? nullptr : (*itr)->main();
+  auto itr      = std::find_if(begin(), end(), [&hash_str](const auto& wrapper) { return hash_str == wrapper->info()->hash(); });
+
+  if (itr == end())
+    return nullptr;
+
+  return (*itr)->main();
 }
 
 DownloadMain*
 DownloadManager::find_main_obfuscated(const char* hash) {
   auto hash_str = *HashString::cast_from(hash);
-  auto itr = std::find_if(begin(), end(), [&hash_str](const auto& wrapper) { return hash_str == wrapper->info()->hash_obfuscated(); });
-  return itr == end() ? nullptr : (*itr)->main();
+  auto itr      = std::find_if(begin(), end(), [&hash_str](const auto& wrapper) { return hash_str == wrapper->info()->hash_obfuscated(); });
+
+  if (itr == end())
+    return nullptr;
+
+  return (*itr)->main();
 }
 
 } // namespace torrent::runtime

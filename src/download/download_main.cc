@@ -232,8 +232,8 @@ DownloadMain::initial_seeding_done(PeerConnectionBase* pcb) {
   }
 
   // Switch to normal seeding.
-  auto itr = runtime::download_manager()->find_info(m_info);
-  (*itr)->set_connection_type(Download::CONNECTION_SEED);
+  auto download = runtime::download_manager()->find(m_info->hash().str());
+  download.ptr()->set_connection_type(Download::CONNECTION_SEED);
   m_connectionList->slot_new_connection(&createPeerConnectionSeed);
 
   m_initial_seeding.reset();

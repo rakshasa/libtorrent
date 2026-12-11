@@ -13,25 +13,28 @@ namespace torrent::utils {
 // Create a class that calls a std::function when returning or exiting a scope.
 class scope_guard {
 public:
-  scope_guard() = default;
-  scope_guard(std::function<void()> on_exit_scope) : m_on_exit_scope(std::move(on_exit_scope)) {}
-  ~scope_guard() { if (m_on_exit_scope) m_on_exit_scope(); }
+  scope_guard(std::function<void()> on_exit_scope);
+  ~scope_guard();
 
-  void reset() { m_on_exit_scope = nullptr; }
-  void append(std::function<void()> on_exit_scope);
+  void                reset();
+  void                append(std::function<void()> on_exit_scope);
 
 private:
   std::function<void()> m_on_exit_scope;
 };
 
+inline
+scope_guard::scope_guard(std::function<void()> on_exit_scope) : m_on_exit_scope(std::move(on_exit_scope)) {}
+
+inline
+scope_guard::~scope_guard() { m_on_exit_scope(); }
+
+inline void
+scope_guard::reset() { m_on_exit_scope = [] {}; }
+
 inline void
 scope_guard::append(std::function<void()> on_exit_scope) {
-  if (!m_on_exit_scope) {
-    m_on_exit_scope = std::move(on_exit_scope);
-    return;
-  }
-
-  m_on_exit_scope = [first = std::move(m_on_exit_scope), second = std::move(on_exit_scope)] {
+  m_on_exit_scope = [first = m_on_exit_scope, second = std::move(on_exit_scope)] {
       second();
       first();
     };

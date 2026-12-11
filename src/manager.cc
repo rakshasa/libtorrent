@@ -79,12 +79,20 @@ Manager::initialize_download(std::unique_ptr<DownloadWrapper> download) {
       return m_handshake_manager->erase_download(download);
     });
 
-  utils::scope_guard rollback;
-
+  bool resource_registered = false;
+  bool chunk_registered    = false;
+  auto rollback            = utils::scope_guard([&] {
+    if (resource_registered)
+      m_resource_manager->erase(d->main());
+  });
   m_resource_manager->insert(d->main(), 1);
-  rollback.append([&] { m_resource_manager->erase(d->main()); });
+  resource_registered = true;
+  rollback.append([&] {
+    if (chunk_registered)
+      m_chunk_manager->erase(d->main()->chunk_list());
+  });
   m_chunk_manager->insert(d->main()->chunk_list());
-  rollback.append([&] { m_chunk_manager->erase(d->main()->chunk_list()); });
+  chunk_registered = true;
 
   d->main()->chunk_list()->set_chunk_size(d->main()->file_list()->chunk_size());
 
@@ -95,21 +103,10 @@ Manager::initialize_download(std::unique_ptr<DownloadWrapper> download) {
 }
 
 void
-Manager::cleanup_download(DownloadWrapper* d) {
-  d->main()->stop();
-  d->close();
-
-  m_resource_manager->erase(d->main());
-  m_chunk_manager->erase(d->main()->chunk_list());
-
-  runtime::download_manager()->erase(d);
-}
-
-void
 Manager::cleanup_downloads() {
   auto* downloads = runtime::download_manager();
   while (!downloads->empty())
-    cleanup_download(downloads->back());
+    downloads->remove(Download(downloads->back()));
 }
 
 void
