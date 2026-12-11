@@ -1,3 +1,58 @@
+libtorrent copyright and license notice
+
+The following files carry Copyright (C) 2005-2011, Jari Sundell, and
+are licensed under the GNU General Public License, version 2 or (at
+your option) any later version, with the OpenSSL exception below:
+
+  src/data/chunk.cc
+  src/data/chunk_iterator.h
+  src/data/hash_queue_node.cc
+  src/data/hash_queue_node.h
+  src/dht/dht_hash_map.h
+  src/download/chunk_statistics.cc
+  src/download/chunk_statistics.h
+  src/net/data_buffer.h
+  src/protocol/peer_factory.cc
+  src/protocol/peer_factory.h
+  src/torrent/data/file_list_iterator.cc
+  src/torrent/download/group_entry.h
+  src/torrent/peer/client_info.cc
+  src/torrent/peer/client_info.h
+  src/torrent/utils/resume.h
+  src/utils/rc4.h
+
+The following files have the same license and exception but carry
+Copyright (C) 2005-2007, Jari Sundell:
+
+  extra/object.h
+  src/net/throttle_handle.h
+
+The following files carry Copyright (C) 2005-2014, Jari Sundell;
+all rights reserved:
+
+  src/torrent/net/socket_address_key.cc
+  src/torrent/net/socket_address_key.h
+
+The following exception is reproduced from the original file headers;
+its references to individual source files refer to the GPL-licensed files
+listed above:
+
+In addition, as a special exception, the copyright holders give
+permission to link the code of portions of this program with the
+OpenSSL library under certain conditions as described in each
+individual source file, and distribute linked combinations
+including the two.
+
+You must obey the GNU General Public License in all respects for
+all of the code used other than OpenSSL.  If you modify file(s)
+with this exception, you may extend this exception to your version
+of the file(s), but you are not obligated to do so.  If you do not
+wish to do so, delete this exception statement from your version.
+If you delete this exception statement from all source files in the
+program, then also delete it here.
+
+The license text follows.
+
 		    GNU GENERAL PUBLIC LICENSE
 		       Version 2, June 1991
 
