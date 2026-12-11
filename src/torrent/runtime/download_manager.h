@@ -8,7 +8,6 @@
 #include <torrent/common.h>
 #include <torrent/data/chunk_utils.h>
 #include <torrent/download.h>
-#include <torrent/torrent.h>
 
 namespace torrent {
 
@@ -40,14 +39,11 @@ protected:
   friend class torrent::DownloadMain;
   friend class torrent::ProtocolExtension;
   friend chunk_info_result torrent::chunk_list_address_info(void* address);
-  friend Download torrent::download_add(Object* object, uint32_t tracker_key);
-  friend Download torrent::download_add_session(Object* object, uint32_t tracker_key);
 
   using download_list_type = std::vector<std::unique_ptr<DownloadWrapper>>;
   using iterator           = download_list_type::iterator;
   DownloadManager();
   ~DownloadManager();
-  Download            add_impl(Object* object, uint32_t tracker_key, bool is_session);
 
   bool                empty() const;
   size_t              size() const;
@@ -64,6 +60,8 @@ protected:
   DownloadWrapper*    back();
 
 private:
+  Download            add_impl(Object* object, uint32_t tracker_key, bool is_session);
+
   download_list_type  m_downloads;
 };
 

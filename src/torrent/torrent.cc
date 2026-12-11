@@ -63,7 +63,7 @@ cleanup() {
     throw internal_error("torrent::cleanup() called but the library is not initialized.");
 
   // ~DownloadWrapper() unregisters from the tracker and disk threads destroyed below, so first
-  // remove the downloads the client left behind, the same way download_remove() does.
+  // remove the downloads the client left behind, the same way DownloadManager::remove() does.
   manager->cleanup_downloads();
 
   // Might need to wait for the threads to finish?
@@ -97,13 +97,5 @@ Throttle* up_throttle_global()   { return manager->upload_throttle(); }
 
 const Rate* down_rate()          { return manager->download_throttle()->rate(); }
 const Rate* up_rate()            { return manager->upload_throttle()->rate(); }
-
-Download download_add(Object* object, uint32_t tracker_key)         { return runtime::download_manager()->add_impl(object, tracker_key, false); }
-Download download_add_session(Object* object, uint32_t tracker_key) { return runtime::download_manager()->add_impl(object, tracker_key, true); }
-void     download_remove(Download download)                          { runtime::download_manager()->remove(download); }
-void     download_list(DList& downloads)                            { runtime::download_manager()->list(downloads); }
-Download download_find(const std::string& infohash)                 { return runtime::download_manager()->find(infohash); }
-uint32_t download_priority(Download download)                      { return runtime::download_manager()->priority(download); }
-void     download_set_priority(Download download, uint32_t priority) { runtime::download_manager()->set_priority(download, priority); }
 
 } // namespace torrent

@@ -79,29 +79,19 @@ Manager::initialize_download(std::unique_ptr<DownloadWrapper> download) {
       return m_handshake_manager->erase_download(download);
     });
 
-  bool resource_registered = false;
-  bool chunk_registered    = false;
-  bool committed           = false;
-  auto rollback = utils::scope_guard([&] {
-    if (committed)
-      return;
-    if (chunk_registered)
-      m_chunk_manager->erase(d->main()->chunk_list());
-    if (resource_registered)
-      m_resource_manager->erase(d->main());
-  });
+  utils::scope_guard rollback;
 
   m_resource_manager->insert(d->main(), 1);
-  resource_registered = true;
+  rollback.append([&] { m_resource_manager->erase(d->main()); });
   m_chunk_manager->insert(d->main()->chunk_list());
-  chunk_registered = true;
+  rollback.append([&] { m_chunk_manager->erase(d->main()->chunk_list()); });
 
   d->main()->chunk_list()->set_chunk_size(d->main()->file_list()->chunk_size());
 
   d->main()->set_upload_throttle(m_uploadThrottle->throttle_list());
   d->main()->set_download_throttle(m_downloadThrottle->throttle_list());
   runtime::download_manager()->insert(download);
-  committed = true;
+  rollback.reset();
 }
 
 void
