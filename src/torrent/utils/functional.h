@@ -2,6 +2,7 @@
 #define LIBTORRENT_TORRENT_UTILS_FUNCTIONAL_H
 
 #include <functional>
+#include <memory>
 #include <utility>
 
 namespace torrent::utils {
@@ -34,10 +35,10 @@ scope_guard::reset() { m_on_exit_scope = [] {}; }
 
 inline void
 scope_guard::append(std::function<void()> on_exit_scope) {
-  m_on_exit_scope = [first = std::move(m_on_exit_scope), second = std::move(on_exit_scope)] {
-      second();
-      first();
-    };
+  auto                  first    = std::make_shared<std::function<void()>>();
+  std::function<void()> combined = [first, second = std::move(on_exit_scope)] { second(); (*first)(); };
+  *first = std::move(m_on_exit_scope);
+  m_on_exit_scope = std::move(combined);
 }
 
 //

@@ -82,7 +82,9 @@ Manager::initialize_download(std::unique_ptr<DownloadWrapper> download) {
   m_resource_manager->insert(d->main(), 1);
   auto rollback = utils::scope_guard([&] { m_resource_manager->erase(d->main()); });
   m_chunk_manager->insert(d->main()->chunk_list());
+  auto chunk_rollback = utils::scope_guard([&] { m_chunk_manager->erase(d->main()->chunk_list()); });
   rollback.append([&] { m_chunk_manager->erase(d->main()->chunk_list()); });
+  chunk_rollback.reset();
 
   d->main()->chunk_list()->set_chunk_size(d->main()->file_list()->chunk_size());
 
