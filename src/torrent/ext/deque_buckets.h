@@ -1,5 +1,5 @@
-#ifndef LIBTORRENT_TORRENT_CONTAINER_DEQUE_BUCKETS_H
-#define LIBTORRENT_TORRENT_CONTAINER_DEQUE_BUCKETS_H
+#ifndef LIBTORRENT_TORRENT_EXT_DEQUE_BUCKETS_H
+#define LIBTORRENT_TORRENT_EXT_DEQUE_BUCKETS_H
 
 #include <algorithm>
 #include <array>
@@ -8,7 +8,7 @@
 #include <limits>
 #include <utility>
 
-namespace torrent::container {
+namespace torrent::ext {
 
 template <typename T, unsigned int Size>
 class deque_buckets {
@@ -300,6 +300,6 @@ find_if_in_buckets(Buckets& buckets, Predicate predicate) -> std::pair<unsigned 
   return {Buckets::bucket_count, buckets.end(Buckets::bucket_count - 1)};
 }
 
-} // namespace torrent::container
+} // namespace torrent::ext
 
 #endif

@@ -6,7 +6,7 @@
 #include <cassert>
 
 #include "torrent/exceptions.h"
-#include "torrent/utils/chrono.h"
+#include "torrent/ext/chrono.h"
 
 namespace torrent::system {
 
@@ -97,7 +97,7 @@ Scheduler::wait_for_ceil_seconds(SchedulerEntry* entry, Scheduler::time_type tim
   if (time > Scheduler::time_type(10 * 365 * 24h))
     throw torrent::internal_error("Scheduler::wait_after_ceil_seconds(...) received a too large timer.");
 
-  wait_until(entry, utils::ceil_seconds(m_cached_time + time));
+  wait_until(entry, ext::ceil_seconds(m_cached_time + time));
 }
 
 void
@@ -138,7 +138,7 @@ Scheduler::update_wait_for_ceil_seconds(SchedulerEntry* entry, Scheduler::time_t
   if (time > Scheduler::time_type(10 * 365 * 24h))
     throw torrent::internal_error("Scheduler::update_wait_after_ceil_seconds(...) received a too large timer.");
 
-  update_wait_until(entry, utils::ceil_seconds(m_cached_time + time));
+  update_wait_until(entry, ext::ceil_seconds(m_cached_time + time));
 }
 
 void

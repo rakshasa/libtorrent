@@ -12,8 +12,8 @@
 #include "data/socket_file.h"
 #include "torrent/exceptions.h"
 #include "torrent/data/file.h"
-#include "torrent/utils/chrono.h"
-#include "torrent/container/limited_vector.h"
+#include "torrent/ext/chrono.h"
+#include "torrent/ext/limited_vector.h"
 #include "utils/fd_close_queue.h"
 
 namespace torrent {
@@ -174,9 +174,9 @@ FileManager::get_least_active(unsigned int count) {
   if (count == 0)
     return {};
 
-  container::limited_vector<File*, compare_file_by_last_touched> files(count);
+  ext::limited_vector<File*, compare_file_by_last_touched> files(count);
 
-  container::copy_limited(begin(), end(), files);
+  ext::copy_limited(begin(), end(), files);
 
   return files.move_as_vector();
 }
@@ -260,7 +260,7 @@ FileManager::periodic_close_idle() {
     if (!file->is_open())
       continue;
 
-    auto last_touched = utils::cast_seconds(file->last_touched_usec());
+    auto last_touched = ext::cast_seconds(file->last_touched_usec());
 
     if (last_touched < cached_seconds && cached_seconds - last_touched > m_close_idle_timeout)
       files.push_back(file);

@@ -11,10 +11,10 @@
 #include "net/protocol_buffer.h"
 #include "net/socket_datagram.h"
 #include "torrent/exceptions.h"
+#include "torrent/ext/deque_buckets.h"
+#include "torrent/ext/list_buckets.h"
 #include "torrent/net/fd.h"
 #include "torrent/system/scheduler.h"
-#include "torrent/container/deque_buckets.h"
-#include "torrent/container/list_buckets.h"
 
 namespace torrent::net {
 
@@ -93,8 +93,8 @@ protected:
   };
 
   using connection_map     = std::unordered_map<key_type, connection_info>;
-  using write_queue_type   = container::deque_buckets<std::pair<key_type, connection_info*>, Info::write_queue_buckets>;
-  using timeout_queue_type = container::list_buckets<std::tuple<key_type, std::chrono::seconds, connection_info*>, max_retries>;
+  using write_queue_type   = ext::deque_buckets<std::pair<key_type, connection_info*>, Info::write_queue_buckets>;
+  using timeout_queue_type = ext::list_buckets<std::tuple<key_type, std::chrono::seconds, connection_info*>, max_retries>;
 
   void                              connect_address(key_type id, c_sa_shared_ptr address, connection_params params);
   void                              connect_hostname(const std::string& hostname, uint16_t port, connection_params params);

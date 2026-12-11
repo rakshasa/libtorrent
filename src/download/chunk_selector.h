@@ -5,7 +5,7 @@
 
 #include "torrent/bitfield.h"
 #include "torrent/data/download_data.h"
-#include "torrent/container/ranges.h"
+#include "torrent/ext/ranges.h"
 #include "utils/partial_queue.h"
 
 namespace torrent {

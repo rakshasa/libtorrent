@@ -1,5 +1,5 @@
-#ifndef LIBTORRENT_TORRENT_CONTAINER_LIMITED_VECTOR_H
-#define LIBTORRENT_TORRENT_CONTAINER_LIMITED_VECTOR_H
+#ifndef LIBTORRENT_TORRENT_EXT_LIMITED_VECTOR_H
+#define LIBTORRENT_TORRENT_EXT_LIMITED_VECTOR_H
 
 #include <algorithm>
 #include <cstdint>
@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-namespace torrent::container {
+namespace torrent::ext {
 
 // The caller must provide a nonzero limit, use insert_sorted only while below the limit, and use
 // insert_bounded only when the vector is full and sorted.
@@ -171,6 +171,6 @@ copy_limited_if_optional(_InputIt first, _InputIt last, limited_vector<_Tp, _Com
   }
 }
 
-} // namespace torrent::container
+} // namespace torrent::ext
 
 #endif

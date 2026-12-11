@@ -6,9 +6,9 @@
 #include "net/throttle_node.h"
 #include "torrent/bitfield.h"
 #include "torrent/data/piece.h"
+#include "torrent/ext/linked_unordered_set.h"
 #include "torrent/rate.h"
 #include "torrent/system/scheduler.h"
-#include "torrent/container/linked_unordered_set.h"
 #include "utils/partial_queue.h"
 
 namespace torrent {
@@ -17,7 +17,7 @@ class PeerInfo;
 
 class PeerChunks {
 public:
-  using piece_list_type = torrent::container::linked_unordered_set<Piece>;
+  using piece_list_type = torrent::ext::linked_unordered_set<Piece>;
 
   bool                is_seeder() const             { return m_bitfield.is_all_set(); }
 

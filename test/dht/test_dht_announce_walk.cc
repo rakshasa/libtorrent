@@ -1325,7 +1325,7 @@ TestDhtAnnounceWalk::test_error_completes_transaction() {
 
 void
 TestDhtAnnounceWalk::test_timeout_bucket_pointer_stability() {
-  torrent::container::list_buckets<int, 3> buckets;
+  torrent::ext::list_buckets<int, 3> buckets;
   buckets.push_back(1, 10);
   int* entry = &buckets.back(1);
   buckets.push_back(0, 20);
@@ -1342,7 +1342,7 @@ TestDhtAnnounceWalk::test_timeout_bucket_pointer_stability() {
 
 void
 TestDhtAnnounceWalk::test_deque_buckets_priority() {
-  torrent::container::deque_buckets<int, 3> buckets;
+  torrent::ext::deque_buckets<int, 3> buckets;
   for (auto i = 0; i < 8; ++i) {
     buckets.push_back(0, i);
     buckets.push_back(1, i + 10);
@@ -1394,7 +1394,7 @@ TestDhtAnnounceWalk::test_deque_buckets_priority() {
   buckets.pop_front();
   CPPUNIT_ASSERT(buckets.empty());
 
-  torrent::container::deque_buckets<int, 1> single;
+  torrent::ext::deque_buckets<int, 1> single;
   single.push_back(0, 1);
   single.push_back(0, 2);
   CPPUNIT_ASSERT_EQUAL(0u, single.next_index());

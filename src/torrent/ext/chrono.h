@@ -1,12 +1,12 @@
-#ifndef TORRENT_UTILS_CHRONO_H
-#define TORRENT_UTILS_CHRONO_H
+#ifndef TORRENT_EXT_CHRONO_H
+#define TORRENT_EXT_CHRONO_H
 
 #include <chrono>
 #include <cinttypes>
 
 using namespace std::chrono_literals;
 
-namespace torrent::utils {
+namespace torrent::ext {
 
 std::chrono::microseconds ceil_seconds(std::chrono::microseconds t);
 std::chrono::seconds      cast_seconds(std::chrono::microseconds t);
@@ -63,6 +63,6 @@ next_timeout_seconds(std::chrono::seconds next_timeout, std::chrono::seconds cur
 
 template <typename T> void next_timeout_seconds(T& next_timeout, std::chrono::seconds current) = delete;
 
-} // namespace torrent::utils
+} // namespace torrent::ext
 
-#endif // TORRENT_UTILS_CHRONO_H
+#endif // TORRENT_EXT_CHRONO_H

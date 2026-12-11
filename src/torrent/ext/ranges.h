@@ -1,10 +1,10 @@
-#ifndef LIBTORRENT_TORRENT_CONTAINER_RANGES_H
-#define LIBTORRENT_TORRENT_CONTAINER_RANGES_H
+#ifndef LIBTORRENT_TORRENT_EXT_RANGES_H
+#define LIBTORRENT_TORRENT_EXT_RANGES_H
 
 #include <algorithm>
 #include <vector>
 
-namespace torrent::container {
+namespace torrent::ext {
 
 template <typename RangesType>
 class ranges : private std::vector<std::pair<RangesType, RangesType> > {
@@ -207,6 +207,6 @@ ranges<RangesType>::create_union(const ranges& left, const ranges& right) {
   return result;
 }
 
-} // namespace torrent::container
+} // namespace torrent::ext
 
 #endif

@@ -11,10 +11,10 @@
 #include "protocol/peer_connection_base.h"
 #include "torrent/download_info.h"
 #include "torrent/download/group_entry.h"
+#include "torrent/ext/limited_vector.h"
 #include "torrent/peer/connection_list.h"
 #include "torrent/peer/choke_status.h"
 #include "torrent/utils/log.h"
-#include "torrent/container/limited_vector.h"
 
 #define LT_LOG_DEBUG(log_fmt, ...)                          \
   lt_log_print(LOG_TORRENT_DEBUG, "choke_queue : " log_fmt, __VA_ARGS__);
@@ -306,9 +306,9 @@ choke_queue::rotate_upload_entry(group_entry* entry) {
 
   auto slower = [](const auto& a, const auto& b) { return a.first < b.first; };
 
-  container::limited_vector<std::pair<uint64_t, PeerConnectionBase*>, decltype(slower)> slowest(max_rotate, slower);
+  ext::limited_vector<std::pair<uint64_t, PeerConnectionBase*>, decltype(slower)> slowest(max_rotate, slower);
 
-  container::copy_limited_if_optional(entry->unchoked()->begin(), entry->unchoked()->end(), slowest, [now](const value_type& holder) -> std::optional<decltype(slowest)::value_type> {
+  ext::copy_limited_if_optional(entry->unchoked()->begin(), entry->unchoked()->end(), slowest, [now](const value_type& holder) -> std::optional<decltype(slowest)::value_type> {
     auto pcb = holder.connection;
 
     if (pcb->up_choke()->time_last_choke() + rotate_grace > now)
@@ -349,13 +349,13 @@ choke_queue::unchoke_longest_waiting(group_entry* entry, uint32_t count) {
       return a.connection->up_choke()->time_last_choke() < b.connection->up_choke()->time_last_choke();
   };
 
-  container::limited_vector<weighted_connection, decltype(older)> oldest_peers(count, older);
+  ext::limited_vector<weighted_connection, decltype(older)> oldest_peers(count, older);
 
   auto&  queued = *entry->queued();
   size_t start  = ::random() % queued.size();
 
-  container::copy_limited(queued.begin() + start, queued.end(), oldest_peers);
-  container::copy_limited(queued.begin(), queued.begin() + start, oldest_peers);
+  ext::copy_limited(queued.begin() + start, queued.end(), oldest_peers);
+  ext::copy_limited(queued.begin(), queued.begin() + start, oldest_peers);
 
   // An unchoke moves its peer out of the queue, so the list holds copies.
   for (auto& peer : oldest_peers)
