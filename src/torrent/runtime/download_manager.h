@@ -46,9 +46,11 @@ private:
   static std::string_view key(const std::string& hash) noexcept;
 };
 
-class LIBTORRENT_EXPORT DownloadManager : private ext::linked_unordered_set<std::unique_ptr<DownloadWrapper>, download_hash, download_equal> {
+using download_manager_set = ext::linked_unordered_set<std::unique_ptr<DownloadWrapper>, download_hash, download_equal>;
+
+class LIBTORRENT_EXPORT DownloadManager : private download_manager_set {
 public:
-  using base_type = ext::linked_unordered_set<std::unique_ptr<DownloadWrapper>, download_hash, download_equal>;
+  using base_type = download_manager_set;
   using iterator  = base_type::const_iterator;
 
   Download            add_new(std::unique_ptr<Object> object, uint32_t tracker_key);
