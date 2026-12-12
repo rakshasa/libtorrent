@@ -68,49 +68,29 @@ download_hash::operator()(const std::string& hash) const noexcept {
   return std::hash<std::string_view>{}(hash);
 }
 
-bool
-download_equal::operator()(const std::unique_ptr<DownloadWrapper>& lhs, const std::unique_ptr<DownloadWrapper>& rhs) const noexcept {
-  return lhs->info()->hash() == rhs->info()->hash();
+std::string_view
+download_equal::key(const std::unique_ptr<DownloadWrapper>& download) noexcept {
+  return key(download.get());
 }
 
-bool
-download_equal::operator()(const std::unique_ptr<DownloadWrapper>& lhs, DownloadWrapper* rhs) const noexcept {
-  return (*this)(lhs, *rhs);
+std::string_view
+download_equal::key(DownloadWrapper* download) noexcept {
+  return key(*download);
 }
 
-bool
-download_equal::operator()(DownloadWrapper* lhs, const std::unique_ptr<DownloadWrapper>& rhs) const noexcept {
-  return (*this)(rhs, lhs);
+std::string_view
+download_equal::key(DownloadWrapper& download) noexcept {
+  return key(download.info()->hash());
 }
 
-bool
-download_equal::operator()(const std::unique_ptr<DownloadWrapper>& lhs, DownloadWrapper& rhs) const noexcept {
-  return lhs->info()->hash() == rhs.info()->hash();
+std::string_view
+download_equal::key(const HashString& hash) noexcept {
+  return std::string_view(hash.data(), hash.size());
 }
 
-bool
-download_equal::operator()(DownloadWrapper& lhs, const std::unique_ptr<DownloadWrapper>& rhs) const noexcept {
-  return (*this)(rhs, lhs);
-}
-
-bool
-download_equal::operator()(const std::unique_ptr<DownloadWrapper>& lhs, const HashString& rhs) const noexcept {
-  return lhs->info()->hash() == rhs;
-}
-
-bool
-download_equal::operator()(const HashString& lhs, const std::unique_ptr<DownloadWrapper>& rhs) const noexcept {
-  return (*this)(rhs, lhs);
-}
-
-bool
-download_equal::operator()(const std::unique_ptr<DownloadWrapper>& lhs, const std::string& rhs) const noexcept {
-  return std::string_view(lhs->info()->hash().data(), HashString::size_data) == rhs;
-}
-
-bool
-download_equal::operator()(const std::string& lhs, const std::unique_ptr<DownloadWrapper>& rhs) const noexcept {
-  return (*this)(rhs, lhs);
+std::string_view
+download_equal::key(const std::string& hash) noexcept {
+  return hash;
 }
 
 DownloadManager::DownloadManager() = default;
@@ -271,10 +251,30 @@ DownloadManager::erase(DownloadWrapper* download) {
   if (itr == end() || itr->get() != download)
     throw internal_error("Tried to remove a torrent that doesn't exist");
 
-  base_type::erase(itr);
+  if (itr == m_tick_start)
+    m_tick_start = base_type::erase(itr);
+  else
+    base_type::erase(itr);
 }
 
-void DownloadManager::clear() { base_type::clear(); }
+void
+DownloadManager::clear() {
+  base_type::clear();
+  m_tick_start = end();
+}
+
+DownloadManager::iterator
+DownloadManager::next_tick_start() {
+  if (m_tick_start == end())
+    m_tick_start = begin();
+
+  auto result = m_tick_start;
+
+  if (++m_tick_start == end())
+    m_tick_start = begin();
+
+  return result;
+}
 
 DownloadManager::iterator
 DownloadManager::find_hash(const HashString& hash) {

@@ -164,11 +164,6 @@ inline bool
 linked_unordered_set<Key, Hash, KeyEqual>::insert_back(Key&& key) {
   rebalance_before_insert();
 
-  // Rehash before moving the key so a bucket allocation failure preserves ownership.
-  if ((m_lookup_map.empty() && m_lookup_map.bucket_count() <= 1) ||
-      m_lookup_map.size() + 1 > m_lookup_map.bucket_count() * m_lookup_map.max_load_factor())
-    m_lookup_map.reserve(m_lookup_map.size() * 2 + 1);
-
   auto [itr, inserted] = m_lookup_map.try_emplace(std::move(key));
 
   if (!inserted)

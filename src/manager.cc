@@ -112,16 +112,18 @@ Manager::receive_tick() {
   m_chunk_manager->periodic_sync();
   m_file_manager->periodic_close_idle();
 
-  // To ensure the downloads get equal chance over time at using
-  // various limited resources, like sockets for handshakes, cycle the
-  // group in reverse order.
   auto* downloads = runtime::download_manager();
 
   if (!downloads->empty()) {
-    auto split = std::next(downloads->begin(), downloads->size() - m_ticks % downloads->size() - 1);
+    auto itr   = downloads->next_tick_start();
+    auto count = downloads->size();
 
-    std::for_each(split, downloads->end(), [this](const auto& wrapper) { return wrapper->receive_tick(m_ticks); });
-    std::for_each(downloads->begin(), split, [this](const auto& wrapper) { return wrapper->receive_tick(m_ticks); });
+    for (size_t i = 0; i < count; ++i) {
+      (*itr)->receive_tick(m_ticks);
+
+      if (++itr == downloads->end())
+        itr = downloads->begin();
+    }
   }
 
   // If you change the interval, make sure the keepalives gets

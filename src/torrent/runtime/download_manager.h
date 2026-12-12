@@ -4,6 +4,7 @@
 #include <list>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <torrent/common.h>
 #include <torrent/data/chunk_utils.h>
 #include <torrent/download.h>
@@ -34,15 +35,15 @@ struct download_hash {
 struct download_equal {
   using is_transparent = void;
 
-  bool                operator()(const std::unique_ptr<DownloadWrapper>& lhs, const std::unique_ptr<DownloadWrapper>& rhs) const noexcept;
-  bool                operator()(const std::unique_ptr<DownloadWrapper>& lhs, DownloadWrapper* rhs) const noexcept;
-  bool                operator()(DownloadWrapper* lhs, const std::unique_ptr<DownloadWrapper>& rhs) const noexcept;
-  bool                operator()(const std::unique_ptr<DownloadWrapper>& lhs, DownloadWrapper& rhs) const noexcept;
-  bool                operator()(DownloadWrapper& lhs, const std::unique_ptr<DownloadWrapper>& rhs) const noexcept;
-  bool                operator()(const std::unique_ptr<DownloadWrapper>& lhs, const HashString& rhs) const noexcept;
-  bool                operator()(const HashString& lhs, const std::unique_ptr<DownloadWrapper>& rhs) const noexcept;
-  bool                operator()(const std::unique_ptr<DownloadWrapper>& lhs, const std::string& rhs) const noexcept;
-  bool                operator()(const std::string& lhs, const std::unique_ptr<DownloadWrapper>& rhs) const noexcept;
+  template <typename L, typename R>
+  bool                operator()(L&& lhs, R&& rhs) const noexcept;
+
+private:
+  static std::string_view key(const std::unique_ptr<DownloadWrapper>& download) noexcept;
+  static std::string_view key(DownloadWrapper* download) noexcept;
+  static std::string_view key(DownloadWrapper& download) noexcept;
+  static std::string_view key(const HashString& hash) noexcept;
+  static std::string_view key(const std::string& hash) noexcept;
 };
 
 class LIBTORRENT_EXPORT DownloadManager : private ext::linked_unordered_set<std::unique_ptr<DownloadWrapper>, download_hash, download_equal> {
@@ -85,10 +86,19 @@ protected:
   void                insert(std::unique_ptr<DownloadWrapper>& download);
   void                erase(DownloadWrapper* download);
   void                clear();
+  iterator            next_tick_start();
 
 private:
   Download            add_internal(Object* object, uint32_t tracker_key, bool is_session);
+
+  iterator            m_tick_start;
 };
+
+template <typename L, typename R>
+inline bool
+download_equal::operator()(L&& lhs, R&& rhs) const noexcept {
+  return key(lhs) == key(rhs);
+}
 
 inline DownloadWrapper* DownloadManager::back() { return base_type::back().get(); }
 
