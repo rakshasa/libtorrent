@@ -132,9 +132,12 @@ Manager::receive_tick() {
   m_file_manager->periodic_close_idle();
 
   auto* download_manager = runtime::download_manager();
+  auto  itr              = download_manager->next_tick_start();
 
-  if (!download_manager->empty()) {
-    auto itr   = download_manager->next_tick_start();
+  if (itr == download_manager->end() && !download_manager->empty())
+    itr = download_manager->begin();
+
+  if (itr != download_manager->end()) {
     auto count = download_manager->size();
 
     for (size_t i{}; i < count; ++i) {

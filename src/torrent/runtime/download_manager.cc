@@ -211,7 +211,10 @@ DownloadManager::next_tick_start() {
   if (m_tick_start == end())
     m_tick_start = begin();
 
-  return m_tick_start++;
+  if (m_tick_start != end() && size() != 1)
+    ++m_tick_start;
+
+  return m_tick_start;
 }
 
 } // namespace torrent::runtime
