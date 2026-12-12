@@ -173,25 +173,6 @@ DownloadManager::remove(Download download) {
   erase(d);
 }
 
-void
-DownloadManager::list(std::list<Download>& downloads) const {
-  for (const auto& download : *this)
-    downloads.emplace_back(download.get());
-}
-
-Download
-DownloadManager::find(const std::string& infohash) const {
-  if (infohash.size() != HashString::size_data)
-    return Download();
-
-  auto itr = base_type::find(infohash);
-
-  if (itr == end())
-    return Download();
-
-  return Download(itr->get());
-}
-
 chunk_info_result
 DownloadManager::find_with_chunk_address(void* address) const {
   for (const auto& download : *this) {

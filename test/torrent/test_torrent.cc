@@ -234,13 +234,14 @@ test_torrent::test_download_find_unknown_hash() {
   auto hash = std::string(20, '\x33');
 
   scoped_download added{downloads()->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '3')), 0)};
-  CPPUNIT_ASSERT(downloads()->find(hash).ptr() == added.download.ptr());
+  CPPUNIT_ASSERT(downloads()->find(hash) != downloads()->end());
+  CPPUNIT_ASSERT(downloads()->find(hash)->get() == added.download.ptr());
 
   downloads()->remove(added.download);
   added.download = torrent::Download();
 
-  CPPUNIT_ASSERT(!downloads()->find(hash).is_valid());
-  CPPUNIT_ASSERT(!downloads()->find(std::string(20, '\x44')).is_valid());
+  CPPUNIT_ASSERT(downloads()->find(hash) == downloads()->end());
+  CPPUNIT_ASSERT(downloads()->find(std::string(20, '\x44')) == downloads()->end());
 }
 
 void
@@ -248,11 +249,11 @@ test_torrent::test_download_find_wrong_size() {
   scoped_download added{downloads()->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(38, '3') + "00"), 0)};
 
   // The terminating null of a 19 byte string would complete this hash.
-  CPPUNIT_ASSERT(!downloads()->find(std::string(19, '\x33')).is_valid());
-  CPPUNIT_ASSERT(!downloads()->find(std::string(38, '3') + "00").is_valid());
-  CPPUNIT_ASSERT(!downloads()->find("").is_valid());
+  CPPUNIT_ASSERT(downloads()->find(std::string(19, '\x33')) == downloads()->end());
+  CPPUNIT_ASSERT(downloads()->find(std::string(38, '3') + "00") == downloads()->end());
+  CPPUNIT_ASSERT(downloads()->find(std::string()) == downloads()->end());
   // A longer string that starts with the registered hash.
-  CPPUNIT_ASSERT(!downloads()->find(std::string(19, '\x33') + std::string(1, '\0') + "x").is_valid());
+  CPPUNIT_ASSERT(downloads()->find(std::string(19, '\x33') + std::string(1, '\0') + "x") == downloads()->end());
 }
 
 void
@@ -283,22 +284,22 @@ test_torrent::test_download_manager_order() {
   scoped_download binary{downloads->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(38, '0') + "01"), 0)};
 
   CPPUNIT_ASSERT_THROW(downloads->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '2')), 0), torrent::input_error);
-  CPPUNIT_ASSERT(downloads->find(std::string(20, '\x22')).ptr() == second.download.ptr());
-  CPPUNIT_ASSERT(downloads->find(std::string(19, '\0') + '\x01').ptr() == binary.download.ptr());
+  CPPUNIT_ASSERT(downloads->find(std::string(20, '\x22')) != downloads->end());
+  CPPUNIT_ASSERT(downloads->find(std::string(20, '\x22'))->get() == second.download.ptr());
+  CPPUNIT_ASSERT(downloads->find(std::string(19, '\0') + '\x01') != downloads->end());
+  CPPUNIT_ASSERT(downloads->find(std::string(19, '\0') + '\x01')->get() == binary.download.ptr());
 
   downloads->remove(second.download);
   second.download = torrent::Download();
-  CPPUNIT_ASSERT(!downloads->find(std::string(20, '\x22')).is_valid());
+  CPPUNIT_ASSERT(downloads->find(std::string(20, '\x22')) == downloads->end());
   second.download = downloads->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '2')), 0);
 
-  std::list<torrent::Download> listed;
-  downloads->list(listed);
-  CPPUNIT_ASSERT_EQUAL(size_t(4), listed.size());
-  auto itr = listed.begin();
-  CPPUNIT_ASSERT((itr++)->ptr() == first.download.ptr());
-  CPPUNIT_ASSERT((itr++)->ptr() == third.download.ptr());
-  CPPUNIT_ASSERT((itr++)->ptr() == binary.download.ptr());
-  CPPUNIT_ASSERT(itr->ptr() == second.download.ptr());
+  CPPUNIT_ASSERT_EQUAL(size_t(4), downloads->size());
+  auto itr = downloads->begin();
+  CPPUNIT_ASSERT(torrent::Download((itr++)->get()).ptr() == first.download.ptr());
+  CPPUNIT_ASSERT(torrent::Download((itr++)->get()).ptr() == third.download.ptr());
+  CPPUNIT_ASSERT(torrent::Download((itr++)->get()).ptr() == binary.download.ptr());
+  CPPUNIT_ASSERT(torrent::Download(itr->get()).ptr() == second.download.ptr());
 }
 
 void
@@ -310,25 +311,25 @@ test_torrent::test_runtime_download_manager() {
   const std::string hash(20, '\x77');
 
   CPPUNIT_ASSERT(download.is_valid());
-  CPPUNIT_ASSERT(downloads->find(hash).ptr() == download.ptr());
-  CPPUNIT_ASSERT(!downloads->find(std::string(19, '\x77')).is_valid());
+  CPPUNIT_ASSERT(downloads->find(hash) != downloads->end());
+  CPPUNIT_ASSERT(downloads->find(hash)->get() == download.ptr());
+  CPPUNIT_ASSERT(downloads->find(std::string(19, '\x77')) == downloads->end());
   CPPUNIT_ASSERT_THROW(downloads->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '7')), 0), torrent::input_error);
   CPPUNIT_ASSERT_THROW(downloads->add_new(nullptr, 0), torrent::input_error);
 
-  std::list<torrent::Download> listed;
-  downloads->list(listed);
-  CPPUNIT_ASSERT_EQUAL(size_t(1), listed.size());
-  CPPUNIT_ASSERT(listed.front().ptr() == download.ptr());
+  CPPUNIT_ASSERT_EQUAL(size_t(1), downloads->size());
+  CPPUNIT_ASSERT(downloads->begin()->get() == download.ptr());
   downloads->set_priority(download, 2);
   CPPUNIT_ASSERT_EQUAL(uint32_t(2), downloads->priority(download));
 
   auto session = std::make_unique<torrent::Object>(*download.bencode());
   downloads->remove(download);
   guard.download = torrent::Download();
-  CPPUNIT_ASSERT(!downloads->find(hash).is_valid());
+  CPPUNIT_ASSERT(downloads->find(hash) == downloads->end());
 
   guard.download = downloads->add_session(std::move(session), 0);
-  CPPUNIT_ASSERT(downloads->find(hash).ptr() == guard.download.ptr());
+  CPPUNIT_ASSERT(downloads->find(hash) != downloads->end());
+  CPPUNIT_ASSERT(downloads->find(hash)->get() == guard.download.ptr());
 }
 
 void

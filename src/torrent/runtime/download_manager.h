@@ -1,7 +1,6 @@
 #ifndef LIBTORRENT_TORRENT_RUNTIME_DOWNLOAD_MANAGER_H
 #define LIBTORRENT_TORRENT_RUNTIME_DOWNLOAD_MANAGER_H
 
-#include <list>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -22,7 +21,7 @@ class DownloadManager;
 
 DownloadManager* download_manager() LIBTORRENT_EXPORT;
 
-struct download_hash {
+struct LIBTORRENT_EXPORT download_hash {
   using is_transparent = void;
 
   size_t              operator()(const std::unique_ptr<DownloadWrapper>& download) const noexcept;
@@ -32,7 +31,7 @@ struct download_hash {
   size_t              operator()(const std::string& hash) const noexcept;
 };
 
-struct download_equal {
+struct LIBTORRENT_EXPORT download_equal {
   using is_transparent = void;
 
   template <typename L, typename R>
@@ -51,14 +50,17 @@ public:
   using base_type = ext::linked_unordered_set<std::unique_ptr<DownloadWrapper>, download_hash, download_equal>;
   using iterator  = base_type::const_iterator;
 
+  using base_type::begin;
+  using base_type::end;
+  using base_type::empty;
+  using base_type::find;
+  using base_type::size;
+
   Download            add_new(std::unique_ptr<Object> object, uint32_t tracker_key);
   Download            add_session(std::unique_ptr<Object> object, uint32_t tracker_key);
 
   void                remove(Download download);
 
-  void                list(std::list<Download>& downloads) const;
-
-  Download            find(const std::string& infohash) const;
   chunk_info_result   find_with_chunk_address(void* address) const;
 
   uint32_t            priority(Download download) const;
@@ -71,11 +73,6 @@ protected:
 
   DownloadManager();
   ~DownloadManager();
-
-  using base_type::begin;
-  using base_type::end;
-  using base_type::empty;
-  using base_type::size;
 
   DownloadWrapper*    back();
 
