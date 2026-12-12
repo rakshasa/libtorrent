@@ -65,7 +65,9 @@ DownloadManager::add_internal(Object* object, uint32_t tracker_key, bool is_sess
     throw input_error("Cannot add a null torrent object.");
 
   auto download = std::make_unique<DownloadWrapper>();
+
   DownloadConstructor ctor;
+
   ctor.set_download(download.get());
   ctor.initialize(*object, is_session);
 
@@ -83,8 +85,9 @@ DownloadManager::add_internal(Object* object, uint32_t tracker_key, bool is_sess
     throw input_error("Info hash already used by another torrent.");
 
   if (!download->info()->is_meta_download()) {
-    char buffer[1024];
-    uint64_t metadata_size = 0;
+    char     buffer[1024];
+    uint64_t metadata_size{};
+
     object_write_bencode_c(&object_write_to_size, &metadata_size, object_buffer_t(buffer, buffer + sizeof(buffer)), &object->get_key("info"));
     download->main()->set_metadata_size(metadata_size);
   }
@@ -93,23 +96,29 @@ DownloadManager::add_internal(Object* object, uint32_t tracker_key, bool is_sess
 
   download->set_hash_queue(ThreadMain::thread_main()->hash_queue());
   download->initialize(info_hash, local_id, tracker_key);
+
   ctor.parse_tracker(*object);
+
   download->main()->connection_list()->slot_new_connection(&createPeerConnectionDefault);
 
   auto* result = download.get();
+
   manager->initialize_download(std::move(download));
   result->set_bencode(object);
+
   return Download(result);
 }
 
 void
 DownloadManager::remove(Download download) {
   auto* d = download.ptr();
+
   d->main()->stop();
   d->close();
 
   manager->resource_manager()->erase(d->main());
   manager->chunk_manager()->erase(d->main()->chunk_list());
+
   erase(d);
 }
 
@@ -124,9 +133,9 @@ DownloadManager::find(const std::string& infohash) const {
   if (infohash.size() != HashString::size_data)
     return Download();
 
-  auto hash = *HashString::cast_from(infohash);
-  auto itr  = std::find_if(m_downloads.begin(), m_downloads.end(),
-                           [&hash](const auto& download) { return hash == download->info()->hash(); });
+  auto itr = std::find_if(m_downloads.begin(), m_downloads.end(), [&infohash](const auto& download) {
+      return *HashString::cast_from(infohash) == download->info()->hash();
+    });
 
   if (itr == m_downloads.end())
     return Download();
@@ -144,13 +153,12 @@ DownloadManager::find_with_chunk_address(void* address) const {
       continue;
 
     chunk_info_result ci;
+
     ci.download     = Download(download.get());
     ci.chunk_index  = result.first->index();
-    ci.chunk_offset = result.second->position() +
-                      std::distance(result.second->chunk().begin(), static_cast<char*>(address));
+    ci.chunk_offset = result.second->position() + std::distance(result.second->chunk().begin(), static_cast<char*>(address));
     ci.file_path    = result.second->file()->frozen_path().c_str();
-    ci.file_offset  = result.second->file_offset() +
-                      std::distance(result.second->chunk().begin(), static_cast<char*>(address));
+    ci.file_offset  = result.second->file_offset() + std::distance(result.second->chunk().begin(), static_cast<char*>(address));
 
     return ci;
   }

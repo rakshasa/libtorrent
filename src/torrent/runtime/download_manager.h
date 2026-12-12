@@ -18,15 +18,21 @@ class Manager;
 namespace torrent::runtime {
 
 class DownloadManager;
+
 DownloadManager* download_manager() LIBTORRENT_EXPORT;
 
 class LIBTORRENT_EXPORT DownloadManager {
 public:
+  using base_type = std::vector<std::unique_ptr<DownloadWrapper>>;
+  using iterator  = base_type::iterator;
+
   Download            add_new(std::unique_ptr<Object> object, uint32_t tracker_key);
   Download            add_session(std::unique_ptr<Object> object, uint32_t tracker_key);
+
   void                remove(Download download);
 
   void                list(std::list<Download>& downloads) const;
+
   Download            find(const std::string& infohash) const;
   chunk_info_result   find_with_chunk_address(void* address) const;
 
@@ -34,12 +40,9 @@ public:
   void                set_priority(Download download, uint32_t priority);
 
 protected:
-  friend struct std::default_delete<DownloadManager>;
+  // friend struct std::default_delete<DownloadManager>;
   friend class torrent::RuntimeManager;
   friend class torrent::Manager;
-
-  using download_list_type = std::vector<std::unique_ptr<DownloadWrapper>>;
-  using iterator           = download_list_type::iterator;
 
   DownloadManager();
   ~DownloadManager();
@@ -47,8 +50,9 @@ protected:
   bool                empty() const;
   size_t              size() const;
 
-  iterator            begin();
-  iterator            end();
+  auto                begin();
+  auto                end();
+
   DownloadWrapper*    back();
 
   iterator            find_hash(const HashString& hash);
@@ -62,13 +66,14 @@ protected:
 private:
   Download            add_internal(Object* object, uint32_t tracker_key, bool is_session);
 
-  download_list_type  m_downloads;
+  base_type           m_downloads;
 };
 
-inline bool DownloadManager::empty() const { return m_downloads.empty(); }
-inline size_t DownloadManager::size() const { return m_downloads.size(); }
-inline DownloadManager::iterator DownloadManager::begin() { return m_downloads.begin(); }
-inline DownloadManager::iterator DownloadManager::end() { return m_downloads.end(); }
+inline bool   DownloadManager::empty() const    { return m_downloads.empty(); }
+inline size_t DownloadManager::size() const     { return m_downloads.size(); }
+inline auto   DownloadManager::begin()          { return m_downloads.begin(); }
+inline auto   DownloadManager::end()            { return m_downloads.end(); }
+
 inline DownloadWrapper* DownloadManager::back() { return m_downloads.back().get(); }
 
 } // namespace torrent::runtime
