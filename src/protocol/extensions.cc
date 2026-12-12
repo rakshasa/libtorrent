@@ -408,10 +408,9 @@ ProtocolExtension::send_metadata_piece(size_t piece) {
 
   // These messages will be rare, so we'll just build the
   // metadata here instead of caching it uselessly.
-  auto* downloads = runtime::download_manager();
-  auto  download  = downloads->find(m_download->info()->hash());
+  auto download = runtime::download_manager()->find(m_download->info()->hash());
 
-  if (download == downloads->end())
+  if (download == runtime::download_manager()->end())
     throw internal_error("ProtocolExtension::send_metadata_piece could not find the download.");
 
   auto buffer = new char[metadataSize];

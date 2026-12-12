@@ -44,53 +44,13 @@ generate_random(size_t length) {
 } // namespace
 
 size_t
-download_hash::operator()(const std::unique_ptr<DownloadWrapper>& download) const noexcept {
-  return (*this)(download.get());
-}
-
-size_t
 download_hash::operator()(DownloadWrapper* download) const noexcept {
-  return (*this)(*download);
-}
-
-size_t
-download_hash::operator()(DownloadWrapper& download) const noexcept {
-  return (*this)(download.info()->hash());
-}
-
-size_t
-download_hash::operator()(const HashString& hash) const noexcept {
-  return std::hash<std::string_view>{}(std::string_view(hash.data(), hash.size()));
-}
-
-size_t
-download_hash::operator()(const std::string& hash) const noexcept {
-  return std::hash<std::string_view>{}(hash);
-}
-
-std::string_view
-download_equal::key(const std::unique_ptr<DownloadWrapper>& download) noexcept {
-  return key(download.get());
+  return (*this)(download->info()->hash());
 }
 
 std::string_view
 download_equal::key(DownloadWrapper* download) noexcept {
-  return key(*download);
-}
-
-std::string_view
-download_equal::key(DownloadWrapper& download) noexcept {
-  return key(download.info()->hash());
-}
-
-std::string_view
-download_equal::key(const HashString& hash) noexcept {
-  return std::string_view(hash.data(), hash.size());
-}
-
-std::string_view
-download_equal::key(const std::string& hash) noexcept {
-  return hash;
+  return key(download->info()->hash());
 }
 
 DownloadManager::DownloadManager() = default;
@@ -132,7 +92,7 @@ DownloadManager::add_internal(Object* object, uint32_t tracker_key, bool is_sess
   if (info_hash == std::string(HashString::size_data, '\0'))
     throw input_error("Info hash is zero.");
 
-  if (find_hash(*HashString::cast_from(info_hash)) != end())
+  if (find(info_hash) != end())
     throw input_error("Info hash already used by another torrent.");
 
   if (!download->info()->is_meta_download()) {
@@ -232,10 +192,12 @@ DownloadManager::erase(DownloadWrapper* download) {
   if (itr == end() || itr->get() != download)
     throw internal_error("Tried to remove a torrent that doesn't exist");
 
-  if (itr == m_tick_start)
+  if (itr == m_tick_start) {
     m_tick_start = base_type::erase(itr);
-  else
-    base_type::erase(itr);
+    return;
+  }
+
+  base_type::erase(itr);
 }
 
 void
@@ -249,37 +211,7 @@ DownloadManager::next_tick_start() {
   if (m_tick_start == end())
     m_tick_start = begin();
 
-  auto result = m_tick_start;
-
-  if (++m_tick_start == end())
-    m_tick_start = begin();
-
-  return result;
-}
-
-DownloadManager::iterator
-DownloadManager::find_hash(const HashString& hash) {
-  return base_type::find(hash);
-}
-
-DownloadMain*
-DownloadManager::find_main(const char* hash) {
-  auto itr = base_type::find(*HashString::cast_from(hash));
-
-  if (itr == end())
-    return nullptr;
-
-  return (*itr)->main();
-}
-
-DownloadMain*
-DownloadManager::find_main_obfuscated(const char* hash) {
-  auto itr = std::find_if(begin(), end(), [hash](const auto& wrapper) { return *HashString::cast_from(hash) == wrapper->info()->hash_obfuscated(); });
-
-  if (itr == end())
-    return nullptr;
-
-  return (*itr)->main();
+  return m_tick_start++;
 }
 
 } // namespace torrent::runtime

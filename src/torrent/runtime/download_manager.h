@@ -8,6 +8,7 @@
 #include <torrent/data/chunk_utils.h>
 #include <torrent/download.h>
 #include <torrent/ext/linked_unordered_set.h>
+#include <torrent/hash_string.h>
 
 namespace torrent {
 
@@ -26,7 +27,6 @@ struct LIBTORRENT_EXPORT download_hash {
 
   size_t              operator()(const std::unique_ptr<DownloadWrapper>& download) const noexcept;
   size_t              operator()(DownloadWrapper* download) const noexcept;
-  size_t              operator()(DownloadWrapper& download) const noexcept;
   size_t              operator()(const HashString& hash) const noexcept;
   size_t              operator()(const std::string& hash) const noexcept;
 };
@@ -40,7 +40,6 @@ struct LIBTORRENT_EXPORT download_equal {
 private:
   static std::string_view key(const std::unique_ptr<DownloadWrapper>& download) noexcept;
   static std::string_view key(DownloadWrapper* download) noexcept;
-  static std::string_view key(DownloadWrapper& download) noexcept;
   static std::string_view key(const HashString& hash) noexcept;
   static std::string_view key(const std::string& hash) noexcept;
 };
@@ -78,10 +77,6 @@ protected:
 
   DownloadWrapper*    back();
 
-  iterator            find_hash(const HashString& hash);
-  DownloadMain*       find_main(const char* hash);
-  DownloadMain*       find_main_obfuscated(const char* hash);
-
   void                insert(std::unique_ptr<DownloadWrapper>& download);
   void                erase(DownloadWrapper* download);
   void                clear();
@@ -90,8 +85,16 @@ protected:
 private:
   Download            add_internal(Object* object, uint32_t tracker_key, bool is_session);
 
-  iterator            m_tick_start;
+  iterator            m_tick_start{};
 };
+
+inline size_t download_hash::operator()(const std::unique_ptr<DownloadWrapper>& download) const noexcept { return (*this)(download.get()); }
+inline size_t download_hash::operator()(const HashString& hash) const noexcept                           { return std::hash<std::string_view>{}(std::string_view(hash.data(), hash.size())); }
+inline size_t download_hash::operator()(const std::string& hash) const noexcept                          { return std::hash<std::string_view>{}(hash); }
+
+inline std::string_view download_equal::key(const std::unique_ptr<DownloadWrapper>& download) noexcept { return key(download.get()); }
+inline std::string_view download_equal::key(const HashString& hash) noexcept                           { return std::string_view(hash.data(), hash.size()); }
+inline std::string_view download_equal::key(const std::string& hash) noexcept                          { return hash; }
 
 template <typename L, typename R>
 inline bool
