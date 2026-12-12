@@ -408,9 +408,14 @@ ProtocolExtension::send_metadata_piece(size_t piece) {
 
   // These messages will be rare, so we'll just build the
   // metadata here instead of caching it uselessly.
+  auto download = runtime::download_manager()->find(m_download->info()->hash());
+
+  if (download == runtime::download_manager()->end())
+    throw internal_error("ProtocolExtension::send_metadata_piece could not find the download.");
+
   auto buffer = new char[metadataSize];
   object_write_bencode_c(object_write_to_buffer, NULL, object_buffer_t(buffer, buffer + metadataSize), 
-                         &runtime::download_manager()->find(m_download->info()->hash().str()).bencode()->get_key("info"));
+                         &(*download)->bencode()->get_key("info"));
 
   // data: { "msg_type" => 1, "piece" => ..., "total_size" => ... } followed by piece data (outside of dictionary)
   size_t length = metadata_piece_length(piece, metadataSize);

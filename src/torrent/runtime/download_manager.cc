@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <climits>
 #include <random>
+#include <string_view>
 
 #include "manager.h"
 #include "thread_main.h"
@@ -42,6 +43,16 @@ generate_random(size_t length) {
 
 } // namespace
 
+size_t
+download_hash::operator()(DownloadWrapper* download) const noexcept {
+  return (*this)(download->info()->hash());
+}
+
+std::string_view
+download_equal::key(DownloadWrapper* download) noexcept {
+  return key(download->info()->hash());
+}
+
 DownloadManager::DownloadManager() = default;
 DownloadManager::~DownloadManager() = default;
 
@@ -65,7 +76,9 @@ DownloadManager::add_internal(Object* object, uint32_t tracker_key, bool is_sess
     throw input_error("Cannot add a null torrent object.");
 
   auto download = std::make_unique<DownloadWrapper>();
+
   DownloadConstructor ctor;
+
   ctor.set_download(download.get());
   ctor.initialize(*object, is_session);
 
@@ -79,12 +92,13 @@ DownloadManager::add_internal(Object* object, uint32_t tracker_key, bool is_sess
   if (info_hash == std::string(HashString::size_data, '\0'))
     throw input_error("Info hash is zero.");
 
-  if (find_hash(*HashString::cast_from(info_hash)) != end())
+  if (find(info_hash) != end())
     throw input_error("Info hash already used by another torrent.");
 
   if (!download->info()->is_meta_download()) {
-    char buffer[1024];
-    uint64_t metadata_size = 0;
+    char     buffer[1024];
+    uint64_t metadata_size{};
+
     object_write_bencode_c(&object_write_to_size, &metadata_size, object_buffer_t(buffer, buffer + sizeof(buffer)), &object->get_key("info"));
     download->main()->set_metadata_size(metadata_size);
   }
@@ -93,50 +107,35 @@ DownloadManager::add_internal(Object* object, uint32_t tracker_key, bool is_sess
 
   download->set_hash_queue(ThreadMain::thread_main()->hash_queue());
   download->initialize(info_hash, local_id, tracker_key);
+
   ctor.parse_tracker(*object);
+
   download->main()->connection_list()->slot_new_connection(&createPeerConnectionDefault);
 
   auto* result = download.get();
+
   manager->initialize_download(std::move(download));
   result->set_bencode(object);
+
   return Download(result);
 }
 
 void
 DownloadManager::remove(Download download) {
   auto* d = download.ptr();
+
   d->main()->stop();
   d->close();
 
   manager->resource_manager()->erase(d->main());
   manager->chunk_manager()->erase(d->main()->chunk_list());
+
   erase(d);
-}
-
-void
-DownloadManager::list(std::list<Download>& downloads) const {
-  for (const auto& download : m_downloads)
-    downloads.emplace_back(download.get());
-}
-
-Download
-DownloadManager::find(const std::string& infohash) const {
-  if (infohash.size() != HashString::size_data)
-    return Download();
-
-  auto hash = *HashString::cast_from(infohash);
-  auto itr  = std::find_if(m_downloads.begin(), m_downloads.end(),
-                           [&hash](const auto& download) { return hash == download->info()->hash(); });
-
-  if (itr == m_downloads.end())
-    return Download();
-
-  return Download(itr->get());
 }
 
 chunk_info_result
 DownloadManager::find_with_chunk_address(void* address) const {
-  for (const auto& download : m_downloads) {
+  for (const auto& download : *this) {
     auto* chunk_list = download->chunk_list();
     auto  result     = chunk_list->find_address(address);
 
@@ -144,13 +143,12 @@ DownloadManager::find_with_chunk_address(void* address) const {
       continue;
 
     chunk_info_result ci;
+
     ci.download     = Download(download.get());
     ci.chunk_index  = result.first->index();
-    ci.chunk_offset = result.second->position() +
-                      std::distance(result.second->chunk().begin(), static_cast<char*>(address));
+    ci.chunk_offset = result.second->position() + std::distance(result.second->chunk().begin(), static_cast<char*>(address));
     ci.file_path    = result.second->file()->frozen_path().c_str();
-    ci.file_offset  = result.second->file_offset() +
-                      std::distance(result.second->chunk().begin(), static_cast<char*>(address));
+    ci.file_offset  = result.second->file_offset() + std::distance(result.second->chunk().begin(), static_cast<char*>(address));
 
     return ci;
   }
@@ -183,47 +181,37 @@ DownloadManager::set_priority(Download download, uint32_t priority) {
 
 void
 DownloadManager::insert(std::unique_ptr<DownloadWrapper>& download) {
-  if (find_hash(download->info()->hash()) != end())
+  if (!base_type::insert_back(std::move(download)))
     throw internal_error("Could not add torrent as it already exists.");
-
-  m_downloads.push_back(std::move(download));
 }
 
 void
 DownloadManager::erase(DownloadWrapper* download) {
-  auto itr = std::find_if(begin(), end(), [download](const auto& entry) { return entry.get() == download; });
+  auto itr = base_type::find(download);
 
-  if (itr == end())
+  if (itr == end() || itr->get() != download)
     throw internal_error("Tried to remove a torrent that doesn't exist");
 
-  m_downloads.erase(itr);
+  if (itr == m_tick_start) {
+    m_tick_start = base_type::erase(itr);
+    return;
+  }
+
+  base_type::erase(itr);
 }
 
-void DownloadManager::clear() { m_downloads.clear(); }
+void
+DownloadManager::clear() {
+  base_type::clear();
+  m_tick_start = end();
+}
 
 DownloadManager::iterator
-DownloadManager::find_hash(const HashString& hash) {
-  return std::find_if(begin(), end(), [&hash](const auto& wrapper) { return hash == wrapper->info()->hash(); });
-}
+DownloadManager::next_tick_start() {
+  if (m_tick_start == end())
+    m_tick_start = begin();
 
-DownloadMain*
-DownloadManager::find_main(const char* hash) {
-  auto itr = std::find_if(begin(), end(), [hash](const auto& wrapper) { return *HashString::cast_from(hash) == wrapper->info()->hash(); });
-
-  if (itr == end())
-    return nullptr;
-
-  return (*itr)->main();
-}
-
-DownloadMain*
-DownloadManager::find_main_obfuscated(const char* hash) {
-  auto itr = std::find_if(begin(), end(), [hash](const auto& wrapper) { return *HashString::cast_from(hash) == wrapper->info()->hash_obfuscated(); });
-
-  if (itr == end())
-    return nullptr;
-
-  return (*itr)->main();
+  return m_tick_start++;
 }
 
 } // namespace torrent::runtime

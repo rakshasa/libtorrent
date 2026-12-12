@@ -42,6 +42,16 @@ struct entry_equal {
 
 using entry_set = torrent::ext::linked_unordered_set<std::shared_ptr<entry>, entry_hash, entry_equal>;
 
+struct unique_entry_hash {
+  size_t operator()(const std::unique_ptr<entry>& e) const { return std::hash<int>{}(e->id); }
+};
+
+struct unique_entry_equal {
+  bool operator()(const std::unique_ptr<entry>& lhs, const std::unique_ptr<entry>& rhs) const { return lhs->id == rhs->id; }
+};
+
+using unique_entry_set = torrent::ext::linked_unordered_set<std::unique_ptr<entry>, unique_entry_hash, unique_entry_equal>;
+
 } // namespace
 
 void
@@ -183,4 +193,25 @@ test_linked_unordered_set::test_find_transparent() {
 
   CPPUNIT_ASSERT(!inserted);
   CPPUNIT_ASSERT(set.size() == 2);
+}
+
+void
+test_linked_unordered_set::test_move_only() {
+  unique_entry_set set;
+  auto             first     = std::make_unique<entry>(entry{ 1 });
+  auto             duplicate = std::make_unique<entry>(entry{ 1 });
+
+  CPPUNIT_ASSERT(set.insert_back(std::move(first)));
+  CPPUNIT_ASSERT(!first);
+  CPPUNIT_ASSERT(!set.insert_back(std::move(duplicate)));
+  CPPUNIT_ASSERT(duplicate);
+
+  for (int i = 2; i < 100; ++i)
+    CPPUNIT_ASSERT(set.insert_back(std::make_unique<entry>(entry{ i })));
+
+  CPPUNIT_ASSERT_EQUAL(1, set.front()->id);
+  CPPUNIT_ASSERT_EQUAL(99, set.back()->id);
+  set.erase(set.begin());
+  CPPUNIT_ASSERT_EQUAL(2, set.front()->id);
+  CPPUNIT_ASSERT_EQUAL(size_t(98), set.size());
 }

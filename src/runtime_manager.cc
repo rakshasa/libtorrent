@@ -112,6 +112,9 @@ RuntimeManager::destroy() {
   //
   // Doing manual delete so we can keep the ctor/dtors non-public.
 
+  delete g_runtime->m_download_manager;
+  g_runtime->m_download_manager = nullptr;
+
   delete g_runtime->m_proxy_manager;
   g_runtime->m_proxy_manager = nullptr;
 

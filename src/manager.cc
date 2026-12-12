@@ -2,6 +2,8 @@
 
 #include "manager.h"
 
+#include <algorithm>
+
 #include "data/chunk_list.h"
 #include "data/chunk_manager.h"
 #include "data/hash_torrent.h"
@@ -14,6 +16,7 @@
 #include "torrent/download/choke_group.h"
 #include "torrent/download/choke_queue.h"
 #include "torrent/download/resource_manager.h"
+#include "torrent/download_info.h"
 #include "torrent/peer/client_list.h"
 #include "torrent/runtime/download_manager.h"
 #include "torrent/runtime/network_manager.h"
@@ -40,8 +43,23 @@ Manager::Manager()
   m_task_tick.slot() = [this] { receive_tick(); };
   torrent::this_thread::scheduler()->wait_for_ceil_seconds(&m_task_tick, 1s);
 
-  m_handshake_manager->slot_download_id()         = [](auto hash) { return runtime::download_manager()->find_main(hash); };
-  m_handshake_manager->slot_download_obfuscated() = [](auto hash) { return runtime::download_manager()->find_main_obfuscated(hash); };
+  m_handshake_manager->slot_download_id() = [](auto hash) -> DownloadMain* {
+    auto itr = runtime::download_manager()->find(*HashString::cast_from(hash));
+
+    if (itr == runtime::download_manager()->end())
+      return nullptr;
+
+    return (*itr)->main();
+  };
+  m_handshake_manager->slot_download_obfuscated() = [](auto hash) -> DownloadMain* {
+    auto itr = std::find_if(runtime::download_manager()->begin(), runtime::download_manager()->end(),
+                            [hash](const auto& wrapper) { return *HashString::cast_from(hash) == wrapper->info()->hash_obfuscated(); });
+
+    if (itr == runtime::download_manager()->end())
+      return nullptr;
+
+    return (*itr)->main();
+  };
 
   runtime::network_manager()->listen_inet_unsafe()->slot_accepted()  = [this](auto& handshake, auto fd, auto sa) { return m_handshake_manager->add_incoming(handshake, fd, sa); };
   runtime::network_manager()->listen_inet6_unsafe()->slot_accepted() = [this](auto& handshake, auto fd, auto sa) { return m_handshake_manager->add_incoming(handshake, fd, sa); };
@@ -96,9 +114,10 @@ Manager::initialize_download(std::unique_ptr<DownloadWrapper> download) {
 
 void
 Manager::cleanup_downloads() {
-  auto* downloads = runtime::download_manager();
-  while (!downloads->empty())
-    downloads->remove(Download(downloads->back()));
+  auto* download_manager = runtime::download_manager();
+
+  while (!download_manager->empty())
+    download_manager->remove(Download(download_manager->back()));
 }
 
 void
@@ -112,16 +131,18 @@ Manager::receive_tick() {
   m_chunk_manager->periodic_sync();
   m_file_manager->periodic_close_idle();
 
-  // To ensure the downloads get equal chance over time at using
-  // various limited resources, like sockets for handshakes, cycle the
-  // group in reverse order.
-  auto* downloads = runtime::download_manager();
+  auto* download_manager = runtime::download_manager();
 
-  if (!downloads->empty()) {
-    auto split = downloads->end() - m_ticks % downloads->size() - 1;
+  if (!download_manager->empty()) {
+    auto itr   = download_manager->next_tick_start();
+    auto count = download_manager->size();
 
-    std::for_each(split, downloads->end(), [this](const auto& wrapper) { return wrapper->receive_tick(m_ticks); });
-    std::for_each(downloads->begin(), split, [this](const auto& wrapper) { return wrapper->receive_tick(m_ticks); });
+    for (size_t i{}; i < count; ++i) {
+      (*itr)->receive_tick(m_ticks);
+
+      if (++itr == download_manager->end())
+        itr = download_manager->begin();
+    }
   }
 
   // If you change the interval, make sure the keepalives gets
