@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <climits>
 #include <random>
+#include <string_view>
 
 #include "manager.h"
 #include "thread_main.h"
@@ -41,6 +42,76 @@ generate_random(size_t length) {
 }
 
 } // namespace
+
+size_t
+download_hash::operator()(const std::unique_ptr<DownloadWrapper>& download) const noexcept {
+  return (*this)(download.get());
+}
+
+size_t
+download_hash::operator()(DownloadWrapper* download) const noexcept {
+  return (*this)(*download);
+}
+
+size_t
+download_hash::operator()(DownloadWrapper& download) const noexcept {
+  return (*this)(download.info()->hash());
+}
+
+size_t
+download_hash::operator()(const HashString& hash) const noexcept {
+  return std::hash<std::string_view>{}(std::string_view(hash.data(), hash.size()));
+}
+
+size_t
+download_hash::operator()(const std::string& hash) const noexcept {
+  return std::hash<std::string_view>{}(hash);
+}
+
+bool
+download_equal::operator()(const std::unique_ptr<DownloadWrapper>& lhs, const std::unique_ptr<DownloadWrapper>& rhs) const noexcept {
+  return lhs->info()->hash() == rhs->info()->hash();
+}
+
+bool
+download_equal::operator()(const std::unique_ptr<DownloadWrapper>& lhs, DownloadWrapper* rhs) const noexcept {
+  return (*this)(lhs, *rhs);
+}
+
+bool
+download_equal::operator()(DownloadWrapper* lhs, const std::unique_ptr<DownloadWrapper>& rhs) const noexcept {
+  return (*this)(rhs, lhs);
+}
+
+bool
+download_equal::operator()(const std::unique_ptr<DownloadWrapper>& lhs, DownloadWrapper& rhs) const noexcept {
+  return lhs->info()->hash() == rhs.info()->hash();
+}
+
+bool
+download_equal::operator()(DownloadWrapper& lhs, const std::unique_ptr<DownloadWrapper>& rhs) const noexcept {
+  return (*this)(rhs, lhs);
+}
+
+bool
+download_equal::operator()(const std::unique_ptr<DownloadWrapper>& lhs, const HashString& rhs) const noexcept {
+  return lhs->info()->hash() == rhs;
+}
+
+bool
+download_equal::operator()(const HashString& lhs, const std::unique_ptr<DownloadWrapper>& rhs) const noexcept {
+  return (*this)(rhs, lhs);
+}
+
+bool
+download_equal::operator()(const std::unique_ptr<DownloadWrapper>& lhs, const std::string& rhs) const noexcept {
+  return std::string_view(lhs->info()->hash().data(), HashString::size_data) == rhs;
+}
+
+bool
+download_equal::operator()(const std::string& lhs, const std::unique_ptr<DownloadWrapper>& rhs) const noexcept {
+  return (*this)(rhs, lhs);
+}
 
 DownloadManager::DownloadManager() = default;
 DownloadManager::~DownloadManager() = default;
@@ -124,7 +195,7 @@ DownloadManager::remove(Download download) {
 
 void
 DownloadManager::list(std::list<Download>& downloads) const {
-  for (const auto& download : m_downloads)
+  for (const auto& download : *this)
     downloads.emplace_back(download.get());
 }
 
@@ -133,11 +204,9 @@ DownloadManager::find(const std::string& infohash) const {
   if (infohash.size() != HashString::size_data)
     return Download();
 
-  auto itr = std::find_if(m_downloads.begin(), m_downloads.end(), [&infohash](const auto& download) {
-      return *HashString::cast_from(infohash) == download->info()->hash();
-    });
+  auto itr = base_type::find(infohash);
 
-  if (itr == m_downloads.end())
+  if (itr == end())
     return Download();
 
   return Download(itr->get());
@@ -145,7 +214,7 @@ DownloadManager::find(const std::string& infohash) const {
 
 chunk_info_result
 DownloadManager::find_with_chunk_address(void* address) const {
-  for (const auto& download : m_downloads) {
+  for (const auto& download : *this) {
     auto* chunk_list = download->chunk_list();
     auto  result     = chunk_list->find_address(address);
 
@@ -191,32 +260,30 @@ DownloadManager::set_priority(Download download, uint32_t priority) {
 
 void
 DownloadManager::insert(std::unique_ptr<DownloadWrapper>& download) {
-  if (find_hash(download->info()->hash()) != end())
+  if (!base_type::insert_back(std::move(download)))
     throw internal_error("Could not add torrent as it already exists.");
-
-  m_downloads.push_back(std::move(download));
 }
 
 void
 DownloadManager::erase(DownloadWrapper* download) {
-  auto itr = std::find_if(begin(), end(), [download](const auto& entry) { return entry.get() == download; });
+  auto itr = base_type::find(download);
 
-  if (itr == end())
+  if (itr == end() || itr->get() != download)
     throw internal_error("Tried to remove a torrent that doesn't exist");
 
-  m_downloads.erase(itr);
+  base_type::erase(itr);
 }
 
-void DownloadManager::clear() { m_downloads.clear(); }
+void DownloadManager::clear() { base_type::clear(); }
 
 DownloadManager::iterator
 DownloadManager::find_hash(const HashString& hash) {
-  return std::find_if(begin(), end(), [&hash](const auto& wrapper) { return hash == wrapper->info()->hash(); });
+  return base_type::find(hash);
 }
 
 DownloadMain*
 DownloadManager::find_main(const char* hash) {
-  auto itr = std::find_if(begin(), end(), [hash](const auto& wrapper) { return *HashString::cast_from(hash) == wrapper->info()->hash(); });
+  auto itr = base_type::find(*HashString::cast_from(hash));
 
   if (itr == end())
     return nullptr;

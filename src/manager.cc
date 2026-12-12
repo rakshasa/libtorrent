@@ -118,7 +118,7 @@ Manager::receive_tick() {
   auto* downloads = runtime::download_manager();
 
   if (!downloads->empty()) {
-    auto split = downloads->end() - m_ticks % downloads->size() - 1;
+    auto split = std::next(downloads->begin(), downloads->size() - m_ticks % downloads->size() - 1);
 
     std::for_each(split, downloads->end(), [this](const auto& wrapper) { return wrapper->receive_tick(m_ticks); });
     std::for_each(downloads->begin(), split, [this](const auto& wrapper) { return wrapper->receive_tick(m_ticks); });

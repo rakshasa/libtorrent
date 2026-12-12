@@ -275,6 +275,33 @@ test_torrent::test_scope_guard() {
 }
 
 void
+test_torrent::test_download_manager_order() {
+  auto* downloads = torrent::runtime::download_manager();
+  scoped_download first{downloads->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '1')), 0)};
+  scoped_download second{downloads->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '2')), 0)};
+  scoped_download third{downloads->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '3')), 0)};
+  scoped_download binary{downloads->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(38, '0') + "01"), 0)};
+
+  CPPUNIT_ASSERT_THROW(downloads->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '2')), 0), torrent::input_error);
+  CPPUNIT_ASSERT(downloads->find(std::string(20, '\x22')).ptr() == second.download.ptr());
+  CPPUNIT_ASSERT(downloads->find(std::string(19, '\0') + '\x01').ptr() == binary.download.ptr());
+
+  downloads->remove(second.download);
+  second.download = torrent::Download();
+  CPPUNIT_ASSERT(!downloads->find(std::string(20, '\x22')).is_valid());
+  second.download = downloads->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '2')), 0);
+
+  std::list<torrent::Download> listed;
+  downloads->list(listed);
+  CPPUNIT_ASSERT_EQUAL(size_t(4), listed.size());
+  auto itr = listed.begin();
+  CPPUNIT_ASSERT((itr++)->ptr() == first.download.ptr());
+  CPPUNIT_ASSERT((itr++)->ptr() == third.download.ptr());
+  CPPUNIT_ASSERT((itr++)->ptr() == binary.download.ptr());
+  CPPUNIT_ASSERT(itr->ptr() == second.download.ptr());
+}
+
+void
 test_torrent::test_runtime_download_manager() {
   auto* downloads = torrent::runtime::download_manager();
   auto object = create_magnet("magnet:?xt=urn:btih:" + std::string(40, '7'));
