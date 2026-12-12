@@ -3,6 +3,7 @@
 
 #include <cassert>
 #include <memory>
+
 #include "torrent/runtime/runtime.h"
 
 namespace torrent {
@@ -36,14 +37,14 @@ private:
   RuntimeManager();
   ~RuntimeManager();
 
-  runtime::ClientConfig*                   m_client_config;
-  runtime::NetworkConfig*                  m_network_config;
+  runtime::ClientConfig*    m_client_config;
+  runtime::NetworkConfig*   m_network_config;
 
-  std::unique_ptr<runtime::DownloadManager> m_download_manager;
-  runtime::MemoryManager*                  m_memory_manager;
-  runtime::NetworkManager*                 m_network_manager;
-  runtime::SocketManager*                  m_socket_manager;
-  runtime::ProxyManager*                   m_proxy_manager;
+  runtime::DownloadManager* m_download_manager;
+  runtime::MemoryManager*   m_memory_manager;
+  runtime::NetworkManager*  m_network_manager;
+  runtime::SocketManager*   m_socket_manager;
+  runtime::ProxyManager*    m_proxy_manager;
 
   align_cacheline
 
@@ -63,7 +64,7 @@ inline auto* RuntimeManager::network_config()          { return m_network_config
 
 inline auto* RuntimeManager::download_manager() {
   assert(std::this_thread::get_id() == main_thread::thread_id());
-  return m_download_manager.get();
+  return m_download_manager;
 }
 inline auto* RuntimeManager::memory_manager()          { return m_memory_manager; }
 inline auto* RuntimeManager::network_manager()         { return m_network_manager; }
