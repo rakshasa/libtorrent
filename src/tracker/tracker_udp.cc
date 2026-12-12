@@ -2,6 +2,8 @@
 
 #include "tracker/tracker_udp.h"
 
+#include <cerrno>
+
 #include "net/address_list.h"
 #include "torrent/net/resolver.h"
 #include "torrent/runtime/network_config.h"
@@ -43,6 +45,9 @@ TrackerUdp::send_event(tracker::TrackerParams params, tracker::TrackerState::eve
   LT_LOG("sending event : state:%s url:%s", option_to_c_str_or_throw(OPTION_TRACKER_EVENT, new_state), info().url.c_str());
 
   close_directly();
+
+  if (runtime::is_quick_shutting_down())
+    return update_requesting_state();
 
   lock_and_set_latest_event(new_state);
 
@@ -448,6 +453,11 @@ TrackerUdp::handle_parse_error(int family, [[maybe_unused]] uint32_t id, const s
 
 void
 TrackerUdp::handle_udp_error(int family, [[maybe_unused]] uint32_t id, int errno_err, int gai_err) {
+  if (errno_err == ECANCELED && runtime::is_quick_shutting_down()) {
+    state_for_family(family) = family_state{};
+    return update_requesting_state();
+  }
+
   std::string msg = "network error: ";
 
   // TODO: Add flag to reset_family_with_error() to indicate the error is low-siginificance if it's
