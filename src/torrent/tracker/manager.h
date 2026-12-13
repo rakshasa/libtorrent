@@ -22,7 +22,7 @@ public:
 
 protected:
   friend class torrent::DownloadMain;
-  friend class torrent::DownloadWrapper;
+  friend class torrent::download::DownloadCore;
   friend class torrent::TrackerList;
   friend class torrent::TrackerWorker;
   friend class torrent::ThreadTracker;

@@ -65,9 +65,9 @@ public:
   bool operator<(const TrackerControllerWrapper& rhs) const;
 
 protected:
-  friend class torrent::Download;
+  friend class torrent::download::Download;
   friend class torrent::DownloadMain;
-  friend class torrent::DownloadWrapper;
+  friend class torrent::download::DownloadCore;
   friend class Manager;
 
   TrackerController*       get()        { return m_ptr.get(); }

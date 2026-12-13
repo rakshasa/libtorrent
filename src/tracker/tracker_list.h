@@ -111,7 +111,7 @@ public:
   auto&               slot_tracker_disabled()                 { return m_slot_tracker_disabled; }
 
 protected:
-  friend class DownloadWrapper;
+  friend class download::DownloadCore;
   friend struct ::TestTrackerListWrapper;
 
   void                set_info(DownloadInfo* info)            { m_info = info; }

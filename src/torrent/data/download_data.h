@@ -11,8 +11,8 @@
 namespace torrent {
 class ChunkListNode;
 class ChunkSelector;
-class Download;
-class DownloadWrapper;
+namespace download { class Download; }
+namespace download { class DownloadCore; }
 class FileList;
 
 class download_data {
@@ -48,8 +48,8 @@ public:
 protected:
   friend class ChunkList;
   friend class ChunkSelector;
-  friend class Download;
-  friend class DownloadWrapper;
+  friend class download::Download;
+  friend class download::DownloadCore;
   friend class FileList;
 
   HashString&            mutable_hash()                { return m_hash; }

@@ -1,16 +1,16 @@
 #include "config.h"
 
 #include "chunk_utils.h"
-#include "download.h"
+#include "torrent/download/download.h"
 
 #include "data/chunk_list.h"
 #include "data/file.h"
-#include "download/download_wrapper.h"
+#include "download/download_core.h"
 
 namespace torrent {
 
 std::vector<vm_mapping>
-chunk_list_mapping(Download* download) {
+chunk_list_mapping(download::Download* download) {
   ChunkList* chunk_list = download->ptr()->main()->chunk_list();
 
   std::vector<vm_mapping> mappings;

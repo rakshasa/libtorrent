@@ -13,7 +13,7 @@ namespace torrent {
 class AddressList;
 class Bitfield;
 class DownloadMain;
-class DownloadWrapper;
+namespace download { class DownloadCore; }
 class Peer;
 class PeerConnectionBase;
 class PeerInfo;
@@ -24,7 +24,7 @@ class HandshakeManager;
 class LIBTORRENT_EXPORT ConnectionList : private std::vector<Peer*> {
 public:
   friend class DownloadMain;
-  friend class DownloadWrapper;
+  friend class download::DownloadCore;
   friend class HandshakeManager;
 
   using base_type        = std::vector<Peer*>;

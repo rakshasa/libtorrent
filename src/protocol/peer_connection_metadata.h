@@ -3,7 +3,7 @@
 
 #include "peer_connection_base.h"
 
-#include "torrent/download.h"
+#include "torrent/download/download.h"
 
 namespace torrent {
 

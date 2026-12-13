@@ -56,10 +56,8 @@ class ClientList;
 class ConnectionList;
 class ConnectionManager;
 class DhtRouter;
-class Download;
 class DownloadInfo;
 class DownloadMain;
-class DownloadWrapper;
 class FileList;
 class FileManager;
 class File;
@@ -84,6 +82,13 @@ class Throttle;
 class TrackerController;
 class TrackerList;
 class TransferList;
+
+namespace download {
+
+class Download;
+class DownloadCore;
+
+} // namespace download
 
 namespace net {
 

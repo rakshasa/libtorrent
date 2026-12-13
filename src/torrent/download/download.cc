@@ -9,7 +9,7 @@
 #include "data/hash_torrent.h"
 #include "download/chunk_selector.h"
 #include "download/chunk_statistics.h"
-#include "download/download_wrapper.h"
+#include "download/download_core.h"
 #include "protocol/peer_connection_base.h"
 #include "protocol/peer_factory.h"
 #include "torrent/data/file.h"
@@ -28,8 +28,9 @@
 #define LT_LOG_EVENTS(log_fmt, ...)                                     \
   lt_log_print_hash(LOG_TORRENT_EVENTS, m_ptr->info()->hash(), "download : " log_fmt, __VA_ARGS__);
 
-namespace torrent {
+namespace torrent::download {
 
+std::weak_ptr<void> Download::lifetime() const { return m_ptr->lifetime(); }
 const DownloadInfo* Download::info() const { return m_ptr->info(); }
 const download_data* Download::data() const { return m_ptr->data(); }
 
@@ -579,4 +580,4 @@ Download::add_peer(const sockaddr* sa, int port) {
 
 DownloadMain* Download::main() { return m_ptr->main(); }
 
-} // namespace torrent
+} // namespace torrent::download
