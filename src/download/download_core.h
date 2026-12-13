@@ -18,16 +18,13 @@ namespace torrent::download {
 class DownloadCore {
 public:
   DownloadCore();
-  ~DownloadCore();
-  DownloadCore(const DownloadCore&) = delete;
-  DownloadCore& operator=(const DownloadCore&) = delete;
+  ~DownloadCore() noexcept(false);
 
   DownloadInfo*       info();
   download_data*      data();
   FileList*           file_list();
   ChunkList*          chunk_list();
 
-  // Initialize hash checker and various download stuff.
   void                initialize(const std::string& hash, const std::string& id, uint32_t tracker_key);
 
   void                cleanup();
@@ -71,6 +68,9 @@ public:
   void                receive_update_priorities();
 
 private:
+  DownloadCore(const DownloadCore&) = delete;
+  DownloadCore& operator=(const DownloadCore&) = delete;
+
   void                finished_download();
 
   std::unique_ptr<DownloadMain> m_main;
@@ -82,6 +82,7 @@ private:
   std::string         m_hash;
 
   int                 m_connection_type{};
+  bool                m_cleaned{};
 };
 
 inline DownloadInfo*       DownloadCore::info()                                  { return m_main->info(); }
@@ -89,14 +90,14 @@ inline download_data*      DownloadCore::data()                                 
 inline FileList*           DownloadCore::file_list()                             { return m_main->file_list(); }
 inline ChunkList*          DownloadCore::chunk_list()                            { return m_main->chunk_list(); }
 inline std::weak_ptr<void> DownloadCore::lifetime() const                        { return m_lifetime; }
-inline void                DownloadCore::release_lifetime()                       { m_lifetime.reset(); }
+inline void                DownloadCore::release_lifetime()                      { m_lifetime.reset(); }
 inline DownloadMain*       DownloadCore::main()                                  { return m_main.get(); }
 inline const DownloadMain* DownloadCore::main() const                            { return m_main.get(); }
 inline HashTorrent*        DownloadCore::hash_checker()                          { return m_hash_checker.get(); }
 inline Object*             DownloadCore::bencode()                               { return m_bencode.get(); }
 inline void                DownloadCore::set_bencode(Object* o)                  { m_bencode.reset(o); }
 inline HashQueue*          DownloadCore::hash_queue()                            { return m_hash_queue; }
-inline void                DownloadCore::set_hash_queue(HashQueue* q)             { m_hash_queue = q; }
+inline void                DownloadCore::set_hash_queue(HashQueue* q)            { m_hash_queue = q; }
 inline const std::string&  DownloadCore::complete_hash()                         { return m_hash; }
 inline const char*         DownloadCore::chunk_hash(unsigned int index)          { return m_hash.c_str() + 20 * index; }
 inline void                DownloadCore::set_complete_hash(const std::string& h) { m_hash = h; }

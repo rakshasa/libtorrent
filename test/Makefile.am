@@ -156,7 +156,9 @@ LibTorrent_Test_Torrent_SOURCES = $(LibTorrent_Test_Common) \
 	torrent/test_tracker_list_features.cc \
 	torrent/test_tracker_list_features.h \
 	torrent/test_tracker_timeout.cc \
-	torrent/test_tracker_timeout.h
+	torrent/test_tracker_timeout.h \
+	../src/data/socket_file.cc \
+	../src/utils/fd_close_queue.cc
 
 LibTorrent_Test_Data_SOURCES = $(LibTorrent_Test_Common) \
 	data/test_block.cc \

@@ -43,6 +43,7 @@
 # C++ Code Style & Header Structure
 - **Match existing repository conventions strictly:** Before writing or refactoring any header or source file, inspect existing files in the repository for macro guards, typedef ordering, naming conventions, and comment blocks, and mirror them verbatim.
 - **Separate declarations from definitions:** Inside a `class` or `struct` declaration, include ONLY member function declarations. NEVER write inline function bodies inside the class declaration.
+- **Deleted constructors and assignment operators:** Put them first under `private:`.
 - **Out-of-line inline definitions:** Place ALL `inline` member function definitions at the bottom of the header file, outside the class body, explicitly prefixed with `inline`.
 - **Preserve whitespace and alignment:** In classes, align member names and function names to column 22 by default, using a later column if needed for longer types. Align names and `=` in adjacent declarations and assignments, including mixed `auto` and `auto*` declarations; align `{` in adjacent braced initializers and single-line function definitions, as in existing code.
 - **Review formatting after code generation:** Make a separate pass to align changed and surrounding declarations, assignments, and indentation. Ensure header includes follow the established order.

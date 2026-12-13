@@ -13,6 +13,7 @@
 #include "torrent/data/file_list.h"
 #include "torrent/data/file_manager.h"
 #include "torrent/download_info.h"
+#include "torrent/exceptions.h"
 #include "torrent/peer/connection_list.h"
 #include "torrent/peer/peer.h"
 #include "torrent/tracker/manager.h"
@@ -42,7 +43,10 @@ DownloadCore::DownloadCore()
   m_main->chunk_list()->slot_storage_error() = [this](const auto& str) { receive_storage_error(str); };
 }
 
-DownloadCore::~DownloadCore() = default;
+DownloadCore::~DownloadCore() noexcept(false) {
+  if (!m_cleaned)
+    throw internal_error("DownloadCore destroyed without cleanup.");
+}
 
 void
 DownloadCore::cleanup() {
@@ -64,6 +68,8 @@ DownloadCore::cleanup() {
     tracker_thread::manager()->remove_controller(m_main->tracker_controller());
     m_main->tracker_controller().get_shared().reset();
   }
+
+  m_cleaned = true;
 }
 
 void

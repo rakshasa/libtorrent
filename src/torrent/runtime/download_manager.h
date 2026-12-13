@@ -57,17 +57,17 @@ public:
   using base_type::find;
   using base_type::size;
 
-  iterator               find_or_throw(const HashString& hash) const;
+  iterator            find_or_throw(const HashString& hash) const;
 
-  download::Download     add_new(std::unique_ptr<Object> object, uint32_t tracker_key);
-  download::Download     add_session(std::unique_ptr<Object> object, uint32_t tracker_key);
+  download::Download  add_new(std::unique_ptr<Object> object, uint32_t tracker_key);
+  download::Download  add_session(std::unique_ptr<Object> object, uint32_t tracker_key);
 
-  void                   remove(download::Download download);
+  void                remove(download::Download download);
 
-  chunk_info_result      find_with_chunk_address(void* address) const;
+  chunk_info_result   find_with_chunk_address(void* address) const;
 
-  uint32_t               priority(download::Download download) const;
-  void                   set_priority(download::Download download, uint32_t priority);
+  uint32_t            priority(download::Download download) const;
+  void                set_priority(download::Download download, uint32_t priority);
 
 protected:
   // friend struct std::default_delete<DownloadManager>;

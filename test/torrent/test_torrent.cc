@@ -159,6 +159,15 @@ test_torrent::test_download_lifetime() {
 }
 
 void
+test_torrent::test_download_core_cleanup() {
+  CPPUNIT_ASSERT_THROW(delete new torrent::download::DownloadCore(), torrent::internal_error);
+
+  auto* core = new torrent::download::DownloadCore();
+  core->cleanup();
+  CPPUNIT_ASSERT_NO_THROW(delete core);
+}
+
+void
 test_torrent::test_meta_download_trust_and_name() {
   auto config = torrent::runtime::client_config();
   const bool previous_utf8 = config->file_name_allow_legacy_utf8();

@@ -4,6 +4,7 @@ class test_torrent : public test_fixture {
   CPPUNIT_TEST_SUITE(test_torrent);
   CPPUNIT_TEST(test_cleanup_removes_downloads);
   CPPUNIT_TEST(test_download_lifetime);
+  CPPUNIT_TEST(test_download_core_cleanup);
   CPPUNIT_TEST(test_meta_download_trust_and_name);
   CPPUNIT_TEST(test_download_add_zero_info_hash);
   CPPUNIT_TEST(test_download_find_unknown_hash);
@@ -23,6 +24,7 @@ public:
 
   void test_cleanup_removes_downloads();
   void test_download_lifetime();
+  void test_download_core_cleanup();
   void test_meta_download_trust_and_name();
   void test_download_add_zero_info_hash();
   void test_download_find_unknown_hash();
