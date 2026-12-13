@@ -87,6 +87,7 @@ DownloadManager::add_internal(Object* object, uint32_t tracker_key, bool is_sess
     throw input_error("Cannot add a null torrent object.");
 
   auto download = std::make_shared<download::DownloadCore>();
+
   auto rollback = utils::scope_guard([&] { download->cleanup(); });
 
   DownloadConstructor ctor;

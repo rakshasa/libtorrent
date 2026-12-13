@@ -18,7 +18,7 @@ namespace torrent::download {
 class DownloadCore {
 public:
   DownloadCore();
-  ~DownloadCore() noexcept(false);
+  ~DownloadCore();
 
   DownloadInfo*       info();
   download_data*      data();
@@ -77,6 +77,7 @@ private:
   std::unique_ptr<Object>       m_bencode;
   std::unique_ptr<HashTorrent>  m_hash_checker;
   HashQueue*                    m_hash_queue{};
+
   std::shared_ptr<void>         m_lifetime{std::make_shared<char>()};
 
   std::string         m_hash;

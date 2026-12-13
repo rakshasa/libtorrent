@@ -43,7 +43,7 @@ public:
   const DownloadInfo*  info() const;
   const download_data* data() const;
 
-  std::weak_ptr<void> lifetime() const;
+  std::weak_ptr<void>  lifetime() const;
 
   // Not active atm. Opens and prepares/closes the files.
   void                open(int flags = 0);

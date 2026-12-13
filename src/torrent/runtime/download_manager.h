@@ -90,13 +90,35 @@ private:
   iterator            m_tick_start{};
 };
 
-inline size_t download_hash::operator()(const std::shared_ptr<download::DownloadCore>& download) const noexcept { return (*this)(download.get()); }
-inline size_t download_hash::operator()(const HashString& hash) const noexcept                                  { return std::hash<std::string_view>{}(std::string_view(hash.data(), hash.size())); }
-inline size_t download_hash::operator()(const std::string& hash) const noexcept                                 { return std::hash<std::string_view>{}(hash); }
+inline size_t
+download_hash::operator()(const std::shared_ptr<download::DownloadCore>& download) const noexcept {
+  return (*this)(download.get());
+}
 
-inline std::string_view download_equal::key(const std::shared_ptr<download::DownloadCore>& download) noexcept { return key(download.get()); }
-inline std::string_view download_equal::key(const HashString& hash) noexcept                                 { return std::string_view(hash.data(), hash.size()); }
-inline std::string_view download_equal::key(const std::string& hash) noexcept                                { return hash; }
+inline size_t
+download_hash::operator()(const HashString& hash) const noexcept {
+  return std::hash<std::string_view>{}(std::string_view(hash.data(), hash.size()));
+}
+
+inline size_t
+download_hash::operator()(const std::string& hash) const noexcept {
+  return std::hash<std::string_view>{}(hash);
+}
+
+inline std::string_view
+download_equal::key(const std::shared_ptr<download::DownloadCore>& download) noexcept {
+  return key(download.get());
+}
+
+inline std::string_view
+download_equal::key(const HashString& hash) noexcept {
+  return std::string_view(hash.data(), hash.size());
+}
+
+inline std::string_view
+download_equal::key(const std::string& hash) noexcept {
+  return hash;
+}
 
 template <typename L, typename R>
 inline bool
@@ -104,7 +126,10 @@ download_equal::operator()(L&& lhs, R&& rhs) const noexcept {
   return key(lhs) == key(rhs);
 }
 
-inline std::shared_ptr<download::DownloadCore> DownloadManager::back() { return base_type::back(); }
+inline std::shared_ptr<download::DownloadCore>
+DownloadManager::back() {
+  return base_type::back();
+}
 
 } // namespace torrent::runtime
 

@@ -2,6 +2,8 @@
 
 #include "download/download_core.h"
 
+#include <cassert>
+
 #include "data/chunk_list.h"
 #include "data/hash_queue.h"
 #include "data/hash_torrent.h"
@@ -43,9 +45,8 @@ DownloadCore::DownloadCore()
   m_main->chunk_list()->slot_storage_error() = [this](const auto& str) { receive_storage_error(str); };
 }
 
-DownloadCore::~DownloadCore() noexcept(false) {
-  if (!m_cleaned)
-    throw internal_error("DownloadCore destroyed without cleanup.");
+DownloadCore::~DownloadCore() {
+  assert(m_cleaned && "DownloadCore destroyed without cleanup.");
 }
 
 void
