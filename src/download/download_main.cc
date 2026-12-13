@@ -42,36 +42,36 @@ DownloadMain::DownloadMain()
   : m_info(std::make_unique<DownloadInfo>()),
     m_tracker_list(std::make_unique<TrackerList>()),
 
-    m_chunkList(std::make_unique<ChunkList>()),
-    m_chunkSelector(std::make_unique<ChunkSelector>(file_list()->mutable_data())),
-    m_chunkStatistics(std::make_unique<ChunkStatistics>()),
-    m_connectionList(std::make_unique<ConnectionList>(this)),
-    m_pex(std::make_unique<download::PeerExchange>(info(), connection_list(), peer_list())) {
+    m_chunk_list(std::make_unique<ChunkList>()),
+    m_chunk_selector(std::make_unique<ChunkSelector>(file_list()->mutable_data())),
+    m_chunk_statistics(std::make_unique<ChunkStatistics>()),
+    m_connection_list(std::make_unique<ConnectionList>(this)),
+    m_peer_exchange(std::make_unique<download::PeerExchange>(info(), connection_list(), peer_list())) {
 
   m_info->set_load_date(ext::cast_seconds(ext::time_since_epoch()).count());
 
   // Only set trivial values here, the rest is done in DownloadWrapper.
 
-  m_delegator.slot_chunk_find() = [this](auto pc) { return m_chunkSelector->find(pc); };
+  m_delegator.slot_chunk_find() = [this](auto pc) { return m_chunk_selector->find(pc); };
   m_delegator.slot_chunk_size() = [this](auto i) { return file_list()->chunk_index_size(i); };
 
-  m_delegator.transfer_list()->slot_canceled()  = [this](auto i) { m_chunkSelector->not_using_index(i); };
-  m_delegator.transfer_list()->slot_queued()    = [this](auto i) { m_chunkSelector->using_index(i); };
+  m_delegator.transfer_list()->slot_canceled()  = [this](auto i) { m_chunk_selector->not_using_index(i); };
+  m_delegator.transfer_list()->slot_queued()    = [this](auto i) { m_chunk_selector->using_index(i); };
   m_delegator.transfer_list()->slot_completed() = [this](auto i) { receive_chunk_done(i); };
   m_delegator.transfer_list()->slot_corrupt()   = [this](auto i) { receive_corrupt_chunk(i); };
 
-  m_delay_disconnect_peers.slot() = [this] { m_connectionList->disconnect_queued(); };
+  m_delay_disconnect_peers.slot() = [this] { m_connection_list->disconnect_queued(); };
   m_task_tracker_request.slot()   = [this] { receive_tracker_request(); };
 
-  m_chunkList->set_data(file_list()->mutable_data());
+  m_chunk_list->set_data(file_list()->mutable_data());
 
-  m_chunkList->slot_create_chunk() = [this](uint32_t index, int prot) {
+  m_chunk_list->slot_create_chunk() = [this](uint32_t index, int prot) {
       return file_list()->create_chunk_index(index, prot);
     };
-  m_chunkList->slot_create_hashing_chunk() = [this](uint32_t index, int prot) {
+  m_chunk_list->slot_create_hashing_chunk() = [this](uint32_t index, int prot) {
       return file_list()->create_hashing_chunk_index(index, prot);
     };
-  m_chunkList->slot_free_diskspace() = [this](FileList::cache_list& cache) {
+  m_chunk_list->slot_free_diskspace() = [this](FileList::cache_list& cache) {
       return file_list()->free_diskspace(cache);
     };
 }
@@ -80,14 +80,6 @@ DownloadMain::~DownloadMain() {
   assert(!m_task_tracker_request.is_scheduled() && "DownloadMain::~DownloadMain(): m_task_tracker_request is scheduled.");
 
   assert(m_info->size_pex() == 0 && "DownloadMain::~DownloadMain(): m_info->size_pex() != 0.");
-
-  m_tracker_list.reset();
-  m_connectionList.reset();
-  m_pex.reset();
-  m_chunkStatistics.reset();
-  m_chunkList.reset();
-  m_chunkSelector.reset();
-  m_info.reset();
 }
 
 void
@@ -112,8 +104,8 @@ DownloadMain::open(int flags) {
   // TODO: Move file_list open calls to DownloadMain.
   file_list()->open(true, (flags & FileList::open_no_create));
 
-  m_chunkList->resize(file_list()->size_chunks());
-  m_chunkStatistics->initialize(file_list()->size_chunks());
+  m_chunk_list->resize(file_list()->size_chunks());
+  m_chunk_statistics->initialize(file_list()->size_chunks());
 
   info()->set_flags(DownloadInfo::flag_open);
 }
@@ -138,9 +130,9 @@ DownloadMain::close() {
 
   // Clear the chunklist last as it requires all referenced chunks to
   // be released.
-  m_chunkStatistics->clear();
-  m_chunkList->clear();
-  m_chunkSelector->cleanup();
+  m_chunk_statistics->clear();
+  m_chunk_list->clear();
+  m_chunk_selector->cleanup();
 }
 
 void DownloadMain::start(int flags) {
@@ -220,23 +212,20 @@ DownloadMain::initial_seeding_done(PeerConnectionBase* pcb) {
   // the connection list, so don't treat it as an error. Make sure to
   // catch close_connection() at the caller of new_peer(...) and just
   // close the filedesc before proceeding as normal.
-  auto pcb_itr = std::find(m_connectionList->begin(), m_connectionList->end(), pcb);
+  auto pcb_itr = std::find(m_connection_list->begin(), m_connection_list->end(), pcb);
 
-  if (pcb_itr != m_connectionList->end()) {
-    std::iter_swap(m_connectionList->begin(), pcb_itr);
-    m_connectionList->erase_remaining(m_connectionList->begin() + 1, ConnectionList::disconnect_available);
+  if (pcb_itr != m_connection_list->end()) {
+    std::iter_swap(m_connection_list->begin(), pcb_itr);
+    m_connection_list->erase_remaining(m_connection_list->begin() + 1, ConnectionList::disconnect_available);
   } else {
-    m_connectionList->erase_remaining(m_connectionList->begin(), ConnectionList::disconnect_available);
+    m_connection_list->erase_remaining(m_connection_list->begin(), ConnectionList::disconnect_available);
   }
 
   // Switch to normal seeding.
-  auto download = runtime::download_manager()->find(m_info->hash());
-
-  if (download == runtime::download_manager()->end())
-    throw internal_error("DownloadMain::initial_seeding_done could not find the download.");
+  auto download = runtime::download_manager()->find_or_throw(m_info->hash());
 
   (*download)->set_connection_type(Download::CONNECTION_SEED);
-  m_connectionList->slot_new_connection(&createPeerConnectionSeed);
+  m_connection_list->slot_new_connection(&createPeerConnectionSeed);
 
   m_initial_seeding.reset();
 
@@ -254,7 +243,7 @@ DownloadMain::update_endgame() {
 void
 DownloadMain::receive_chunk_done(unsigned int index) {
   // TODO: Should we unmap the chunk here if we want sequential access?
-  ChunkHandle handle = m_chunkList->get(index, ChunkList::get_hashing);
+  ChunkHandle handle = m_chunk_list->get(index, ChunkList::get_hashing);
 
   if (!handle.is_valid())
     throw storage_error("DownloadState::chunk_done(...) called with an index we couldn't retrieve from storage");
@@ -377,9 +366,9 @@ DownloadMain::set_metadata_size(size_t size) {
 	if(size == 0 || size > (1 << 26))
 		throw communication_error("Peer-supplied invalid metadata size.");
 
-    if (m_fileList.size_bytes() < 2)
+    if (m_file_list.size_bytes() < 2)
       file_list()->reset_filesize(size);
-    else if (size != m_fileList.size_bytes())
+    else if (size != m_file_list.size_bytes())
       throw communication_error("Peer-supplied metadata size mismatch.");
 
   } else if (m_info->metadata_size() && m_info->metadata_size() != size) {

@@ -78,7 +78,7 @@ void
 TestExtensions::test_pex_tick_state() {
   auto  download = std::make_unique<torrent::DownloadMain>();
   auto* info     = download->info();
-  auto* pex      = download->pex();
+  auto* pex      = download->peer_exchange();
 
   CPPUNIT_ASSERT_THROW(pex->receive_tick(), torrent::internal_error);
 

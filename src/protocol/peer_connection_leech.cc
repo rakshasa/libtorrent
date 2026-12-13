@@ -324,7 +324,7 @@ PeerConnection<type>::read_message() {
 
     {
       int extension = m_down.protocol->buffer()->read_8();
-      m_extensions->read_start(extension, length - 2, (extension == ProtocolExtension::UT_PEX) && !m_download->pex()->want_message());
+      m_extensions->read_start(extension, length - 2, (extension == ProtocolExtension::UT_PEX) && !m_download->peer_exchange()->want_message());
       m_down.protocol->set_state(ProtocolRead::READ_EXTENSION);
     }
 

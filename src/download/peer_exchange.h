@@ -36,9 +36,11 @@ private:
   DownloadInfo*       m_info;
   ConnectionList*     m_connection_list;
   PeerList*           m_peer_list;
+
+  pex_list            m_peers;
+
   DataBuffer          m_delta;
   DataBuffer          m_initial;
-  pex_list            m_peers;
 };
 
 inline DataBuffer PeerExchange::message(bool initial) const { return (initial ? m_initial : m_delta).clone(); }

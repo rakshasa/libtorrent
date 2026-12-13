@@ -265,7 +265,7 @@ DownloadWrapper::receive_tick(uint32_t ticks) {
   // Every 2 minutes.
   if (ticks % 4 == 0) {
     if (info()->is_active())
-      m_main->pex()->receive_tick();
+      m_main->peer_exchange()->receive_tick();
 
     for (auto itr = m_main->connection_list()->begin(); itr != m_main->connection_list()->end();) {
       int flags = (*itr)->m_ptr()->receive_keepalive();

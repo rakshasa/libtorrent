@@ -57,6 +57,8 @@ public:
   using base_type::find;
   using base_type::size;
 
+  iterator            find_or_throw(const HashString& hash) const;
+
   Download            add_new(std::unique_ptr<Object> object, uint32_t tracker_key);
   Download            add_session(std::unique_ptr<Object> object, uint32_t tracker_key);
 

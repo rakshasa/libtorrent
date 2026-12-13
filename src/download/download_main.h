@@ -63,16 +63,16 @@ public:
 
   Delegator*          delegator()                                { return &m_delegator; }
 
-  have_queue_type*    have_queue()                               { return &m_haveQueue; }
+  have_queue_type*    have_queue()                               { return &m_have_queue; }
 
   InitialSeeding*     initial_seeding()                          { return m_initial_seeding.get(); }
   bool                start_initial_seeding();
   void                initial_seeding_done(PeerConnectionBase* pcb);
 
   ConnectionList*     connection_list();
-  FileList*           file_list()                                { return &m_fileList; }
-  PeerList*           peer_list()                                { return &m_peerList; }
-  download::PeerExchange* pex();
+  FileList*           file_list()                                { return &m_file_list; }
+  PeerList*           peer_list()                                { return &m_peer_list; }
+  auto*               peer_exchange();
 
   ThrottleList*       upload_throttle()                          { return m_upload_throttle; }
   void                set_upload_throttle(ThrottleList* t)       { m_upload_throttle = t; }
@@ -135,20 +135,20 @@ private:
   group_entry         m_up_group_entry;
   group_entry         m_down_group_entry;
 
-  FileList                         m_fileList;
-  std::unique_ptr<ChunkList>       m_chunkList;
-  std::unique_ptr<ChunkSelector>   m_chunkSelector;
-  std::unique_ptr<ChunkStatistics> m_chunkStatistics;
+  FileList                         m_file_list;
+  std::unique_ptr<ChunkList>       m_chunk_list;
+  std::unique_ptr<ChunkSelector>   m_chunk_selector;
+  std::unique_ptr<ChunkStatistics> m_chunk_statistics;
 
   Delegator           m_delegator;
-  have_queue_type     m_haveQueue;
+  have_queue_type     m_have_queue;
   std::unique_ptr<InitialSeeding> m_initial_seeding;
   std::unique_ptr<StallWatch>     m_stall_watch;
 
-  std::unique_ptr<ConnectionList> m_connectionList;
-  PeerList            m_peerList;
+  std::unique_ptr<ConnectionList> m_connection_list;
+  PeerList            m_peer_list;
 
-  std::unique_ptr<download::PeerExchange> m_pex;
+  std::unique_ptr<download::PeerExchange> m_peer_exchange;
 
   ThrottleList*       m_upload_throttle{};
   ThrottleList*       m_download_throttle{};
@@ -169,11 +169,11 @@ private:
 
 inline TrackerList*            DownloadMain::tracker_list()     { return m_tracker_list.get(); }
 inline DownloadInfo*           DownloadMain::info()             { return m_info.get(); }
-inline ChunkList*              DownloadMain::chunk_list()       { return m_chunkList.get(); }
-inline ChunkSelector*          DownloadMain::chunk_selector()   { return m_chunkSelector.get(); }
-inline ChunkStatistics*        DownloadMain::chunk_statistics() { return m_chunkStatistics.get(); }
-inline ConnectionList*         DownloadMain::connection_list()  { return m_connectionList.get(); }
-inline download::PeerExchange* DownloadMain::pex()              { return m_pex.get(); }
+inline ChunkList*              DownloadMain::chunk_list()       { return m_chunk_list.get(); }
+inline ChunkSelector*          DownloadMain::chunk_selector()   { return m_chunk_selector.get(); }
+inline ChunkStatistics*        DownloadMain::chunk_statistics() { return m_chunk_statistics.get(); }
+inline ConnectionList*         DownloadMain::connection_list()  { return m_connection_list.get(); }
+inline auto*                   DownloadMain::peer_exchange()    { return m_peer_exchange.get(); }
 
 } // namespace torrent
 

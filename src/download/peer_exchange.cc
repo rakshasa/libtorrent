@@ -102,12 +102,14 @@ PeerExchange::exchange() {
       if (m_info->size_pex() >= m_info->max_size_pex())
         toggle_pex = 0;
 
-    } else if (!pcb->extensions()->is_local_enabled(ProtocolExtension::UT_PEX)) {
-      continue;
+    } else {
+      if (!pcb->extensions()->is_local_enabled(ProtocolExtension::UT_PEX))
+        continue;
 
-    } else if (toggle_pex == protocol::StateUp::PEX_DISABLE) {
-      pcb->set_peer_exchange(false);
-      continue;
+      if (toggle_pex == protocol::StateUp::PEX_DISABLE) {
+        pcb->set_peer_exchange(false);
+        continue;
+      }
     }
 
     pcb->do_peer_exchange();
@@ -118,7 +120,7 @@ PeerExchange::exchange() {
 
 void
 PeerExchange::update_messages(pex_list current) {
-  auto address_less = [](const SocketAddressCompact& lhs, const SocketAddressCompact& rhs) {
+  auto address_less = [](const auto& lhs, const auto& rhs) {
     return lhs.addr < rhs.addr || (lhs.addr == rhs.addr && lhs.port < rhs.port);
   };
 
@@ -137,7 +139,8 @@ PeerExchange::update_messages(pex_list current) {
       throw internal_error("PeerExchange::update_messages: too few added peers.");
 
     added.erase(added.end() - (current.size() - DownloadInfo::max_size_pex_list()), added.end());
-    m_peers.erase(std::set_difference(m_peers.begin(), m_peers.end(), removed.begin(), removed.end(), m_peers.begin(), address_less), m_peers.end());
+    auto erase_itr = std::set_difference(m_peers.begin(), m_peers.end(), removed.begin(), removed.end(), m_peers.begin(), address_less);
+    m_peers.erase(erase_itr, m_peers.end());
     m_peers.insert(m_peers.end(), added.begin(), added.end());
     std::sort(m_peers.begin(), m_peers.end(), address_less);
   } else {

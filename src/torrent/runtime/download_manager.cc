@@ -56,6 +56,16 @@ download_equal::key(DownloadWrapper* download) noexcept {
 DownloadManager::DownloadManager() = default;
 DownloadManager::~DownloadManager() = default;
 
+DownloadManager::iterator
+DownloadManager::find_or_throw(const HashString& hash) const {
+  auto itr = find(hash);
+
+  if (itr == end())
+    throw internal_error("DownloadManager::find_or_throw could not find the download.");
+
+  return itr;
+}
+
 Download
 DownloadManager::add_new(std::unique_ptr<Object> object, uint32_t tracker_key) {
   auto download = add_internal(object.get(), tracker_key, false);
