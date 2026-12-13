@@ -10,14 +10,14 @@
 #include "download/available_list.h"
 #include "download/chunk_selector.h"
 #include "download/chunk_statistics.h"
-#include "download/download_wrapper.h"
+#include "download/download_core.h"
 #include "download/peer_exchange.h"
 #include "download/stall_watch.h"
 #include "protocol/handshake_manager.h"
 #include "protocol/initial_seed.h"
 #include "protocol/peer_connection_base.h"
 #include "protocol/peer_factory.h"
-#include "torrent/download.h"
+#include "torrent/download/download.h"
 #include "torrent/exceptions.h"
 #include "torrent/throttle.h"
 #include "torrent/data/file_list.h"
@@ -50,7 +50,7 @@ DownloadMain::DownloadMain()
 
   m_info->set_load_date(ext::cast_seconds(ext::time_since_epoch()).count());
 
-  // Only set trivial values here, the rest is done in DownloadWrapper.
+  // Only set trivial values here, the rest is done in download::DownloadCore.
 
   m_delegator.slot_chunk_find() = [this](auto pc) { return m_chunk_selector->find(pc); };
   m_delegator.slot_chunk_size() = [this](auto i) { return file_list()->chunk_index_size(i); };
@@ -224,7 +224,7 @@ DownloadMain::initial_seeding_done(PeerConnectionBase* pcb) {
   // Switch to normal seeding.
   auto download = runtime::download_manager()->find_or_throw(m_info->hash());
 
-  (*download)->set_connection_type(Download::CONNECTION_SEED);
+  (*download)->set_connection_type(download::Download::CONNECTION_SEED);
   m_connection_list->slot_new_connection(&createPeerConnectionSeed);
 
   m_initial_seeding.reset();

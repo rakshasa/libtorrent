@@ -8,7 +8,7 @@
 
 #include "manager.h"
 #include "download/download_main.h"
-#include "download/download_wrapper.h"
+#include "download/download_core.h"
 #include "protocol/encryption_policy.h"
 #include "protocol/peer_connection_base.h"
 #include "torrent/download_info.h"

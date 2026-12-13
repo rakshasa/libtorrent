@@ -22,7 +22,7 @@ class ChunkStatistics;
 
 class choke_group;
 class ConnectionList;
-class DownloadWrapper;
+namespace download { class DownloadCore; }
 class HandshakeManager;
 class DownloadInfo;
 class ThrottleList;

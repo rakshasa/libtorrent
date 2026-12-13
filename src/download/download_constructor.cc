@@ -8,7 +8,7 @@
 #include <ranges>
 
 #include "manager.h"
-#include "download/download_wrapper.h"
+#include "download/download_core.h"
 #include "torrent/download_info.h"
 #include "torrent/exceptions.h"
 #include "torrent/data/file.h"

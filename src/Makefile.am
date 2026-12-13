@@ -79,8 +79,8 @@ libtorrent_other_la_SOURCES = \
 	download/download_constructor.h \
 	download/download_main.cc \
 	download/download_main.h \
-	download/download_wrapper.cc \
-	download/download_wrapper.h \
+	download/download_core.cc \
+	download/download_core.h \
 	download/peer_exchange.cc \
 	download/peer_exchange.h \
 	download/stall_watch.cc \

@@ -17,7 +17,7 @@ using ipv4_table = ext::extents<uint32_t, int>;
 
 class LIBTORRENT_EXPORT PeerList : private std::multimap<socket_address_key, std::unique_ptr<PeerInfo>> {
 public:
-  friend class DownloadWrapper;
+  friend class download::DownloadCore;
   friend class Handshake;
   friend class HandshakeManager;
   friend class ConnectionList;

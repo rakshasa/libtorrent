@@ -6,7 +6,7 @@
 #include <string_view>
 #include <torrent/common.h>
 #include <torrent/data/chunk_utils.h>
-#include <torrent/download.h>
+#include <torrent/download/download.h>
 #include <torrent/ext/linked_unordered_set.h>
 #include <torrent/hash_string.h>
 
@@ -25,8 +25,8 @@ DownloadManager* download_manager() LIBTORRENT_EXPORT;
 struct LIBTORRENT_EXPORT download_hash {
   using is_transparent = void;
 
-  size_t              operator()(const std::unique_ptr<DownloadWrapper>& download) const noexcept;
-  size_t              operator()(DownloadWrapper* download) const noexcept;
+  size_t              operator()(const std::shared_ptr<download::DownloadCore>& download) const noexcept;
+  size_t              operator()(download::DownloadCore* download) const noexcept;
   size_t              operator()(const HashString& hash) const noexcept;
   size_t              operator()(const std::string& hash) const noexcept;
 };
@@ -38,13 +38,13 @@ struct LIBTORRENT_EXPORT download_equal {
   bool                operator()(L&& lhs, R&& rhs) const noexcept;
 
 private:
-  static std::string_view key(const std::unique_ptr<DownloadWrapper>& download) noexcept;
-  static std::string_view key(DownloadWrapper* download) noexcept;
+  static std::string_view key(const std::shared_ptr<download::DownloadCore>& download) noexcept;
+  static std::string_view key(download::DownloadCore* download) noexcept;
   static std::string_view key(const HashString& hash) noexcept;
   static std::string_view key(const std::string& hash) noexcept;
 };
 
-using download_manager_set = ext::linked_unordered_set<std::unique_ptr<DownloadWrapper>, download_hash, download_equal>;
+using download_manager_set = ext::linked_unordered_set<std::shared_ptr<download::DownloadCore>, download_hash, download_equal>;
 
 class LIBTORRENT_EXPORT DownloadManager : private download_manager_set {
 public:
@@ -59,15 +59,15 @@ public:
 
   iterator            find_or_throw(const HashString& hash) const;
 
-  Download            add_new(std::unique_ptr<Object> object, uint32_t tracker_key);
-  Download            add_session(std::unique_ptr<Object> object, uint32_t tracker_key);
+  download::Download  add_new(std::unique_ptr<Object> object, uint32_t tracker_key);
+  download::Download  add_session(std::unique_ptr<Object> object, uint32_t tracker_key);
 
-  void                remove(Download download);
+  void                remove(download::Download download);
 
   chunk_info_result   find_with_chunk_address(void* address) const;
 
-  uint32_t            priority(Download download) const;
-  void                set_priority(Download download, uint32_t priority);
+  uint32_t            priority(download::Download download) const;
+  void                set_priority(download::Download download, uint32_t priority);
 
 protected:
   // friend struct std::default_delete<DownloadManager>;
@@ -77,26 +77,48 @@ protected:
   DownloadManager();
   ~DownloadManager();
 
-  DownloadWrapper*    back();
+  std::shared_ptr<download::DownloadCore> back();
 
-  void                insert(std::unique_ptr<DownloadWrapper>& download);
-  void                erase(DownloadWrapper* download);
+  void                insert(const std::shared_ptr<download::DownloadCore>& download);
+  void                erase(download::DownloadCore* download);
   void                clear();
   iterator            next_tick_start();
 
 private:
-  Download            add_internal(Object* object, uint32_t tracker_key, bool is_session);
+  download::Download  add_internal(Object* object, uint32_t tracker_key, bool is_session);
 
   iterator            m_tick_start{};
 };
 
-inline size_t download_hash::operator()(const std::unique_ptr<DownloadWrapper>& download) const noexcept { return (*this)(download.get()); }
-inline size_t download_hash::operator()(const HashString& hash) const noexcept                           { return std::hash<std::string_view>{}(std::string_view(hash.data(), hash.size())); }
-inline size_t download_hash::operator()(const std::string& hash) const noexcept                          { return std::hash<std::string_view>{}(hash); }
+inline size_t
+download_hash::operator()(const std::shared_ptr<download::DownloadCore>& download) const noexcept {
+  return (*this)(download.get());
+}
 
-inline std::string_view download_equal::key(const std::unique_ptr<DownloadWrapper>& download) noexcept { return key(download.get()); }
-inline std::string_view download_equal::key(const HashString& hash) noexcept                           { return std::string_view(hash.data(), hash.size()); }
-inline std::string_view download_equal::key(const std::string& hash) noexcept                          { return hash; }
+inline size_t
+download_hash::operator()(const HashString& hash) const noexcept {
+  return std::hash<std::string_view>{}(std::string_view(hash.data(), hash.size()));
+}
+
+inline size_t
+download_hash::operator()(const std::string& hash) const noexcept {
+  return std::hash<std::string_view>{}(hash);
+}
+
+inline std::string_view
+download_equal::key(const std::shared_ptr<download::DownloadCore>& download) noexcept {
+  return key(download.get());
+}
+
+inline std::string_view
+download_equal::key(const HashString& hash) noexcept {
+  return std::string_view(hash.data(), hash.size());
+}
+
+inline std::string_view
+download_equal::key(const std::string& hash) noexcept {
+  return hash;
+}
 
 template <typename L, typename R>
 inline bool
@@ -104,7 +126,10 @@ download_equal::operator()(L&& lhs, R&& rhs) const noexcept {
   return key(lhs) == key(rhs);
 }
 
-inline DownloadWrapper* DownloadManager::back() { return base_type::back().get(); }
+inline std::shared_ptr<download::DownloadCore>
+DownloadManager::back() {
+  return base_type::back();
+}
 
 } // namespace torrent::runtime
 

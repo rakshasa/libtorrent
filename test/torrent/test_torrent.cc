@@ -12,11 +12,11 @@
 
 #include "manager.h"
 #include "data/chunk_list.h"
-#include "download/download_wrapper.h"
+#include "download/download_core.h"
 #include "protocol/handshake_manager.h"
 #include "torrent/data/file.h"
 #include "torrent/data/file_list.h"
-#include "torrent/download.h"
+#include "torrent/download/download.h"
 #include "torrent/download_info.h"
 #include "torrent/exceptions.h"
 #include "torrent/object.h"
@@ -72,7 +72,7 @@ struct scoped_download {
       downloads()->remove(download);
   }
 
-  torrent::Download download;
+  torrent::download::Download download;
 };
 
 } // namespace
@@ -113,6 +113,7 @@ test_torrent::test_cleanup_removes_downloads() {
 
   // An open download whose chunk is queued for hashing on the disk thread.
   auto download = downloads()->add_new(create_metafile("data", 4), 0);
+  auto lifetime = download.lifetime();
   download.file_list()->set_root_dir(root_dir);
   download.open();
 
@@ -136,6 +137,7 @@ test_torrent::test_cleanup_removes_downloads() {
 
   // The downloads are still registered, so cleanup() has to remove them itself.
   CPPUNIT_ASSERT_NO_THROW(torrent::cleanup());
+  CPPUNIT_ASSERT(lifetime.expired());
 
   std::remove(data_path.c_str());
   ::rmdir(root_dir);
@@ -143,6 +145,17 @@ test_torrent::test_cleanup_removes_downloads() {
   // Bring the library up again for tearDown().
   torrent::initialize_main_thread();
   torrent::initialize();
+}
+
+void
+test_torrent::test_download_lifetime() {
+  auto download = downloads()->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '1')), 0);
+  auto retained = download;
+  auto lifetime = retained.lifetime();
+
+  CPPUNIT_ASSERT(!lifetime.expired());
+  downloads()->remove(download);
+  CPPUNIT_ASSERT(lifetime.expired());
 }
 
 void
@@ -190,7 +203,7 @@ test_torrent::test_meta_download_trust_and_name() {
   scoped_download added{downloads()->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '5')), 0)};
   auto reloaded = std::make_unique<torrent::Object>(*added.download.bencode());
   downloads()->remove(added.download);
-  added.download = torrent::Download();
+  added.download = torrent::download::Download();
 
   CPPUNIT_ASSERT_THROW(downloads()->add_new(std::make_unique<torrent::Object>(*reloaded), 0), torrent::input_error);
   added.download = downloads()->add_session(std::move(reloaded), 0);
@@ -223,7 +236,7 @@ test_torrent::test_download_add_zero_info_hash() {
   };
 
   for (const auto& [uri, hash] : valid_magnets) {
-    torrent::Download download;
+    torrent::download::Download download;
 
     CPPUNIT_ASSERT_NO_THROW_MESSAGE(uri, download = downloads()->add_new(create_magnet(uri), 0));
     CPPUNIT_ASSERT_MESSAGE(uri, download.info()->hash().str() == hash);
@@ -240,7 +253,7 @@ test_torrent::test_download_find_unknown_hash() {
   CPPUNIT_ASSERT(downloads()->find(hash)->get() == added.download.ptr());
 
   downloads()->remove(added.download);
-  added.download = torrent::Download();
+  added.download = torrent::download::Download();
 
   CPPUNIT_ASSERT(downloads()->find(hash) == downloads()->end());
   CPPUNIT_ASSERT(downloads()->find(std::string(20, '\x44')) == downloads()->end());
@@ -292,16 +305,16 @@ test_torrent::test_download_manager_order() {
   CPPUNIT_ASSERT(download_manager->find(std::string(19, '\0') + '\x01')->get() == binary.download.ptr());
 
   download_manager->remove(second.download);
-  second.download = torrent::Download();
+  second.download = torrent::download::Download();
   CPPUNIT_ASSERT(download_manager->find(std::string(20, '\x22')) == download_manager->end());
   second.download = download_manager->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '2')), 0);
 
   CPPUNIT_ASSERT_EQUAL(size_t(4), download_manager->size());
   auto itr = download_manager->begin();
-  CPPUNIT_ASSERT(torrent::Download((itr++)->get()).ptr() == first.download.ptr());
-  CPPUNIT_ASSERT(torrent::Download((itr++)->get()).ptr() == third.download.ptr());
-  CPPUNIT_ASSERT(torrent::Download((itr++)->get()).ptr() == binary.download.ptr());
-  CPPUNIT_ASSERT(torrent::Download(itr->get()).ptr() == second.download.ptr());
+  CPPUNIT_ASSERT((itr++)->get() == first.download.ptr());
+  CPPUNIT_ASSERT((itr++)->get() == third.download.ptr());
+  CPPUNIT_ASSERT((itr++)->get() == binary.download.ptr());
+  CPPUNIT_ASSERT(itr->get() == second.download.ptr());
 }
 
 void
@@ -327,7 +340,7 @@ test_torrent::test_runtime_download_manager() {
 
   auto session = std::make_unique<torrent::Object>(*download.bencode());
   download_manager->remove(download);
-  guard.download = torrent::Download();
+  guard.download = torrent::download::Download();
   CPPUNIT_ASSERT(download_manager->find(hash) == download_manager->end());
   CPPUNIT_ASSERT_THROW(download_manager->find_or_throw(*torrent::HashString::cast_from(hash)), torrent::internal_error);
 
@@ -351,7 +364,7 @@ test_torrent::test_download_handshake_lookup() {
   CPPUNIT_ASSERT(handshake_manager->download_info_obfuscated(missing.data()) == nullptr);
 
   downloads()->remove(guard.download);
-  guard.download = torrent::Download();
+  guard.download = torrent::download::Download();
 
   CPPUNIT_ASSERT(handshake_manager->download_info(hash.data()) == nullptr);
   CPPUNIT_ASSERT(handshake_manager->download_info_obfuscated(obfuscated.data()) == nullptr);

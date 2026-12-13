@@ -14,7 +14,7 @@ namespace torrent {
 class ChunkManager;
 class Content;
 class download_data;
-class DownloadWrapper;
+namespace download { class DownloadCore; }
 class FileList;
 
 class ChunkList : private std::vector<ChunkListNode> {

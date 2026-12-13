@@ -8,7 +8,7 @@
 #include "data/chunk_manager.h"
 #include "data/hash_torrent.h"
 #include "download/download_main.h"
-#include "download/download_wrapper.h"
+#include "download/download_core.h"
 #include "net/listen.h"
 #include "protocol/handshake_manager.h"
 #include "torrent/throttle.h"
@@ -85,7 +85,7 @@ Manager::cleanup() {
 }
 
 void
-Manager::initialize_download(std::unique_ptr<DownloadWrapper> download) {
+Manager::initialize_download(std::shared_ptr<download::DownloadCore> download) {
   auto* d = download.get();
   d->main()->slot_count_handshakes([this](DownloadMain* download) {
       return m_handshake_manager->size_info(download);
@@ -117,7 +117,7 @@ Manager::cleanup_downloads() {
   auto* download_manager = runtime::download_manager();
 
   while (!download_manager->empty())
-    download_manager->remove(Download(download_manager->back()));
+    download_manager->remove(download::Download(download_manager->back()));
 }
 
 void

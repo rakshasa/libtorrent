@@ -29,6 +29,8 @@ libtorrent_torrent_la_SOURCES = \
 	download/choke_group.h \
 	download/choke_queue.cc \
 	download/choke_queue.h \
+	download/download.cc \
+	download/download.h \
 	download/group_entry.h \
 	download/resource_manager.cc \
 	download/resource_manager.h \
@@ -143,8 +145,6 @@ libtorrent_torrent_la_SOURCES = \
 	bitfield.cc \
 	bitfield.h \
 	common.h \
-	download.cc \
-	download.h \
 	download_info.h \
 	exceptions.cc \
 	exceptions.h \
@@ -186,6 +186,7 @@ libtorrent_torrent_download_includedir = $(includedir)/torrent/download
 libtorrent_torrent_download_include_HEADERS = \
 	download/choke_group.h \
 	download/choke_queue.h \
+	download/download.h \
 	download/group_entry.h \
 	download/resource_manager.h \
 	download/types.h
@@ -273,7 +274,6 @@ libtorrent_torrent_includedir = $(includedir)/torrent
 libtorrent_torrent_include_HEADERS = \
 	bitfield.h \
 	common.h \
-	download.h \
 	download_info.h \
 	exceptions.h \
 	hash_string.h \

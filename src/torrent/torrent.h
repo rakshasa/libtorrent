@@ -4,7 +4,6 @@
 #include <list>
 #include <string>
 #include <torrent/common.h>
-#include <torrent/download.h>
 
 namespace torrent {
 

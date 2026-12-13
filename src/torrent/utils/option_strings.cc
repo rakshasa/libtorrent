@@ -3,7 +3,7 @@
 #include <array>
 #include <cstring>
 
-#include "torrent/download.h"
+#include "torrent/download/download.h"
 #include "torrent/exceptions.h"
 #include "torrent/object.h"
 #include "torrent/download/choke_group.h"
@@ -25,10 +25,10 @@ struct option_pair {
 };
 
 constexpr option_pair option_list_connection_type[] = {
-  { "leech",        Download::CONNECTION_LEECH },
-  { "seed",         Download::CONNECTION_SEED },
-  { "initial_seed", Download::CONNECTION_INITIAL_SEED },
-  { "metadata",     Download::CONNECTION_METADATA },
+  { "leech",        download::Download::CONNECTION_LEECH },
+  { "seed",         download::Download::CONNECTION_SEED },
+  { "initial_seed", download::Download::CONNECTION_INITIAL_SEED },
+  { "metadata",     download::Download::CONNECTION_METADATA },
   { NULL, 0 }
 };
 

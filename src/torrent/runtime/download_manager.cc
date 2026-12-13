@@ -13,7 +13,7 @@
 #include "data/chunk_manager.h"
 #include "download/download_constructor.h"
 #include "download/download_main.h"
-#include "download/download_wrapper.h"
+#include "download/download_core.h"
 #include "protocol/peer_factory.h"
 #include "torrent/data/file.h"
 #include "torrent/download/resource_manager.h"
@@ -22,6 +22,7 @@
 #include "torrent/object.h"
 #include "torrent/object_stream.h"
 #include "torrent/peer/connection_list.h"
+#include "torrent/utils/functional.h"
 
 namespace torrent::runtime {
 
@@ -44,12 +45,12 @@ generate_random(size_t length) {
 } // namespace
 
 size_t
-download_hash::operator()(DownloadWrapper* download) const noexcept {
+download_hash::operator()(download::DownloadCore* download) const noexcept {
   return (*this)(download->info()->hash());
 }
 
 std::string_view
-download_equal::key(DownloadWrapper* download) noexcept {
+download_equal::key(download::DownloadCore* download) noexcept {
   return key(download->info()->hash());
 }
 
@@ -66,26 +67,28 @@ DownloadManager::find_or_throw(const HashString& hash) const {
   return itr;
 }
 
-Download
+download::Download
 DownloadManager::add_new(std::unique_ptr<Object> object, uint32_t tracker_key) {
   auto download = add_internal(object.get(), tracker_key, false);
   object.release();
   return download;
 }
 
-Download
+download::Download
 DownloadManager::add_session(std::unique_ptr<Object> object, uint32_t tracker_key) {
   auto download = add_internal(object.get(), tracker_key, true);
   object.release();
   return download;
 }
 
-Download
+download::Download
 DownloadManager::add_internal(Object* object, uint32_t tracker_key, bool is_session) {
   if (object == nullptr)
     throw input_error("Cannot add a null torrent object.");
 
-  auto download = std::make_unique<DownloadWrapper>();
+  auto download = std::make_shared<download::DownloadCore>();
+
+  auto rollback = utils::scope_guard([&] { download->cleanup(); });
 
   DownloadConstructor ctor;
 
@@ -122,23 +125,35 @@ DownloadManager::add_internal(Object* object, uint32_t tracker_key, bool is_sess
 
   download->main()->connection_list()->slot_new_connection(&createPeerConnectionDefault);
 
-  auto* result = download.get();
+  manager->initialize_download(download);
+  download->set_bencode(object);
+  rollback.reset();
 
-  manager->initialize_download(std::move(download));
-  result->set_bencode(object);
-
-  return Download(result);
+  return download::Download(download);
 }
 
 void
-DownloadManager::remove(Download download) {
+DownloadManager::remove(download::Download download) {
   auto* d = download.ptr();
 
+  if (d == nullptr)
+    throw internal_error("Tried to remove an invalid download.");
+
+  auto itr = find(d);
+
+  if (itr == end() || itr->get() != d)
+    throw internal_error("Tried to remove a torrent that doesn't exist");
+
+  if (d->lifetime().expired())
+    throw internal_error("Tried to remove a torrent that is already being removed.");
+
+  d->release_lifetime();
   d->main()->stop();
   d->close();
 
   manager->resource_manager()->erase(d->main());
   manager->chunk_manager()->erase(d->main()->chunk_list());
+  d->cleanup();
 
   erase(d);
 }
@@ -154,7 +169,7 @@ DownloadManager::find_with_chunk_address(void* address) const {
 
     chunk_info_result ci;
 
-    ci.download     = Download(download.get());
+    ci.download     = download::Download(download);
     ci.chunk_index  = result.first->index();
     ci.chunk_offset = result.second->position() + std::distance(result.second->chunk().begin(), static_cast<char*>(address));
     ci.file_path    = result.second->file()->frozen_path().c_str();
@@ -167,7 +182,7 @@ DownloadManager::find_with_chunk_address(void* address) const {
 }
 
 uint32_t
-DownloadManager::priority(Download download) const {
+DownloadManager::priority(download::Download download) const {
   auto itr = manager->resource_manager()->find(download.ptr()->main());
 
   if (itr == manager->resource_manager()->end())
@@ -177,7 +192,7 @@ DownloadManager::priority(Download download) const {
 }
 
 void
-DownloadManager::set_priority(Download download, uint32_t priority) {
+DownloadManager::set_priority(download::Download download, uint32_t priority) {
   auto itr = manager->resource_manager()->find(download.ptr()->main());
 
   if (itr == manager->resource_manager()->end())
@@ -190,13 +205,13 @@ DownloadManager::set_priority(Download download, uint32_t priority) {
 }
 
 void
-DownloadManager::insert(std::unique_ptr<DownloadWrapper>& download) {
-  if (!base_type::insert_back(std::move(download)))
+DownloadManager::insert(const std::shared_ptr<download::DownloadCore>& download) {
+  if (!base_type::insert_back(download))
     throw internal_error("Could not add torrent as it already exists.");
 }
 
 void
-DownloadManager::erase(DownloadWrapper* download) {
+DownloadManager::erase(download::DownloadCore* download) {
   auto itr = base_type::find(download);
 
   if (itr == end() || itr->get() != download)
@@ -212,7 +227,9 @@ DownloadManager::erase(DownloadWrapper* download) {
 
 void
 DownloadManager::clear() {
-  base_type::clear();
+  if (!empty())
+    throw internal_error("Tried to clear downloads without cleanup.");
+
   m_tick_start = end();
 }
 
