@@ -2,8 +2,8 @@
 
 #include "download/download_main.h"
 
+#include <algorithm>
 #include <cassert>
-#include <cstring>
 
 #include "manager.h"
 #include "data/chunk_list.h"
@@ -11,8 +11,8 @@
 #include "download/chunk_selector.h"
 #include "download/chunk_statistics.h"
 #include "download/download_wrapper.h"
+#include "download/peer_exchange.h"
 #include "download/stall_watch.h"
-#include "protocol/extensions.h"
 #include "protocol/handshake_manager.h"
 #include "protocol/initial_seed.h"
 #include "protocol/peer_connection_base.h"
@@ -39,13 +39,14 @@
 namespace torrent {
 
 DownloadMain::DownloadMain()
-  : m_info(new DownloadInfo),
-    m_tracker_list(new TrackerList),
+  : m_info(std::make_unique<DownloadInfo>()),
+    m_tracker_list(std::make_unique<TrackerList>()),
 
-    m_chunkList(new ChunkList),
-    m_chunkSelector(new ChunkSelector(file_list()->mutable_data())),
-    m_chunkStatistics(new ChunkStatistics),
-    m_connectionList(new ConnectionList(this)) {
+    m_chunkList(std::make_unique<ChunkList>()),
+    m_chunkSelector(std::make_unique<ChunkSelector>(file_list()->mutable_data())),
+    m_chunkStatistics(std::make_unique<ChunkStatistics>()),
+    m_connectionList(std::make_unique<ConnectionList>(this)),
+    m_pex(std::make_unique<download::PeerExchange>(info(), connection_list(), peer_list())) {
 
   m_info->set_load_date(ext::cast_seconds(ext::time_since_epoch()).count());
 
@@ -80,21 +81,18 @@ DownloadMain::~DownloadMain() {
 
   assert(m_info->size_pex() == 0 && "DownloadMain::~DownloadMain(): m_info->size_pex() != 0.");
 
-  delete m_tracker_list;
-  delete m_connectionList;
-
-  delete m_chunkStatistics;
-  delete m_chunkList;
-  delete m_chunkSelector;
-  delete m_info;
-
-  m_ut_pex_delta.clear();
-  m_ut_pex_initial.clear();
+  m_tracker_list.reset();
+  m_connectionList.reset();
+  m_pex.reset();
+  m_chunkStatistics.reset();
+  m_chunkList.reset();
+  m_chunkSelector.reset();
+  m_info.reset();
 }
 
 void
 DownloadMain::post_initialize() {
-  auto tc = std::make_shared<TrackerController>(m_tracker_list);
+  auto tc = std::make_shared<TrackerController>(m_tracker_list.get());
 
   m_tracker_list->slot_success()          = [tc](const auto& t, auto al)         { return tc->receive_success(t, al); };
   m_tracker_list->slot_failure()          = [tc](const auto& t, const auto& str) { tc->receive_failure(t, str); };
@@ -246,11 +244,6 @@ DownloadMain::initial_seeding_done(PeerConnectionBase* pcb) {
   throw close_connection();
 }
 
-bool
-DownloadMain::want_pex_msg() {
-  return m_info->is_pex_active() && m_peerList.available_list()->want_more();
-}
-
 void
 DownloadMain::update_endgame() {
   if (!m_delegator.get_aggressive() &&
@@ -376,130 +369,6 @@ DownloadMain::receive_tracker_request() {
   }
 
   m_tracker_controller.start_requesting();
-}
-
-static bool
-SocketAddressCompact_less(const SocketAddressCompact& a, const SocketAddressCompact& b) {
-  return (a.addr < b.addr) || ((a.addr == b.addr) && (a.port < b.port));
-}
-
-void
-DownloadMain::do_peer_exchange() {
-  if (!info()->is_active())
-    throw internal_error("DownloadMain::do_peer_exchange called on inactive download.");
-
-  // Check whether we should tell the peers to stop/start sending PEX
-  // messages.
-  int togglePex = 0;
-
-  if (!m_info->is_pex_active() &&
-      m_connectionList->size() < m_connectionList->min_size() / 2 &&
-      m_peerList.available_list()->size() < m_peerList.available_list()->max_size() / 4) {
-    m_info->set_flags(DownloadInfo::flag_pex_active);
-
-    // Only enable PEX if we don't have max_size_pex set to zero.
-    if (m_info->size_pex() < m_info->max_size_pex())
-      togglePex = protocol::StateUp::PEX_ENABLE;
-
-  } else if (m_info->is_pex_active() &&
-             m_connectionList->size() >= m_connectionList->min_size()) {
-//              m_peerList.available_list()->size() >= m_peerList.available_list()->max_size() / 2) {
-    togglePex = protocol::StateUp::PEX_DISABLE;
-    m_info->unset_flags(DownloadInfo::flag_pex_active);
-  }
-
-  // Return if we don't really want to do anything?
-
-  ProtocolExtension::PEXList current;
-
-  for (auto& connection : *m_connectionList) {
-    auto pcb = connection->m_ptr();
-    auto sa  = pcb->peer_info()->socket_address();
-
-    // Still using the old buffer? Make a copy in this rare case. Both pex buffers are freed at
-    // the end of this function, so the copy has to happen before any continue below.
-    DataBuffer* message = pcb->extension_message();
-
-    if (!message->empty() && (message->data() == m_ut_pex_initial.data() || message->data() == m_ut_pex_delta.data())) {
-      auto buffer = new char[message->length()];
-      memcpy(buffer, message->data(), message->length());
-      message->set(buffer, buffer + message->length(), true);
-    }
-
-    if (pcb->peer_info()->listen_port() != 0 && sa->sa_family == AF_INET) {
-      // The reinterpret_cast requires const in push_back, while not in emplace_back.
-      //
-      // Might be the cause of corrupt address values in rtorrent-docker tests.
-      // current.emplace_back(reinterpret_cast<sockaddr_in*>(&sa)->sin_addr.s_addr, htons(pcb->peer_info()->listen_port()));
-      current.push_back(SocketAddressCompact(reinterpret_cast<const sockaddr_in*>(sa)->sin_addr.s_addr, htons(pcb->peer_info()->listen_port())));
-    }
-
-    if (!pcb->extensions()->is_remote_supported(ProtocolExtension::UT_PEX))
-      continue;
-
-    if (togglePex == protocol::StateUp::PEX_ENABLE) {
-      pcb->set_peer_exchange(true);
-
-      if (m_info->size_pex() >= m_info->max_size_pex())
-        togglePex = 0;
-
-    } else if (!pcb->extensions()->is_local_enabled(ProtocolExtension::UT_PEX)) {
-      continue;
-
-    } else if (togglePex == protocol::StateUp::PEX_DISABLE) {
-      pcb->set_peer_exchange(false);
-
-      continue;
-    }
-
-    pcb->do_peer_exchange();
-  }
-
-  std::sort(current.begin(), current.end(), SocketAddressCompact_less);
-
-  ProtocolExtension::PEXList added;
-  added.reserve(current.size());
-  std::set_difference(current.begin(), current.end(), m_ut_pex_list.begin(), m_ut_pex_list.end(), std::back_inserter(added), SocketAddressCompact_less);
-
-  ProtocolExtension::PEXList removed;
-  removed.reserve(m_ut_pex_list.size());
-  std::set_difference(m_ut_pex_list.begin(), m_ut_pex_list.end(), current.begin(), current.end(), std::back_inserter(removed), SocketAddressCompact_less);
-
-  if (current.size() > torrent::DownloadInfo::max_size_pex_list()) {
-    // This test is only correct as long as we have a constant max
-    // size.
-    if (added.size() < current.size() - torrent::DownloadInfo::max_size_pex_list())
-      throw internal_error("DownloadMain::do_peer_exchange() added.size() < current.size() - m_info->max_size_pex_list().");
-
-    // Randomize this:
-    added.erase(added.end() - (current.size() - torrent::DownloadInfo::max_size_pex_list()), added.end());
-
-    // Create the new m_ut_pex_list by removing any 'removed'
-    // addresses from the original list and then adding the new
-    // addresses.
-    m_ut_pex_list.erase(
-      std::set_difference(
-        m_ut_pex_list.begin(), m_ut_pex_list.end(), removed.begin(), removed.end(), m_ut_pex_list.begin(), SocketAddressCompact_less),
-      m_ut_pex_list.end());
-    m_ut_pex_list.insert(m_ut_pex_list.end(), added.begin(), added.end());
-
-    std::sort(m_ut_pex_list.begin(), m_ut_pex_list.end(), SocketAddressCompact_less);
-
-  } else {
-    m_ut_pex_list.swap(current);
-  }
-
-  current.clear();
-  m_ut_pex_delta.clear();
-
-  // If no peers were added or removed, the initial message is still correct and
-  // the delta message stays emptied. Otherwise generate the appropriate messages.
-  if (!added.empty() || !m_ut_pex_list.empty()) {
-    m_ut_pex_delta = ProtocolExtension::generate_ut_pex_message(added, removed);
-
-    m_ut_pex_initial.clear();
-    m_ut_pex_initial = ProtocolExtension::generate_ut_pex_message(m_ut_pex_list, current);
-  }
 }
 
 void

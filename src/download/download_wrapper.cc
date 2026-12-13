@@ -6,6 +6,7 @@
 #include "data/hash_queue.h"
 #include "data/hash_torrent.h"
 #include "download/chunk_selector.h"
+#include "download/peer_exchange.h"
 #include "protocol/handshake_manager.h"
 #include "protocol/peer_connection_base.h"
 #include "torrent/data/file.h"
@@ -263,18 +264,8 @@ DownloadWrapper::receive_tick(uint32_t ticks) {
 
   // Every 2 minutes.
   if (ticks % 4 == 0) {
-    if (info()->is_active()) {
-      if (info()->is_pex_enabled()) {
-        m_main->do_peer_exchange();
-
-      // If PEX was disabled since the last peer exchange, deactivate it now.
-      } else if (info()->is_pex_active()) {
-        info()->unset_flags(DownloadInfo::flag_pex_active);
-
-        for (auto& connection : *m_main->connection_list())
-          connection->m_ptr()->set_peer_exchange(false);
-      }
-    }
+    if (info()->is_active())
+      m_main->pex()->receive_tick();
 
     for (auto itr = m_main->connection_list()->begin(); itr != m_main->connection_list()->end();) {
       int flags = (*itr)->m_ptr()->receive_keepalive();

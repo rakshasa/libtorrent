@@ -8,6 +8,7 @@
 #include "data/chunk_list.h"
 #include "download/chunk_statistics.h"
 #include "download/download_main.h"
+#include "download/peer_exchange.h"
 #include "protocol/encryption_info.h"
 #include "protocol/extensions.h"
 #include "torrent/data/block.h"
@@ -956,7 +957,7 @@ PeerConnectionBase::send_pex_message() {
     m_up.clear_pending_pex_toggle();
 
   } else if (m_up.has_pending_pex_exchange() && m_extensions->id(ProtocolExtension::UT_PEX)) {
-    const DataBuffer& pexMessage = m_download->get_ut_pex(m_extensions->is_initial_pex());
+    const DataBuffer& pexMessage = m_download->pex()->message(m_extensions->is_initial_pex());
     m_extensions->clear_initial_pex();
 
     m_up.clear_pending_pex_exchange();
