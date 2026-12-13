@@ -3,6 +3,7 @@
 
 #include "data/chunk_handle.h"
 #include "download_main.h"
+#include "torrent/object.h"
 
 namespace torrent {
 

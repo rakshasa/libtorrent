@@ -2,13 +2,12 @@
 #define LIBTORRENT_DOWNLOAD_MAIN_H
 
 #include <deque>
+#include <functional>
 #include <memory>
 #include <utility>
 
 #include "data/chunk_handle.h"
 #include "download/delegator.h"
-#include "net/address_list.h"
-#include "net/data_buffer.h"
 #include "torrent/data/file_list.h"
 #include "torrent/download/group_entry.h"
 #include "torrent/peer/peer_list.h"
@@ -29,11 +28,11 @@ class DownloadInfo;
 class ThrottleList;
 class InitialSeeding;
 class StallWatch;
+namespace download { class PeerExchange; }
 
 class DownloadMain {
 public:
   using have_queue_type = std::deque<std::pair<std::chrono::microseconds, uint32_t>>;
-  using pex_list        = std::vector<SocketAddressCompact>;
 
   DownloadMain();
   ~DownloadMain();
@@ -53,26 +52,27 @@ public:
   void                     set_choke_group(class choke_group* grp) { m_choke_group = grp; }
 
   tracker::TrackerControllerWrapper tracker_controller()           { return m_tracker_controller; }
-  TrackerList*                      tracker_list()                 { return m_tracker_list; }
+  TrackerList*                      tracker_list();
 
-  DownloadInfo*       info()                                     { return m_info; }
+  DownloadInfo*       info();
 
   // Only retrieve writable chunks when the download is active.
-  ChunkList*          chunk_list()                               { return m_chunkList; }
-  ChunkSelector*      chunk_selector()                           { return m_chunkSelector; }
-  ChunkStatistics*    chunk_statistics()                         { return m_chunkStatistics; }
+  ChunkList*          chunk_list();
+  ChunkSelector*      chunk_selector();
+  ChunkStatistics*    chunk_statistics();
 
   Delegator*          delegator()                                { return &m_delegator; }
 
-  have_queue_type*    have_queue()                               { return &m_haveQueue; }
+  have_queue_type*    have_queue()                               { return &m_have_queue; }
 
   InitialSeeding*     initial_seeding()                          { return m_initial_seeding.get(); }
   bool                start_initial_seeding();
   void                initial_seeding_done(PeerConnectionBase* pcb);
 
-  ConnectionList*     connection_list()                          { return m_connectionList; }
-  FileList*           file_list()                                { return &m_fileList; }
-  PeerList*           peer_list()                                { return &m_peerList; }
+  ConnectionList*     connection_list();
+  FileList*           file_list()                                { return &m_file_list; }
+  PeerList*           peer_list()                                { return &m_peer_list; }
+  auto*               peer_exchange();
 
   ThrottleList*       upload_throttle()                          { return m_upload_throttle; }
   void                set_upload_throttle(ThrottleList* t)       { m_upload_throttle = t; }
@@ -82,10 +82,6 @@ public:
 
   group_entry*        up_group_entry()                           { return &m_up_group_entry; }
   group_entry*        down_group_entry()                         { return &m_down_group_entry; }
-
-  DataBuffer          get_ut_pex(bool initial)                   { return (initial ? m_ut_pex_initial : m_ut_pex_delta).clone(); }
-
-  bool                want_pex_msg();
 
   void                set_metadata_size(size_t s);
 
@@ -120,8 +116,6 @@ public:
   void                receive_tracker_success();
   void                receive_tracker_request();
 
-  void                do_peer_exchange();
-
   void                update_endgame();
 
   auto&               delay_download_done()       { return m_delay_download_done; }
@@ -131,32 +125,30 @@ public:
   auto&               delay_disconnect_peers()    { return m_delay_disconnect_peers; }
 
 private:
-  DownloadInfo*       m_info;
+  std::unique_ptr<DownloadInfo> m_info;
 
   tracker::TrackerControllerWrapper m_tracker_controller;
-  TrackerList*                      m_tracker_list;
+  std::unique_ptr<TrackerList>      m_tracker_list;
 
   class choke_group*  m_choke_group{};
 
   group_entry         m_up_group_entry;
   group_entry         m_down_group_entry;
 
-  ChunkList*          m_chunkList;
-  ChunkSelector*      m_chunkSelector;
-  ChunkStatistics*    m_chunkStatistics;
+  FileList                         m_file_list;
+  std::unique_ptr<ChunkList>       m_chunk_list;
+  std::unique_ptr<ChunkSelector>   m_chunk_selector;
+  std::unique_ptr<ChunkStatistics> m_chunk_statistics;
 
   Delegator           m_delegator;
-  have_queue_type     m_haveQueue;
+  have_queue_type     m_have_queue;
   std::unique_ptr<InitialSeeding> m_initial_seeding;
   std::unique_ptr<StallWatch>     m_stall_watch;
 
-  ConnectionList*     m_connectionList;
-  FileList            m_fileList;
-  PeerList            m_peerList;
+  std::unique_ptr<ConnectionList> m_connection_list;
+  PeerList            m_peer_list;
 
-  DataBuffer          m_ut_pex_delta;
-  DataBuffer          m_ut_pex_initial;
-  pex_list            m_ut_pex_list;
+  std::unique_ptr<download::PeerExchange> m_peer_exchange;
 
   ThrottleList*       m_upload_throttle{};
   ThrottleList*       m_download_throttle{};
@@ -174,6 +166,14 @@ private:
   system::SchedulerEntry     m_delay_disconnect_peers;
   system::SchedulerEntry     m_task_tracker_request;
 };
+
+inline TrackerList*            DownloadMain::tracker_list()     { return m_tracker_list.get(); }
+inline DownloadInfo*           DownloadMain::info()             { return m_info.get(); }
+inline ChunkList*              DownloadMain::chunk_list()       { return m_chunk_list.get(); }
+inline ChunkSelector*          DownloadMain::chunk_selector()   { return m_chunk_selector.get(); }
+inline ChunkStatistics*        DownloadMain::chunk_statistics() { return m_chunk_statistics.get(); }
+inline ConnectionList*         DownloadMain::connection_list()  { return m_connection_list.get(); }
+inline auto*                   DownloadMain::peer_exchange()    { return m_peer_exchange.get(); }
 
 } // namespace torrent
 

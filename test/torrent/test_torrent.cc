@@ -315,6 +315,7 @@ test_torrent::test_runtime_download_manager() {
   CPPUNIT_ASSERT(download.is_valid());
   CPPUNIT_ASSERT(download_manager->find(hash) != download_manager->end());
   CPPUNIT_ASSERT(download_manager->find(hash)->get() == download.ptr());
+  CPPUNIT_ASSERT(download_manager->find_or_throw(download.info()->hash())->get() == download.ptr());
   CPPUNIT_ASSERT(download_manager->find(std::string(19, '\x77')) == download_manager->end());
   CPPUNIT_ASSERT_THROW(download_manager->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '7')), 0), torrent::input_error);
   CPPUNIT_ASSERT_THROW(download_manager->add_new(nullptr, 0), torrent::input_error);
@@ -328,6 +329,7 @@ test_torrent::test_runtime_download_manager() {
   download_manager->remove(download);
   guard.download = torrent::Download();
   CPPUNIT_ASSERT(download_manager->find(hash) == download_manager->end());
+  CPPUNIT_ASSERT_THROW(download_manager->find_or_throw(*torrent::HashString::cast_from(hash)), torrent::internal_error);
 
   guard.download = download_manager->add_session(std::move(session), 0);
   CPPUNIT_ASSERT(download_manager->find(hash) != download_manager->end());
