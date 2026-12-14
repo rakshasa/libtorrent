@@ -50,8 +50,8 @@ DownloadMain::DownloadMain(download::DownloadContext* context)
     m_connection_list(std::make_unique<ConnectionList>(this)),
     m_peer_exchange(std::make_unique<download::PeerExchange>(info(), connection_list(), peer_list())) {
 
-  m_context->open  = [this](int flags) { open(flags); };
-  m_context->close = [this] { close(); };
+  m_context->do_open.emplace_back([this](int flags) { open(flags); });
+  m_context->do_close.emplace_back([this] { close(); });
 
   m_info->set_load_date(ext::cast_seconds(ext::time_since_epoch()).count());
 

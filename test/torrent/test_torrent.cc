@@ -185,6 +185,36 @@ test_torrent::test_download_lifecycle_callbacks() {
 }
 
 void
+test_torrent::test_download_internal_callbacks() {
+  std::vector<int> events;
+  scoped_download added{downloads()->add_new(create_metafile("internal_callbacks", 1), 0)};
+  auto& download = added.download;
+  auto* context  = download.ptr()->context();
+  int open_flags{};
+
+  context->do_open.emplace_back([&](int flags) {
+      open_flags = flags;
+      CPPUNIT_ASSERT(download.info()->is_open());
+      events.push_back(1);
+    });
+  context->do_open.emplace_back([&](int flags) {
+      CPPUNIT_ASSERT_EQUAL(open_flags, flags);
+      events.push_back(2);
+    });
+  context->do_close.emplace_back([&] {
+      CPPUNIT_ASSERT(!download.info()->is_open());
+      events.push_back(4);
+    });
+  context->do_close.emplace_back([&] { events.push_back(5); });
+  download.on_open([&] { events.push_back(3); });
+  download.on_close([&] { events.push_back(6); });
+
+  download.open();
+  download.close();
+  CPPUNIT_ASSERT(events == std::vector<int>({1, 2, 3, 4, 5, 6}));
+}
+
+void
 test_torrent::test_download_lifecycle_removal() {
   auto download = downloads()->add_new(create_metafile("lifecycle_remove", 1), 0);
   auto lifetime = download.lifetime();

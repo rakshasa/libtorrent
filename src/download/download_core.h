@@ -111,8 +111,8 @@ inline void                DownloadCore::set_connection_type(int t)             
 inline void
 DownloadCore::release_lifetime() {
   m_lifetime.reset();
-  m_context.opened.clear();
-  m_context.closed.clear();
+  m_context.event_opened.clear();
+  m_context.event_closed.clear();
 }
 
 } // namespace torrent::download

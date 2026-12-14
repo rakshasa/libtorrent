@@ -5,6 +5,7 @@ class test_torrent : public test_fixture {
   CPPUNIT_TEST(test_cleanup_removes_downloads);
   CPPUNIT_TEST(test_download_lifetime);
   CPPUNIT_TEST(test_download_lifecycle_callbacks);
+  CPPUNIT_TEST(test_download_internal_callbacks);
   CPPUNIT_TEST(test_download_lifecycle_removal);
   CPPUNIT_TEST(test_meta_download_trust_and_name);
   CPPUNIT_TEST(test_download_add_zero_info_hash);
@@ -26,6 +27,7 @@ public:
   void test_cleanup_removes_downloads();
   void test_download_lifetime();
   void test_download_lifecycle_callbacks();
+  void test_download_internal_callbacks();
   void test_download_lifecycle_removal();
   void test_meta_download_trust_and_name();
   void test_download_add_zero_info_hash();

@@ -43,7 +43,8 @@ Download::open(int flags) {
 
   // Currently always open with no_create, as start will make sure
   // they are created. Need to fix this.
-  m_ptr->context()->open(FileList::open_no_create);
+  for (auto& callback : m_ptr->context()->do_open)
+    callback(FileList::open_no_create);
   m_ptr->hash_checker()->hashing_ranges().insert(0, m_ptr->main()->file_list()->size_chunks());
 
   // Mark the files by default to be created and resized. The client
@@ -65,7 +66,7 @@ Download::open(int flags) {
     file->unset_flags(fileFlagsMask & ~fileFlags);
   }
 
-  auto callbacks = m_ptr->context()->opened;
+  auto callbacks = m_ptr->context()->event_opened;
   auto lifetime  = m_ptr->lifetime();
   DownloadContext::dispatch(std::move(callbacks), std::move(lifetime));
 }
@@ -84,7 +85,7 @@ Download::close(int flags) {
   if (!was_open)
     return;
 
-  auto callbacks = m_ptr->context()->closed;
+  auto callbacks = m_ptr->context()->event_closed;
   auto lifetime  = m_ptr->lifetime();
   DownloadContext::dispatch(std::move(callbacks), std::move(lifetime));
 }
@@ -94,7 +95,7 @@ Download::on_open(std::function<void()> callback) {
   if (!callback)
     throw input_error("Cannot register an empty download open callback.");
 
-  m_ptr->context()->opened.push_back(std::move(callback));
+  m_ptr->context()->event_opened.push_back(std::move(callback));
 }
 
 void
@@ -102,7 +103,7 @@ Download::on_close(std::function<void()> callback) {
   if (!callback)
     throw input_error("Cannot register an empty download close callback.");
 
-  m_ptr->context()->closed.push_back(std::move(callback));
+  m_ptr->context()->event_closed.push_back(std::move(callback));
 }
 
 void
