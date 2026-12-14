@@ -22,7 +22,6 @@ struct DownloadContext {
 
   std::function<void(const sockaddr*, DownloadMain*)> start_handshake;
   std::function<void(DownloadMain*)>                 stop_handshakes;
-  std::function<uint32_t(DownloadMain*)>             count_handshakes;
   std::function<void(ChunkHandle)>                   hash_check_add;
 
   callback_flags_list      do_open;
@@ -32,7 +31,21 @@ struct DownloadContext {
   callback_list            event_closed;
 
   static void         dispatch(callback_list callbacks, std::weak_ptr<void> lifetime);
+  static void         dispatch(const callback_list& callbacks);
+  static void         dispatch(const callback_flags_list& callbacks, int flags);
 };
+
+inline void
+DownloadContext::dispatch(const callback_list& callbacks) {
+  for (const auto& callback : callbacks)
+    callback();
+}
+
+inline void
+DownloadContext::dispatch(const callback_flags_list& callbacks, int flags) {
+  for (const auto& callback : callbacks)
+    callback(flags);
+}
 
 inline void
 DownloadContext::dispatch(callback_list callbacks, std::weak_ptr<void> lifetime) {

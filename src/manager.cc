@@ -87,9 +87,6 @@ Manager::cleanup() {
 void
 Manager::initialize_download(std::shared_ptr<download::DownloadCore> download) {
   auto* d = download.get();
-  d->context()->count_handshakes = [this](DownloadMain* download) {
-      return m_handshake_manager->size_info(download);
-    };
   d->context()->start_handshake = [this](const sockaddr* sa, DownloadMain* download) {
       return m_handshake_manager->add_outgoing(sa, download);
     };

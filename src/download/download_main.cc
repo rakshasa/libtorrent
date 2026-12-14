@@ -298,13 +298,13 @@ DownloadMain::receive_connect_peers() {
   // while (!peer_list()->available_list()->empty() &&
   //        manager->connection_manager()->can_connect() &&
   //        connection_list()->size() < connection_list()->min_size() &&
-  //        connection_list()->size() + m_context->count_handshakes(this) < connection_list()->max_size()) {
+  //        connection_list()->size() + info()->size_handshakes() < connection_list()->max_size()) {
 
   while (!peer_list()->available_list()->empty()) {
     if (connection_list()->size() >= connection_list()->min_size())
       break;
 
-    if (connection_list()->size() + m_context->count_handshakes(this) >= connection_list()->max_size())
+    if (connection_list()->size() + info()->size_handshakes() >= connection_list()->max_size())
       break;
 
     if (!runtime::socket_manager()->can_open_socket(runtime::category_generic))

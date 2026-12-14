@@ -119,8 +119,7 @@ DownloadCore::close() {
   // hash_resume_save get ignored anyway.
   m_main->chunk_list()->sync_chunks_no_cache(ChunkList::sync_all | ChunkList::sync_force | ChunkList::sync_sloppy | ChunkList::sync_ignore_error);
 
-  for (auto& callback : m_context.do_close)
-    callback();
+  DownloadContext::dispatch(m_context.do_close);
 
   // Should this perhaps be in stop?
   this_thread::scheduler()->erase(&m_main->delay_download_done());

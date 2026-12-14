@@ -12,6 +12,8 @@ class test_torrent : public test_fixture {
   CPPUNIT_TEST(test_download_find_unknown_hash);
   CPPUNIT_TEST(test_download_find_wrong_size);
   CPPUNIT_TEST(test_download_handshake_lookup);
+  CPPUNIT_TEST(test_download_handshake_count);
+  CPPUNIT_TEST(test_download_incoming_handshake_count);
   CPPUNIT_TEST(test_runtime_download_manager);
   CPPUNIT_TEST(test_download_manager_order);
   CPPUNIT_TEST(test_scope_guard);
@@ -34,6 +36,8 @@ public:
   void test_download_find_unknown_hash();
   void test_download_find_wrong_size();
   void test_download_handshake_lookup();
+  void test_download_handshake_count();
+  void test_download_incoming_handshake_count();
   void test_runtime_download_manager();
   void test_download_manager_order();
   void test_scope_guard();

@@ -91,8 +91,33 @@ Handshake::Handshake()
 Handshake::~Handshake() {
   assert(!m_task_timeout.is_scheduled());
   assert(!is_open());
+  assert(!m_download_counted);
 
   m_encryption.cleanup();
+}
+
+void
+Handshake::count_download() {
+  if (m_download == nullptr)
+    return;
+
+  if (m_download_counted)
+    throw internal_error("Handshake::count_download() called twice.");
+
+  m_download->info()->set_size_handshakes(m_download->info()->size_handshakes() + 1);
+  m_download_counted = true;
+}
+
+void
+Handshake::uncount_download() {
+  if (!m_download_counted)
+    return;
+
+  if (m_download->info()->size_handshakes() == 0)
+    throw internal_error("Handshake::uncount_download() count is zero.");
+
+  m_download->info()->set_size_handshakes(m_download->info()->size_handshakes() - 1);
+  m_download_counted = false;
 }
 
 void
@@ -359,6 +384,7 @@ Handshake::read_encryption_skey() {
 
   m_encryption.deobfuscate_hash(reinterpret_cast<char*>(m_readBuffer.position()));
   m_download = m_manager->download_info_obfuscated(reinterpret_cast<char*>(m_readBuffer.position()));
+  count_download();
   m_readBuffer.consume(20);
 
   validate_download();
@@ -537,6 +563,7 @@ Handshake::read_info() {
 
     } else {
       m_download = m_manager->download_info(reinterpret_cast<char*>(m_readBuffer.position()));
+      count_download();
     }
 
     validate_download();
