@@ -7,6 +7,7 @@
 #include <fstream>
 #include <memory>
 #include <utility>
+#include <vector>
 #include <sys/resource.h>
 #include <unistd.h>
 
@@ -156,6 +157,60 @@ test_torrent::test_download_lifetime() {
   CPPUNIT_ASSERT(!lifetime.expired());
   downloads()->remove(download);
   CPPUNIT_ASSERT(lifetime.expired());
+}
+
+void
+test_torrent::test_download_lifecycle_callbacks() {
+  scoped_download added{downloads()->add_new(create_metafile("lifecycle", 1), 0)};
+  auto& download = added.download;
+  std::vector<int> events;
+
+  download.on_open([&] {
+      CPPUNIT_ASSERT(download.info()->is_open());
+      CPPUNIT_ASSERT(download.file_list()->front()->is_create_queued());
+      events.push_back(1);
+      download.close();
+    });
+  download.on_open([&] { events.push_back(3); });
+  download.on_close([&] {
+      CPPUNIT_ASSERT(!download.info()->is_open());
+      events.push_back(2);
+    });
+
+  download.open();
+  CPPUNIT_ASSERT(events == std::vector<int>({1, 2, 3}));
+  CPPUNIT_ASSERT(!download.info()->is_open());
+  download.close();
+  CPPUNIT_ASSERT_EQUAL(size_t{3}, events.size());
+}
+
+void
+test_torrent::test_download_lifecycle_removal() {
+  auto download = downloads()->add_new(create_metafile("lifecycle_remove", 1), 0);
+  auto lifetime = download.lifetime();
+  auto captured = std::make_shared<int>();
+  std::weak_ptr<int> captured_lifetime = captured;
+  bool called{};
+
+  download.on_close([captured] {});
+  captured.reset();
+  download.on_open([&] { downloads()->remove(download); });
+  download.on_open([&] { called = true; });
+  download.open();
+
+  CPPUNIT_ASSERT(lifetime.expired());
+  CPPUNIT_ASSERT(captured_lifetime.expired());
+  CPPUNIT_ASSERT(!called);
+
+  auto closing = downloads()->add_new(create_metafile("lifecycle_close_remove", 1), 0);
+  auto close_lifetime = closing.lifetime();
+  closing.open();
+  closing.on_close([&] { downloads()->remove(closing); });
+  closing.on_close([&] { called = true; });
+  closing.close();
+
+  CPPUNIT_ASSERT(close_lifetime.expired());
+  CPPUNIT_ASSERT(!called);
 }
 
 void

@@ -4,6 +4,7 @@
 
 #include <memory>
 
+#include "download/download_context.h"
 #include "download/download_main.h"
 #include "download/peer_exchange.h"
 #include "protocol/extensions.h"
@@ -40,7 +41,8 @@ public:
 
 void
 TestExtensions::test_pex_count_released_on_destroy() {
-  auto download = std::make_unique<torrent::DownloadMain>();
+  torrent::download::DownloadContext context;
+  auto download = std::make_unique<torrent::DownloadMain>(&context);
 
   auto* extensions = new torrent::ProtocolExtension;
   extensions->set_info(nullptr, download.get());
@@ -59,7 +61,8 @@ TestExtensions::test_pex_count_released_on_destroy() {
 
 void
 TestExtensions::test_pex_count_not_released_twice() {
-  auto download = std::make_unique<torrent::DownloadMain>();
+  torrent::download::DownloadContext context;
+  auto download = std::make_unique<torrent::DownloadMain>(&context);
 
   auto* extensions = new torrent::ProtocolExtension;
   extensions->set_info(nullptr, download.get());
@@ -76,7 +79,8 @@ TestExtensions::test_pex_count_not_released_twice() {
 
 void
 TestExtensions::test_pex_tick_state() {
-  auto  download = std::make_unique<torrent::DownloadMain>();
+  torrent::download::DownloadContext context;
+  auto  download = std::make_unique<torrent::DownloadMain>(&context);
   auto* info     = download->info();
   auto* pex      = download->peer_exchange();
 

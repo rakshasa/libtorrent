@@ -87,15 +87,15 @@ Manager::cleanup() {
 void
 Manager::initialize_download(std::shared_ptr<download::DownloadCore> download) {
   auto* d = download.get();
-  d->main()->slot_count_handshakes([this](DownloadMain* download) {
+  d->context()->count_handshakes = [this](DownloadMain* download) {
       return m_handshake_manager->size_info(download);
-    });
-  d->main()->slot_start_handshake([this](const sockaddr* sa, DownloadMain* download) {
+    };
+  d->context()->start_handshake = [this](const sockaddr* sa, DownloadMain* download) {
       return m_handshake_manager->add_outgoing(sa, download);
-    });
-  d->main()->slot_stop_handshakes([this](DownloadMain* download) {
+    };
+  d->context()->stop_handshakes = [this](DownloadMain* download) {
       return m_handshake_manager->erase_download(download);
-    });
+    };
 
   m_resource_manager->insert(d->main(), 1);
   auto rollback = utils::scope_guard([&] { m_resource_manager->erase(d->main()); });

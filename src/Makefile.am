@@ -77,6 +77,7 @@ libtorrent_other_la_SOURCES = \
 	download/delegator.h \
 	download/download_constructor.cc \
 	download/download_constructor.h \
+	download/download_context.h \
 	download/download_main.cc \
 	download/download_main.h \
 	download/download_core.cc \

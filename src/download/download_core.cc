@@ -33,7 +33,7 @@
 namespace torrent::download {
 
 DownloadCore::DownloadCore()
-  : m_main(new DownloadMain) {
+  : m_main(std::make_unique<DownloadMain>(&m_context)) {
 
   m_main->delay_download_done().slot()       = [this] { data()->call_download_done(); };
   m_main->delay_partially_done().slot()      = [this] { data()->call_partially_done(); };
@@ -90,7 +90,7 @@ DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_
 
   m_main->tracker_list()->set_key(tracker_key);
 
-  m_main->slot_hash_check_add([this](torrent::ChunkHandle handle) { return check_chunk_hash(handle, false); });
+  m_context.hash_check_add = [this](torrent::ChunkHandle handle) { return check_chunk_hash(handle, false); };
 
   // Info hash must be calculate from here on.
   m_hash_checker = std::make_unique<HashTorrent>(m_main->chunk_list());
@@ -119,7 +119,7 @@ DownloadCore::close() {
   // hash_resume_save get ignored anyway.
   m_main->chunk_list()->sync_chunks_no_cache(ChunkList::sync_all | ChunkList::sync_force | ChunkList::sync_sloppy | ChunkList::sync_ignore_error);
 
-  m_main->close();
+  m_context.close();
 
   // Should this perhaps be in stop?
   this_thread::scheduler()->erase(&m_main->delay_download_done());
