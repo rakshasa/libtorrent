@@ -2,6 +2,7 @@
 #define LIBTORRENT_DOWNLOAD_CORE_H
 
 #include "data/chunk_handle.h"
+#include "download_context.h"
 #include "download_main.h"
 #include "torrent/object.h"
 
@@ -32,6 +33,7 @@ public:
 
   std::weak_ptr<void> lifetime() const;
   void                release_lifetime();
+  DownloadContext*    context();
 
   DownloadMain*       main();
   const DownloadMain* main() const;
@@ -73,6 +75,7 @@ private:
 
   void                finished_download();
 
+  DownloadContext               m_context;
   std::unique_ptr<DownloadMain> m_main;
   std::unique_ptr<Object>       m_bencode;
   std::unique_ptr<HashTorrent>  m_hash_checker;
@@ -91,7 +94,7 @@ inline download_data*      DownloadCore::data()                                 
 inline FileList*           DownloadCore::file_list()                             { return m_main->file_list(); }
 inline ChunkList*          DownloadCore::chunk_list()                            { return m_main->chunk_list(); }
 inline std::weak_ptr<void> DownloadCore::lifetime() const                        { return m_lifetime; }
-inline void                DownloadCore::release_lifetime()                      { m_lifetime.reset(); }
+inline DownloadContext*    DownloadCore::context()                               { return &m_context; }
 inline DownloadMain*       DownloadCore::main()                                  { return m_main.get(); }
 inline const DownloadMain* DownloadCore::main() const                            { return m_main.get(); }
 inline HashTorrent*        DownloadCore::hash_checker()                          { return m_hash_checker.get(); }
@@ -104,6 +107,13 @@ inline const char*         DownloadCore::chunk_hash(unsigned int index)         
 inline void                DownloadCore::set_complete_hash(const std::string& h) { m_hash = h; }
 inline int                 DownloadCore::connection_type() const                 { return m_connection_type; }
 inline void                DownloadCore::set_connection_type(int t)              { m_connection_type = t; }
+
+inline void
+DownloadCore::release_lifetime() {
+  m_lifetime.reset();
+  m_context.event_opened.clear();
+  m_context.event_closed.clear();
+}
 
 } // namespace torrent::download
 

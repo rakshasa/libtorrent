@@ -26,8 +26,6 @@ public:
   HandshakeManager();
   ~HandshakeManager();
 
-  size_type           size_info(DownloadMain* info) const;
-
   void                clear();
 
   bool                find(const sockaddr* sa);

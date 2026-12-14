@@ -1,6 +1,7 @@
 #ifndef LIBTORRENT_DOWNLOAD_H
 #define LIBTORRENT_DOWNLOAD_H
 
+#include <functional>
 #include <list>
 #include <memory>
 #include <utility>
@@ -48,6 +49,10 @@ public:
   // Not active atm. Opens and prepares/closes the files.
   void                open(int flags = 0);
   void                close(int flags = 0);
+
+  // Callbacks run after the transition, in registration order. Removal stops dispatch.
+  void                on_open(std::function<void()> callback);
+  void                on_close(std::function<void()> callback);
 
   // When 'tryQuick' is true, it will only check if the chunks can be
   // mmaped and stops if one is encountered. If it doesn't find any

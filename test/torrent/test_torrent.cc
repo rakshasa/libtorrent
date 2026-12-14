@@ -7,12 +7,16 @@
 #include <fstream>
 #include <memory>
 #include <utility>
+#include <vector>
+#include <netinet/in.h>
 #include <sys/resource.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 #include "manager.h"
 #include "data/chunk_list.h"
 #include "download/download_core.h"
+#include "protocol/handshake.h"
 #include "protocol/handshake_manager.h"
 #include "torrent/data/file.h"
 #include "torrent/data/file_list.h"
@@ -23,6 +27,8 @@
 #include "torrent/path.h"
 #include "torrent/runtime/client_config.h"
 #include "torrent/runtime/download_manager.h"
+#include "torrent/runtime/network_config.h"
+#include "torrent/runtime/socket_manager.h"
 #include "torrent/torrent.h"
 #include "torrent/tracker/tracker.h"
 #include "torrent/utils/functional.h"
@@ -156,6 +162,90 @@ test_torrent::test_download_lifetime() {
   CPPUNIT_ASSERT(!lifetime.expired());
   downloads()->remove(download);
   CPPUNIT_ASSERT(lifetime.expired());
+}
+
+void
+test_torrent::test_download_lifecycle_callbacks() {
+  scoped_download added{downloads()->add_new(create_metafile("lifecycle", 1), 0)};
+  auto& download = added.download;
+  std::vector<int> events;
+
+  download.on_open([&] {
+      CPPUNIT_ASSERT(download.info()->is_open());
+      CPPUNIT_ASSERT(download.file_list()->front()->is_create_queued());
+      events.push_back(1);
+      download.close();
+    });
+  download.on_open([&] { events.push_back(3); });
+  download.on_close([&] {
+      CPPUNIT_ASSERT(!download.info()->is_open());
+      events.push_back(2);
+    });
+
+  download.open();
+  CPPUNIT_ASSERT(events == std::vector<int>({1, 2, 3}));
+  CPPUNIT_ASSERT(!download.info()->is_open());
+  download.close();
+  CPPUNIT_ASSERT_EQUAL(size_t{3}, events.size());
+}
+
+void
+test_torrent::test_download_internal_callbacks() {
+  std::vector<int> events;
+  scoped_download added{downloads()->add_new(create_metafile("internal_callbacks", 1), 0)};
+  auto& download = added.download;
+  auto* context  = download.ptr()->context();
+  int open_flags{};
+
+  context->do_open.emplace_back([&](int flags) {
+      open_flags = flags;
+      CPPUNIT_ASSERT(download.info()->is_open());
+      events.push_back(1);
+    });
+  context->do_open.emplace_back([&](int flags) {
+      CPPUNIT_ASSERT_EQUAL(open_flags, flags);
+      events.push_back(2);
+    });
+  context->do_close.emplace_back([&] {
+      CPPUNIT_ASSERT(!download.info()->is_open());
+      events.push_back(4);
+    });
+  context->do_close.emplace_back([&] { events.push_back(5); });
+  download.on_open([&] { events.push_back(3); });
+  download.on_close([&] { events.push_back(6); });
+
+  download.open();
+  download.close();
+  CPPUNIT_ASSERT(events == std::vector<int>({1, 2, 3, 4, 5, 6}));
+}
+
+void
+test_torrent::test_download_lifecycle_removal() {
+  auto download = downloads()->add_new(create_metafile("lifecycle_remove", 1), 0);
+  auto lifetime = download.lifetime();
+  auto captured = std::make_shared<int>();
+  std::weak_ptr<int> captured_lifetime = captured;
+  bool called{};
+
+  download.on_close([captured] {});
+  captured.reset();
+  download.on_open([&] { downloads()->remove(download); });
+  download.on_open([&] { called = true; });
+  download.open();
+
+  CPPUNIT_ASSERT(lifetime.expired());
+  CPPUNIT_ASSERT(captured_lifetime.expired());
+  CPPUNIT_ASSERT(!called);
+
+  auto closing = downloads()->add_new(create_metafile("lifecycle_close_remove", 1), 0);
+  auto close_lifetime = closing.lifetime();
+  closing.open();
+  closing.on_close([&] { downloads()->remove(closing); });
+  closing.on_close([&] { called = true; });
+  closing.close();
+
+  CPPUNIT_ASSERT(close_lifetime.expired());
+  CPPUNIT_ASSERT(!called);
 }
 
 void
@@ -368,6 +458,87 @@ test_torrent::test_download_handshake_lookup() {
 
   CPPUNIT_ASSERT(handshake_manager->download_info(hash.data()) == nullptr);
   CPPUNIT_ASSERT(handshake_manager->download_info_obfuscated(obfuscated.data()) == nullptr);
+}
+
+void
+test_torrent::test_download_handshake_count() {
+  mock_redirect(torrent::fd__connect, std::function<int(int, const sockaddr*, socklen_t)>(
+      [](int, const sockaddr*, socklen_t) { return 0; }));
+
+  scoped_download first{downloads()->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '1')), 0)};
+  scoped_download second{downloads()->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '2')), 0)};
+  auto* handshake_manager = torrent::manager->handshake_manager();
+
+  sockaddr_in address{};
+  address.sin_family      = AF_INET;
+  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  address.sin_port        = htons(40101);
+
+  handshake_manager->add_outgoing(reinterpret_cast<sockaddr*>(&address), first.download.ptr()->main());
+  address.sin_port = htons(40102);
+  handshake_manager->add_outgoing(reinterpret_cast<sockaddr*>(&address), first.download.ptr()->main());
+  address.sin_port = htons(40103);
+  handshake_manager->add_outgoing(reinterpret_cast<sockaddr*>(&address), second.download.ptr()->main());
+
+  CPPUNIT_ASSERT_EQUAL(uint32_t{2}, first.download.info()->size_handshakes());
+  CPPUNIT_ASSERT_EQUAL(uint32_t{1}, second.download.info()->size_handshakes());
+
+  handshake_manager->erase_download(first.download.ptr()->main());
+  CPPUNIT_ASSERT_EQUAL(uint32_t{}, first.download.info()->size_handshakes());
+  CPPUNIT_ASSERT_EQUAL(uint32_t{1}, second.download.info()->size_handshakes());
+
+  handshake_manager->clear();
+  CPPUNIT_ASSERT_EQUAL(uint32_t{}, second.download.info()->size_handshakes());
+}
+
+void
+test_torrent::test_download_incoming_handshake_count() {
+  mock_redirect(torrent::fd__setsockopt_int, std::function<int(int, int, int, int)>(
+      [](int, int, int, int) { return 0; }));
+
+  scoped_download added{downloads()->add_new(create_metafile("incoming", 1), 0)};
+  auto* handshake_manager = torrent::manager->handshake_manager();
+  auto* info              = added.download.ptr()->info();
+  auto cleanup = torrent::utils::scope_guard([&] {
+      handshake_manager->clear();
+      info->unset_flags(torrent::DownloadInfo::flag_active);
+    });
+
+  info->set_flags(torrent::DownloadInfo::flag_active);
+  torrent::runtime::network_config()->set_encryption_modes(torrent::ENCRYPTION_MODE_DENY, torrent::ENCRYPTION_MODE_DENY);
+
+  int sockets[2];
+  CPPUNIT_ASSERT_EQUAL(0, ::socketpair(AF_UNIX, SOCK_STREAM, 0, sockets));
+  auto close_sockets = torrent::utils::scope_guard([&] {
+      if (sockets[0] != -1)
+        ::close(sockets[0]);
+      ::close(sockets[1]);
+    });
+
+  sockaddr_in address{};
+  address.sin_family      = AF_INET;
+  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  address.sin_port        = htons(40104);
+
+  auto handshake = std::make_unique<torrent::Handshake>();
+  auto* ptr      = handshake.get();
+  bool opened = torrent::runtime::socket_manager()->open_event_or_cleanup(ptr, torrent::runtime::category_generic, [&] {
+      handshake_manager->add_incoming(handshake, sockets[0], reinterpret_cast<sockaddr*>(&address));
+    }, {});
+  CPPUNIT_ASSERT(opened);
+  sockets[0] = -1;
+  CPPUNIT_ASSERT_EQUAL(uint32_t{}, info->size_handshakes());
+
+  std::string message(1, char{19});
+  message += "BitTorrent protocol";
+  message += std::string(8, '\0');
+  message += info->hash().str();
+  CPPUNIT_ASSERT_EQUAL(static_cast<ssize_t>(message.size()), ::write(sockets[1], message.data(), message.size()));
+  ptr->event_read();
+  CPPUNIT_ASSERT_EQUAL(uint32_t{1}, info->size_handshakes());
+
+  handshake_manager->receive_failed(ptr, torrent::Handshake::handshake_failed, torrent::Handshake::e_handshake_network_read_error);
+  CPPUNIT_ASSERT_EQUAL(uint32_t{}, info->size_handshakes());
 }
 
 void

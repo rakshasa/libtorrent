@@ -25,6 +25,7 @@ class ConnectionList;
 namespace download { class DownloadCore; }
 class HandshakeManager;
 class DownloadInfo;
+namespace download { struct DownloadContext; }
 class ThrottleList;
 class InitialSeeding;
 class StallWatch;
@@ -34,7 +35,7 @@ class DownloadMain {
 public:
   using have_queue_type = std::deque<std::pair<std::chrono::microseconds, uint32_t>>;
 
-  DownloadMain();
+  explicit DownloadMain(download::DownloadContext* context);
   ~DownloadMain();
 
   DownloadMain(const DownloadMain&) = delete;
@@ -85,17 +86,6 @@ public:
 
   void                set_metadata_size(size_t s);
 
-  using slot_count_handshakes_type = std::function<uint32_t(DownloadMain*)>;
-  using slot_hash_check_add_type   = std::function<void(ChunkHandle)>;
-
-  using slot_start_handshake_type = std::function<void(const sockaddr*, DownloadMain*)>;
-  using slot_stop_handshakes_type = std::function<void(DownloadMain*)>;
-
-  void                slot_start_handshake(slot_start_handshake_type s)   { m_slot_start_handshake = std::move(s); }
-  void                slot_stop_handshakes(slot_stop_handshakes_type s)   { m_slot_stop_handshakes = std::move(s); }
-  void                slot_count_handshakes(slot_count_handshakes_type s) { m_slot_count_handshakes = std::move(s); }
-  void                slot_hash_check_add(slot_hash_check_add_type s)     { m_slot_hash_check_add = std::move(s); }
-
   void                add_peer(const sockaddr* sa);
 
   void                receive_connect_peers();
@@ -125,6 +115,8 @@ public:
   auto&               delay_disconnect_peers()    { return m_delay_disconnect_peers; }
 
 private:
+  download::DownloadContext* m_context;
+
   std::unique_ptr<DownloadInfo> m_info;
 
   tracker::TrackerControllerWrapper m_tracker_controller;
@@ -152,12 +144,6 @@ private:
 
   ThrottleList*       m_upload_throttle{};
   ThrottleList*       m_download_throttle{};
-
-  slot_start_handshake_type  m_slot_start_handshake;
-  slot_stop_handshakes_type  m_slot_stop_handshakes;
-
-  slot_count_handshakes_type m_slot_count_handshakes;
-  slot_hash_check_add_type   m_slot_hash_check_add;
 
   system::SchedulerEntry     m_delay_download_done;
   system::SchedulerEntry     m_delay_partially_done;

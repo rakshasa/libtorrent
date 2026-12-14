@@ -111,6 +111,8 @@ public:
   uint32_t            size_pex() const                             { return m_size_pex; }
   void                set_size_pex(uint32_t b)                     { m_size_pex = b; }
 
+  uint32_t            size_handshakes() const;
+
   uint32_t            max_size_pex() const                         { return m_max_size_pex; }
   void                set_max_size_pex(uint32_t b)                 { m_max_size_pex = b; }
 
@@ -146,8 +148,10 @@ public:
 
 protected:
   friend class DownloadMain;
+  friend class Handshake;
 
   void                set_load_date(uint32_t d)                    { m_load_date = d; }
+  void                set_size_handshakes(uint32_t size);
 
 private:
   string_utf8         m_name;
@@ -166,6 +170,7 @@ private:
   uint64_t            m_uploaded_baseline{};
   uint64_t            m_completed_baseline{};
   uint32_t            m_size_pex{};
+  uint32_t            m_size_handshakes{};
   uint32_t            m_max_size_pex{8};
   size_t              m_metadata_size{};
 
@@ -183,6 +188,12 @@ private:
   mutable signal_void_type   m_signal_tracker_success;
   mutable signal_string_type m_signal_tracker_failed;
 };
+
+inline uint32_t
+DownloadInfo::size_handshakes() const { return m_size_handshakes; }
+
+inline void
+DownloadInfo::set_size_handshakes(uint32_t size) { m_size_handshakes = size; }
 
 } // namespace torrent
 

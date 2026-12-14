@@ -10,6 +10,7 @@
 #include "download/available_list.h"
 #include "download/chunk_selector.h"
 #include "download/chunk_statistics.h"
+#include "download/download_context.h"
 #include "download/download_core.h"
 #include "download/peer_exchange.h"
 #include "download/stall_watch.h"
@@ -38,8 +39,9 @@
 
 namespace torrent {
 
-DownloadMain::DownloadMain()
-  : m_info(std::make_unique<DownloadInfo>()),
+DownloadMain::DownloadMain(download::DownloadContext* context)
+  : m_context(context),
+    m_info(std::make_unique<DownloadInfo>()),
     m_tracker_list(std::make_unique<TrackerList>()),
 
     m_chunk_list(std::make_unique<ChunkList>()),
@@ -47,6 +49,9 @@ DownloadMain::DownloadMain()
     m_chunk_statistics(std::make_unique<ChunkStatistics>()),
     m_connection_list(std::make_unique<ConnectionList>(this)),
     m_peer_exchange(std::make_unique<download::PeerExchange>(info(), connection_list(), peer_list())) {
+
+  m_context->do_open.emplace_back([this](int flags) { open(flags); });
+  m_context->do_close.emplace_back([this] { close(); });
 
   m_info->set_load_date(ext::cast_seconds(ext::time_since_epoch()).count());
 
@@ -177,7 +182,7 @@ DownloadMain::stop() {
   info()->unset_flags(DownloadInfo::flag_active);
   chunk_list()->unset_flags(ChunkList::flag_active);
 
-  m_slot_stop_handshakes(this);
+  m_context->stop_handshakes(this);
   connection_list()->erase_remaining(connection_list()->begin(), ConnectionList::disconnect_available);
 
   stop_stall_watch();
@@ -248,7 +253,7 @@ DownloadMain::receive_chunk_done(unsigned int index) {
   if (!handle.is_valid())
     throw storage_error("DownloadState::chunk_done(...) called with an index we couldn't retrieve from storage");
 
-  m_slot_hash_check_add(handle);
+  m_context->hash_check_add(handle);
 }
 
 void
@@ -270,7 +275,7 @@ DownloadMain::add_peer(const sockaddr* sa) {
   if (runtime::network_config()->is_block_outgoing())
     return;
 
-  m_slot_start_handshake(sa, this);
+  m_context->start_handshake(sa, this);
 }
 
 void
@@ -293,13 +298,13 @@ DownloadMain::receive_connect_peers() {
   // while (!peer_list()->available_list()->empty() &&
   //        manager->connection_manager()->can_connect() &&
   //        connection_list()->size() < connection_list()->min_size() &&
-  //        connection_list()->size() + m_slot_count_handshakes(this) < connection_list()->max_size()) {
+  //        connection_list()->size() + info()->size_handshakes() < connection_list()->max_size()) {
 
   while (!peer_list()->available_list()->empty()) {
     if (connection_list()->size() >= connection_list()->min_size())
       break;
 
-    if (connection_list()->size() + m_slot_count_handshakes(this) >= connection_list()->max_size())
+    if (connection_list()->size() + info()->size_handshakes() >= connection_list()->max_size())
       break;
 
     if (!runtime::socket_manager()->can_open_socket(runtime::category_generic))
@@ -308,7 +313,7 @@ DownloadMain::receive_connect_peers() {
     auto sa = peer_list()->available_list()->pop_random();
 
     if (connection_list()->find(&sa.sa) == connection_list()->end())
-      m_slot_start_handshake(&sa.sa, this);
+      m_context->start_handshake(&sa.sa, this);
   }
 }
 
