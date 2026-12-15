@@ -181,7 +181,7 @@ HashTorrent::queue(bool quick) {
         return;
 
       // The rest of the outstanding chunks get ignored by
-      // DownloadWrapper::receive_hash_done. Obsolete.
+      // download::DownloadCore::receive_hash_done. Obsolete.
       auto error_pos = m_position;
 
       clear();

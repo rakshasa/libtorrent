@@ -45,14 +45,10 @@ HandshakeManager::~HandshakeManager() {
   clear();
 }
 
-HandshakeManager::size_type
-HandshakeManager::size_info(DownloadMain* info) const {
-  return std::count_if(base_type::begin(), base_type::end(), [info](auto& h) { return info == h->download(); });
-}
-
 void
 HandshakeManager::clear() {
   for (auto& h : *this) {
+    h->uncount_download();
     h->destroy_connection();
     h.reset();
   }
@@ -70,6 +66,7 @@ HandshakeManager::find_and_erase(Handshake* handshake) {
   auto tmp = std::move(*itr);
   base_type::erase(itr);
 
+  tmp->uncount_download();
   return tmp;
 }
 
@@ -85,6 +82,7 @@ HandshakeManager::erase_download(DownloadMain* info) {
   auto split = std::partition(base_type::begin(), base_type::end(), [info](auto& h) { return info != h->download(); });
 
   std::for_each(split, base_type::end(), [](auto& h) {
+      h->uncount_download();
       h->destroy_connection();
       h.reset();
     });
@@ -202,6 +200,7 @@ HandshakeManager::create_outgoing(const sockaddr* sa, DownloadMain* download, co
     return;
 
   base_type::push_back(std::move(handshake));
+  base_type::back()->count_download();
 }
 
 void

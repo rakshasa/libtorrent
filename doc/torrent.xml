@@ -16,9 +16,9 @@ will return size 0 in this state. (TODO: Check which)
 <para>
 <blockquote>
 <programlisting>
-torrent::Download::is_open() == false;
-torrent::Download::is_active() == false;
-torrent::Download::is_tracker_busy() == false;
+torrent::download::Download::is_open() == false;
+torrent::download::Download::is_active() == false;
+torrent::download::Download::is_tracker_busy() == false;
 </programlisting>
 </blockquote>
 </para>
@@ -29,7 +29,7 @@ torrent::Download::is_tracker_busy() == false;
 
 <para>
 This is the state after a successfull call to
-torrent::Download::open(). This function throws torrent::local_error
+torrent::download::Download::open(). This function throws torrent::local_error
 if the download could not be opened. All files in the download have
 been created and are open. The initial hash check must be done to get
 a valid bitfield of completed chunks.
@@ -38,8 +38,8 @@ a valid bitfield of completed chunks.
 <para>
 <blockquote>
 <programlisting>
-torrent::Download::is_open() == true;
-torrent::Download::is_active() == false;
+torrent::download::Download::is_open() == true;
+torrent::download::Download::is_active() == false;
 </programlisting>
 </blockquote>
 </para>
@@ -49,7 +49,7 @@ torrent::Download::is_active() == false;
 <section id="active"> <title>Active</title>
 
 <para>
-A download is active after calling torrent::Download::start(). Only
+A download is active after calling torrent::download::Download::start(). Only
 downloads that are in an open state and has a valid bitfield of
 completed chunks can be activated.
 </para>
@@ -57,17 +57,17 @@ completed chunks can be activated.
 <para>
 <blockquote>
 <programlisting>
-torrent::Download::is_open() == true;
-torrent::Download::is_active() == true;
-torrent::Download::is_hash_checked() == true;
+torrent::download::Download::is_open() == true;
+torrent::download::Download::is_active() == true;
+torrent::download::Download::is_hash_checked() == true;
 </programlisting>
 </blockquote>
 </para>
 
 <para>
-A tracker request will be made when torrent::Download::stop() is
+A tracker request will be made when torrent::download::Download::stop() is
 called on an active download. It is not required to wait for the
-tracker request to finish before calling torrent::Download::close(),
+tracker request to finish before calling torrent::download::Download::close(),
 but it is recommened so the tracker knows this client is not available.
 </para>
 
@@ -91,12 +91,12 @@ torrents and "./[torrent_name]/" for multi-file torrents.
 <blockquote>
 <programlisting>
 // Get and set the root directory.
-std::string    torrent::Download::get_root_dir();
-void           torrent::Download::set_root_dir(const std::string& dir);
+std::string    torrent::download::Download::get_root_dir();
+void           torrent::download::Download::set_root_dir(const std::string& dir);
 
 // Get the torrent::Entry class for each file in the download.
-torrent::Entry torrent::Download::get_entry(uint32_t index);
-uint32_t       torrent::Download::get_entry_size();
+torrent::Entry torrent::download::Download::get_entry(uint32_t index);
+uint32_t       torrent::download::Download::get_entry_size();
 
 typedef std::list&lt;std::string> torrent::Entry::Path;
 

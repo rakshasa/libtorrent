@@ -1,17 +1,21 @@
 #include "config.h"
 
-#include "download/download_wrapper.h"
+#include "download/download_core.h"
+
+#include <cassert>
 
 #include "data/chunk_list.h"
 #include "data/hash_queue.h"
 #include "data/hash_torrent.h"
 #include "download/chunk_selector.h"
+#include "download/peer_exchange.h"
 #include "protocol/handshake_manager.h"
 #include "protocol/peer_connection_base.h"
 #include "torrent/data/file.h"
 #include "torrent/data/file_list.h"
 #include "torrent/data/file_manager.h"
 #include "torrent/download_info.h"
+#include "torrent/exceptions.h"
 #include "torrent/peer/connection_list.h"
 #include "torrent/peer/peer.h"
 #include "torrent/tracker/manager.h"
@@ -26,10 +30,10 @@
 #define LT_LOG_STORAGE_ERRORS(log_fmt, ...)                             \
   lt_log_print_hash(LOG_PROTOCOL_STORAGE_ERRORS, this->info()->hash(), "storage_errors : " log_fmt, __VA_ARGS__);
 
-namespace torrent {
+namespace torrent::download {
 
-DownloadWrapper::DownloadWrapper()
-  : m_main(new DownloadMain) {
+DownloadCore::DownloadCore()
+  : m_main(std::make_unique<DownloadMain>(&m_context)) {
 
   m_main->delay_download_done().slot()       = [this] { data()->call_download_done(); };
   m_main->delay_partially_done().slot()      = [this] { data()->call_partially_done(); };
@@ -41,7 +45,12 @@ DownloadWrapper::DownloadWrapper()
   m_main->chunk_list()->slot_storage_error() = [this](const auto& str) { receive_storage_error(str); };
 }
 
-DownloadWrapper::~DownloadWrapper() {
+DownloadCore::~DownloadCore() {
+  assert(m_cleaned && "DownloadCore destroyed without cleanup.");
+}
+
+void
+DownloadCore::cleanup() {
   if (info()->is_active())
     m_main->stop();
 
@@ -60,10 +69,12 @@ DownloadWrapper::~DownloadWrapper() {
     tracker_thread::manager()->remove_controller(m_main->tracker_controller());
     m_main->tracker_controller().get_shared().reset();
   }
+
+  m_cleaned = true;
 }
 
 void
-DownloadWrapper::initialize(const std::string& hash, const std::string& id, uint32_t tracker_key) {
+DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_t tracker_key) {
   char hashObfuscated[20];
   sha1_salt("req2", 4, hash.c_str(), hash.length(), hashObfuscated);
 
@@ -79,7 +90,7 @@ DownloadWrapper::initialize(const std::string& hash, const std::string& id, uint
 
   m_main->tracker_list()->set_key(tracker_key);
 
-  m_main->slot_hash_check_add([this](torrent::ChunkHandle handle) { return check_chunk_hash(handle, false); });
+  m_context.hash_check_add = [this](torrent::ChunkHandle handle) { return check_chunk_hash(handle, false); };
 
   // Info hash must be calculate from here on.
   m_hash_checker = std::make_unique<HashTorrent>(m_main->chunk_list());
@@ -94,7 +105,7 @@ DownloadWrapper::initialize(const std::string& hash, const std::string& id, uint
 }
 
 void
-DownloadWrapper::close() {
+DownloadCore::close() {
   // Stop the hashing first as we need to make sure all chunks are
   // released when DownloadMain::close() is called.
   m_hash_checker->clear();
@@ -108,7 +119,7 @@ DownloadWrapper::close() {
   // hash_resume_save get ignored anyway.
   m_main->chunk_list()->sync_chunks_no_cache(ChunkList::sync_all | ChunkList::sync_force | ChunkList::sync_sloppy | ChunkList::sync_ignore_error);
 
-  m_main->close();
+  DownloadContext::dispatch(m_context.do_close);
 
   // Should this perhaps be in stop?
   this_thread::scheduler()->erase(&m_main->delay_download_done());
@@ -117,9 +128,9 @@ DownloadWrapper::close() {
 }
 
 void
-DownloadWrapper::receive_initial_hash() {
+DownloadCore::receive_initial_hash() {
   if (info()->is_active())
-    throw internal_error("DownloadWrapper::receive_initial_hash() but we're in a bad state.");
+    throw internal_error("DownloadCore::receive_initial_hash() but we're in a bad state.");
 
   if (!m_hash_checker->is_checking()) {
     receive_storage_error("Hash checker was unable to map chunk: " + std::string(std::strerror(m_hash_checker->error_number())));
@@ -128,7 +139,7 @@ DownloadWrapper::receive_initial_hash() {
     m_hash_checker->confirm_checked();
 
     if (hash_queue()->has(data()))
-      throw internal_error("DownloadWrapper::receive_initial_hash() found a chunk in the HashQueue.");
+      throw internal_error("DownloadCore::receive_initial_hash() found a chunk in the HashQueue.");
 
     // Initialize the ChunkSelector here so that no chunks will be
     // marked by HashTorrent that are not accounted for.
@@ -142,12 +153,12 @@ DownloadWrapper::receive_initial_hash() {
 }
 
 void
-DownloadWrapper::receive_hash_done(ChunkHandle handle, const char* hash) {
+DownloadCore::receive_hash_done(ChunkHandle handle, const char* hash) {
   if (!handle.is_valid())
-    throw internal_error("DownloadWrapper::receive_hash_done(...) called on an invalid chunk.");
+    throw internal_error("DownloadCore::receive_hash_done(...) called on an invalid chunk.");
 
   if (!info()->is_open())
-    throw internal_error("DownloadWrapper::receive_hash_done(...) called but the download is not open.");
+    throw internal_error("DownloadCore::receive_hash_done(...) called but the download is not open.");
 
   if (m_hash_checker->is_checking()) {
     if (hash == NULL) {
@@ -167,13 +178,13 @@ DownloadWrapper::receive_hash_done(ChunkHandle handle, const char* hash) {
   // If hash == NULL we're clearing the queue, so do nothing.
   if (hash != NULL) {
     if (!m_hash_checker->is_checked())
-      throw internal_error("DownloadWrapper::receive_hash_done(...) Was not expecting non-NULL hash.");
+      throw internal_error("DownloadCore::receive_hash_done(...) Was not expecting non-NULL hash.");
 
     // Receiving chunk hashes after stopping the torrent should be
     // safe.
 
     if (data()->untouched_bitfield()->get(handle.index()))
-      throw internal_error("DownloadWrapper::receive_hash_done(...) received a chunk that isn't set in ChunkSelector.");
+      throw internal_error("DownloadCore::receive_hash_done(...) received a chunk that isn't set in ChunkSelector.");
 
     if (std::memcmp(hash, chunk_hash(handle.index()), 20) == 0) {
       bool was_partial = data()->wanted_chunks() != 0;
@@ -206,7 +217,7 @@ DownloadWrapper::receive_hash_done(ChunkHandle handle, const char* hash) {
 }
 
 void
-DownloadWrapper::check_chunk_hash(ChunkHandle handle, bool hashing) {
+DownloadCore::check_chunk_hash(ChunkHandle handle, bool hashing) {
   // TODO: Hack...
   auto flags = ChunkList::get_blocking;
 
@@ -222,7 +233,7 @@ DownloadWrapper::check_chunk_hash(ChunkHandle handle, bool hashing) {
 }
 
 void
-DownloadWrapper::receive_storage_error(const std::string& str) {
+DownloadCore::receive_storage_error(const std::string& str) {
   m_main->stop();
   close();
 
@@ -233,7 +244,7 @@ DownloadWrapper::receive_storage_error(const std::string& str) {
 }
 
 uint32_t
-DownloadWrapper::receive_tracker_success(AddressList* l) {
+DownloadCore::receive_tracker_success(AddressList* l) {
   uint32_t inserted = m_main->peer_list()->insert_available(l);
   m_main->receive_connect_peers();
   m_main->receive_tracker_success();
@@ -243,12 +254,12 @@ DownloadWrapper::receive_tracker_success(AddressList* l) {
 }
 
 void
-DownloadWrapper::receive_tracker_failed(const std::string& msg) {
+DownloadCore::receive_tracker_failed(const std::string& msg) {
   utils::slot_list_call(info()->signal_tracker_failed(), msg);
 }
 
 void
-DownloadWrapper::receive_tick(uint32_t ticks) {
+DownloadCore::receive_tick(uint32_t ticks) {
   // Trigger culling of PeerInfo's every hour. This should be called
   // before the is_open check to ensure that stopped torrents reduce
   // their memory usage.
@@ -263,18 +274,8 @@ DownloadWrapper::receive_tick(uint32_t ticks) {
 
   // Every 2 minutes.
   if (ticks % 4 == 0) {
-    if (info()->is_active()) {
-      if (info()->is_pex_enabled()) {
-        m_main->do_peer_exchange();
-
-      // If PEX was disabled since the last peer exchange, deactivate it now.
-      } else if (info()->is_pex_active()) {
-        info()->unset_flags(DownloadInfo::flag_pex_active);
-
-        for (auto& connection : *m_main->connection_list())
-          connection->m_ptr()->set_peer_exchange(false);
-      }
-    }
+    if (info()->is_active())
+      m_main->peer_exchange()->receive_tick();
 
     for (auto itr = m_main->connection_list()->begin(); itr != m_main->connection_list()->end();) {
       int flags = (*itr)->m_ptr()->receive_keepalive();
@@ -298,7 +299,7 @@ DownloadWrapper::receive_tick(uint32_t ticks) {
 }
 
 void
-DownloadWrapper::receive_update_priorities() {
+DownloadCore::receive_update_priorities() {
   LT_LOG_DEBUG("update priorities : chunks_selected:%" PRIu32 " wanted_chunks:%" PRIu32,
               m_main->chunk_selector()->size(), data()->wanted_chunks());
 
@@ -358,7 +359,7 @@ DownloadWrapper::receive_update_priorities() {
 }
 
 void
-DownloadWrapper::finished_download() {
+DownloadCore::finished_download() {
   // We delay emitting the signal to allow the delegator to
   // clean up. If we do a straight call it would cause problems
   // for clients that wish to close and reopen the torrent, as
@@ -373,4 +374,4 @@ DownloadWrapper::finished_download() {
   info()->mutable_down_rate()->reset_rate();
 }
 
-} // namespace torrent
+} // namespace torrent::download

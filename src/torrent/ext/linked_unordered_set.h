@@ -1,5 +1,5 @@
-#ifndef LIBTORRENT_TORRENT_UTILS_LINKED_UNORDERED_SET_H
-#define LIBTORRENT_TORRENT_UTILS_LINKED_UNORDERED_SET_H
+#ifndef LIBTORRENT_TORRENT_EXT_LINKED_UNORDERED_SET_H
+#define LIBTORRENT_TORRENT_EXT_LINKED_UNORDERED_SET_H
 
 #include <cstddef>
 #include <functional>
@@ -7,7 +7,7 @@
 #include <unordered_map>
 #include <utility>
 
-namespace torrent::utils {
+namespace torrent::ext {
 
 template <typename Key>
 struct linked_list_node {
@@ -44,6 +44,7 @@ public:
   void                clear();
 
   bool                insert_back(const Key& key);
+  bool                insert_back(Key&& key);
 
   Key                 pop_front();
   Key                 pop_back();
@@ -149,6 +150,21 @@ linked_unordered_set<Key, Hash, KeyEqual>::insert_back(const Key& key) {
   rebalance_before_insert();
 
   auto [itr, inserted] = m_lookup_map.try_emplace(key);
+
+  if (!inserted)
+    return false;
+
+  link_back(&*itr);
+
+  return true;
+}
+
+template <typename Key, typename Hash, typename KeyEqual>
+inline bool
+linked_unordered_set<Key, Hash, KeyEqual>::insert_back(Key&& key) {
+  rebalance_before_insert();
+
+  auto [itr, inserted] = m_lookup_map.try_emplace(std::move(key));
 
   if (!inserted)
     return false;
@@ -299,6 +315,6 @@ linked_list_iterator<Key>::operator++(int) {
   return itr;
 }
 
-} // namespace torrent::utils
+} // namespace torrent::ext
 
 #endif

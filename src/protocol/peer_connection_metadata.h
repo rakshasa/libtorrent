@@ -3,8 +3,6 @@
 
 #include "peer_connection_base.h"
 
-#include "torrent/download.h"
-
 namespace torrent {
 
 class PeerConnectionMetadata : public PeerConnectionBase {

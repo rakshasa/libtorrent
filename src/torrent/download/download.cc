@@ -9,7 +9,7 @@
 #include "data/hash_torrent.h"
 #include "download/chunk_selector.h"
 #include "download/chunk_statistics.h"
-#include "download/download_wrapper.h"
+#include "download/download_core.h"
 #include "protocol/peer_connection_base.h"
 #include "protocol/peer_factory.h"
 #include "torrent/data/file.h"
@@ -28,8 +28,9 @@
 #define LT_LOG_EVENTS(log_fmt, ...)                                     \
   lt_log_print_hash(LOG_TORRENT_EVENTS, m_ptr->info()->hash(), "download : " log_fmt, __VA_ARGS__);
 
-namespace torrent {
+namespace torrent::download {
 
+std::weak_ptr<void> Download::lifetime() const { return m_ptr->lifetime(); }
 const DownloadInfo* Download::info() const { return m_ptr->info(); }
 const download_data* Download::data() const { return m_ptr->data(); }
 
@@ -42,7 +43,7 @@ Download::open(int flags) {
 
   // Currently always open with no_create, as start will make sure
   // they are created. Need to fix this.
-  m_ptr->main()->open(FileList::open_no_create);
+  DownloadContext::dispatch(m_ptr->context()->do_open, FileList::open_no_create);
   m_ptr->hash_checker()->hashing_ranges().insert(0, m_ptr->main()->file_list()->size_chunks());
 
   // Mark the files by default to be created and resized. The client
@@ -63,16 +64,33 @@ Download::open(int flags) {
     file->set_flags(fileFlags);
     file->unset_flags(fileFlagsMask & ~fileFlags);
   }
+
+  DownloadContext::dispatch(m_ptr->context()->event_opened, m_ptr->lifetime());
 }
 
 void
 Download::close(int flags) {
+  if (!m_ptr->info()->is_open())
+    return;
+
   if (m_ptr->info()->is_active())
     stop(0);
 
   LT_LOG_EVENTS("closing : flags:%0x.", flags);
 
   m_ptr->close();
+
+  DownloadContext::dispatch(m_ptr->context()->event_closed, m_ptr->lifetime());
+}
+
+void
+Download::on_open(std::function<void()> callback) {
+  m_ptr->context()->event_opened.push_back(std::move(callback));
+}
+
+void
+Download::on_close(std::function<void()> callback) {
+  m_ptr->context()->event_closed.push_back(std::move(callback));
 }
 
 void
@@ -579,4 +597,4 @@ Download::add_peer(const sockaddr* sa, int port) {
 
 DownloadMain* Download::main() { return m_ptr->main(); }
 
-} // namespace torrent
+} // namespace torrent::download

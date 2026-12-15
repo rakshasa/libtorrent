@@ -8,13 +8,13 @@
 
 #include "manager.h"
 #include "download/download_main.h"
-#include "download/download_wrapper.h"
+#include "download/download_core.h"
 #include "protocol/encryption_policy.h"
 #include "protocol/peer_connection_base.h"
-#include "torrent/download/download_manager.h"
 #include "torrent/download_info.h"
 #include "torrent/object_stream.h"
 #include "torrent/net/socket_address.h"
+#include "torrent/runtime/download_manager.h"
 #include "torrent/peer/connection_list.h"
 #include "torrent/peer/peer_info.h"
 #include "torrent/runtime/network_config.h"
@@ -408,9 +408,11 @@ ProtocolExtension::send_metadata_piece(size_t piece) {
 
   // These messages will be rare, so we'll just build the
   // metadata here instead of caching it uselessly.
+  auto download = runtime::download_manager()->find_or_throw(m_download->info()->hash());
+
   auto buffer = new char[metadataSize];
   object_write_bencode_c(object_write_to_buffer, NULL, object_buffer_t(buffer, buffer + metadataSize), 
-                         &(*manager->download_manager()->find(m_download->info()))->bencode()->get_key("info"));
+                         &(*download)->bencode()->get_key("info"));
 
   // data: { "msg_type" => 1, "piece" => ..., "total_size" => ... } followed by piece data (outside of dictionary)
   size_t length = metadata_piece_length(piece, metadataSize);

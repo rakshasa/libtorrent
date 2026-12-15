@@ -9,11 +9,11 @@
 #include <unistd.h>
 
 #include "torrent/exceptions.h"
+#include "torrent/ext/chrono.h"
 #include "torrent/system/poll.h"
 #include "torrent/net/resolver.h"
 #include "torrent/runtime/socket_manager.h"
 #include "torrent/system/scheduler.h"
-#include "torrent/utils/chrono.h"
 #include "torrent/utils/log.h"
 #include "utils/instrumentation.h"
 #include "utils/thread_internal.h"
@@ -36,7 +36,7 @@ Thread::Thread()
     m_poll(system::Poll::create()),
     m_scheduler(new system::Scheduler) {
 
-  m_cached_time = utils::time_since_epoch();
+  m_cached_time = ext::time_since_epoch();
   m_scheduler->set_cached_time(m_cached_time);
 }
 
@@ -330,7 +330,7 @@ Thread::init_thread_local() {
 
   m_scheduler->set_thread_id(m_thread_id);
 
-  set_cached_time(utils::time_since_epoch());
+  set_cached_time(ext::time_since_epoch());
 
   if (m_resolver)
     m_resolver->init();
@@ -356,9 +356,9 @@ Thread::process_events() {
   // TODO: We should call process_callbacks() here before and after call_events, however due to the
   // many different cached times in the code, we need to let each thread manage this themselves.
 
-  set_cached_time(utils::time_since_epoch());
+  set_cached_time(ext::time_since_epoch());
   call_events();
-  set_cached_time(utils::time_since_epoch());
+  set_cached_time(ext::time_since_epoch());
 
   m_scheduler->perform(m_cached_time);
 }

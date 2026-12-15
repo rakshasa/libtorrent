@@ -8,6 +8,7 @@
 #include "download/chunk_selector.h"
 #include "download/chunk_statistics.h"
 #include "download/download_main.h"
+#include "download/peer_exchange.h"
 #include "protocol/extensions.h"
 #include "protocol/initial_seed.h"
 #include "torrent/download/choke_group.h"
@@ -27,7 +28,7 @@
 namespace torrent {
 
 #if 0
-template<Download::ConnectionType type>
+template<download::Download::ConnectionType type>
 PeerConnection<type>::~PeerConnection() {
 //   if (m_download != NULL && m_down.protocol->get_state() != ProtocolRead::READ_BITFIELD)
 //     m_download->bitfield_counter().dec(m_peer_chunks.bitfield()->bitfield());
@@ -35,14 +36,14 @@ PeerConnection<type>::~PeerConnection() {
 //   priority_queue_erase(&taskScheduler, &m_taskSendChoke);
 }
 #else
-template<Download::ConnectionType type>
+template<download::Download::ConnectionType type>
 PeerConnection<type>::~PeerConnection() = default;
 #endif
 
-template<Download::ConnectionType type>
+template<download::Download::ConnectionType type>
 void
 PeerConnection<type>::initialize_custom() {
-  if (type == Download::CONNECTION_INITIAL_SEED) {
+  if (type == download::Download::CONNECTION_INITIAL_SEED) {
     if (m_download->initial_seeding() == NULL)
       throw close_connection();
 
@@ -58,10 +59,10 @@ PeerConnection<type>::initialize_custom() {
 //   }
 }
 
-template<Download::ConnectionType type>
+template<download::Download::ConnectionType type>
 void
 PeerConnection<type>::update_interested() {
-  if (type != Download::CONNECTION_LEECH)
+  if (type != download::Download::CONNECTION_LEECH)
     return;
 
   m_peer_chunks.download_cache()->clear();
@@ -80,13 +81,13 @@ PeerConnection<type>::update_interested() {
 //   m_download->choke_group()->down_queue()->set_queued(this, &m_down.choke);
 }
 
-template<Download::ConnectionType type>
+template<download::Download::ConnectionType type>
 int
 PeerConnection<type>::receive_keepalive() {
   if (this_thread::cached_time() - m_time_last_read > 240s)
     return ConnectionList::disconnect_available;
 
-  if (type == Download::CONNECTION_LEECH) {
+  if (type == download::Download::CONNECTION_LEECH) {
     m_down.update_idle_time(m_up, m_peer_chunks.download_throttle()->rate()->total(), m_peer_chunks.upload_throttle()->rate()->total());
 
     auto timeout = m_download->info()->peer_idle_timeout();
@@ -113,7 +114,7 @@ PeerConnection<type>::receive_keepalive() {
       m_encryption.encrypt(old_end, m_up.protocol->buffer()->end() - old_end);
   }
 
-  if (type != Download::CONNECTION_LEECH)
+  if (type != download::Download::CONNECTION_LEECH)
     return 0;
 
   m_down.schedule_request();
@@ -149,7 +150,7 @@ PeerConnection<type>::receive_keepalive() {
 // We keep the message in the buffer if it is incomplete instead of
 // keeping the state and remembering the read information. This
 // shouldn't happen very often compared to full reads.
-template<Download::ConnectionType type>
+template<download::Download::ConnectionType type>
 inline bool
 PeerConnection<type>::read_message() {
   ProtocolBuffer<512>* buf = m_down.protocol->buffer();
@@ -191,7 +192,7 @@ PeerConnection<type>::read_message() {
 
   switch (buf->read_8()) {
   case ProtocolBase::CHOKE:
-    if (type != Download::CONNECTION_LEECH)
+    if (type != download::Download::CONNECTION_LEECH)
       return true;
 
     // Cancel before dequeueing so receive_download_choke knows if it
@@ -216,7 +217,7 @@ PeerConnection<type>::read_message() {
     return true;
 
   case ProtocolBase::UNCHOKE:
-    if (type != Download::CONNECTION_LEECH)
+    if (type != download::Download::CONNECTION_LEECH)
       return true;
 
     m_down.mark_unchoked();
@@ -231,7 +232,7 @@ PeerConnection<type>::read_message() {
     return true;
 
   case ProtocolBase::INTERESTED:
-    if (type == Download::CONNECTION_LEECH && m_peer_chunks.bitfield()->is_all_set())
+    if (type == download::Download::CONNECTION_LEECH && m_peer_chunks.bitfield()->is_all_set())
       return true;
 
     m_download->choke_group()->up_queue()->set_queued(this, &m_up.choke);
@@ -263,7 +264,7 @@ PeerConnection<type>::read_message() {
     return true;
 
   case ProtocolBase::PIECE:
-    if (type != Download::CONNECTION_LEECH)
+    if (type != download::Download::CONNECTION_LEECH)
       throw communication_error("Received a piece but the connection is strictly for seeding.");
 
     if (length < 9)
@@ -323,7 +324,7 @@ PeerConnection<type>::read_message() {
 
     {
       int extension = m_down.protocol->buffer()->read_8();
-      m_extensions->read_start(extension, length - 2, (extension == ProtocolExtension::UT_PEX) && !m_download->want_pex_msg());
+      m_extensions->read_start(extension, length - 2, (extension == ProtocolExtension::UT_PEX) && !m_download->peer_exchange()->want_message());
       m_down.protocol->set_state(ProtocolRead::READ_EXTENSION);
     }
 
@@ -345,7 +346,7 @@ PeerConnection<type>::read_message() {
   return false;
 }
 
-template<Download::ConnectionType type>
+template<download::Download::ConnectionType type>
 void
 PeerConnection<type>::event_read() {
   m_time_last_read = this_thread::cached_time();
@@ -374,7 +375,7 @@ PeerConnection<type>::event_read() {
       case ProtocolRead::IDLE: {
         const uint32_t target = [&] {
           // Leech clean with in-flight requests: piece header only; else full buffer.
-          if (type != Download::CONNECTION_LEECH)
+          if (type != download::Download::CONNECTION_LEECH)
             return ProtocolRead::buffer_size;
 
           if (m_down.protocol->buffer()->remaining() == 0 && request_list()->pipe_size() != 0)
@@ -442,7 +443,7 @@ PeerConnection<type>::event_read() {
       }
 
       case ProtocolRead::READ_PIECE:
-        if (type != Download::CONNECTION_LEECH)
+        if (type != download::Download::CONNECTION_LEECH)
           return;
 
         if (!request_list()->is_downloading())
@@ -461,7 +462,7 @@ PeerConnection<type>::event_read() {
         break;
 
       case ProtocolRead::READ_SKIP_PIECE:
-        if (type != Download::CONNECTION_LEECH)
+        if (type != download::Download::CONNECTION_LEECH)
           return;
 
         if (request_list()->transfer()->is_leader()) {
@@ -523,7 +524,7 @@ PeerConnection<type>::event_read() {
   }
 }
 
-template<Download::ConnectionType type>
+template<download::Download::ConnectionType type>
 void
 PeerConnection<type>::request_pieces_if_pending() {
   if (!m_down.has_pending_request() || !should_request())
@@ -539,7 +540,7 @@ PeerConnection<type>::request_pieces_if_pending() {
   }
 }
 
-template<Download::ConnectionType type>
+template<download::Download::ConnectionType type>
 inline void
 PeerConnection<type>::fill_write_buffer() {
   auto old_end = m_up.protocol->buffer()->end();
@@ -567,7 +568,7 @@ PeerConnection<type>::fill_write_buffer() {
     }
   }
 
-  if (type == Download::CONNECTION_LEECH) {
+  if (type == download::Download::CONNECTION_LEECH) {
     // Send the interested state before any requests as some clients,
     // e.g. BitTornado 0.7.14 and uTorrent 0.3.0, disconnect if a
     // request has been received while uninterested. The problem arises
@@ -600,7 +601,7 @@ PeerConnection<type>::fill_write_buffer() {
       m_up.protocol->write_cancel(m_peer_chunks.cancel_queue()->pop_front());
   }
 
-  if (type == Download::CONNECTION_INITIAL_SEED) {
+  if (type == download::Download::CONNECTION_INITIAL_SEED) {
     if (m_up.protocol->can_write_have())
       offer_chunk();
   }
@@ -609,7 +610,7 @@ PeerConnection<type>::fill_write_buffer() {
       !m_up.is_choked() &&
       !m_peer_chunks.upload_queue()->empty() &&
       m_up.protocol->can_write_piece() &&
-      (type != Download::CONNECTION_INITIAL_SEED || should_upload())) {
+      (type != download::Download::CONNECTION_INITIAL_SEED || should_upload())) {
     write_prepare_piece();
   }
 
@@ -617,7 +618,7 @@ PeerConnection<type>::fill_write_buffer() {
     m_encryption.encrypt(old_end, m_up.protocol->buffer()->end() - old_end);
 }
 
-template<Download::ConnectionType type>
+template<download::Download::ConnectionType type>
 void
 PeerConnection<type>::event_write() {
   try {
@@ -709,7 +710,7 @@ PeerConnection<type>::event_write() {
   }
 }
 
-template<Download::ConnectionType type>
+template<download::Download::ConnectionType type>
 void
 PeerConnection<type>::read_have_chunk(uint32_t index) {
   if (index >= m_peer_chunks.bitfield()->size_bits())
@@ -720,20 +721,20 @@ PeerConnection<type>::read_have_chunk(uint32_t index) {
 
   m_download->chunk_statistics()->received_have_chunk(&m_peer_chunks, index, m_download->file_list()->chunk_size());
 
-  if (type == Download::CONNECTION_INITIAL_SEED)
+  if (type == download::Download::CONNECTION_INITIAL_SEED)
     m_download->initial_seeding()->chunk_seen(index, this);
 
   // Disconnect seeds when we are seeding (but not for initial seeding
   // so that we keep accurate chunk statistics until that is done).
   if (m_peer_chunks.bitfield()->is_all_set()) {
-    if (type == Download::CONNECTION_SEED ||
-        (type != Download::CONNECTION_INITIAL_SEED && m_download->file_list()->is_done()))
+    if (type == download::Download::CONNECTION_SEED ||
+        (type != download::Download::CONNECTION_INITIAL_SEED && m_download->file_list()->is_done()))
       throw close_connection();
 
     m_download->choke_group()->up_queue()->set_not_queued(this, &m_up.choke);
   }
 
-  if (type != Download::CONNECTION_LEECH || m_download->file_list()->is_done())
+  if (type != download::Download::CONNECTION_LEECH || m_download->file_list()->is_done())
     return;
 
   if (m_down.is_interested() && m_down.has_pending_request())
@@ -756,7 +757,7 @@ PeerConnection<type>::read_have_chunk(uint32_t index) {
 
 template<>
 void
-PeerConnection<Download::CONNECTION_INITIAL_SEED>::offer_chunk() {
+PeerConnection<download::Download::CONNECTION_INITIAL_SEED>::offer_chunk() {
   // If bytes left to send in this chunk minus bytes about to be sent is zero,
   // assume the peer will have got the chunk completely. In that case we may
   // get another one to offer if not enough other peers are interested even
@@ -778,7 +779,7 @@ PeerConnection<Download::CONNECTION_INITIAL_SEED>::offer_chunk() {
 
 template<>
 bool
-PeerConnection<Download::CONNECTION_INITIAL_SEED>::should_upload() {
+PeerConnection<download::Download::CONNECTION_INITIAL_SEED>::should_upload() {
   // For initial seeding, check if chunk is well seeded now, and if so
   // remove it from the queue to better use our bandwidth on rare chunks.
   while (!m_peer_chunks.upload_queue()->empty() &&
@@ -803,8 +804,8 @@ PeerConnection<Download::CONNECTION_INITIAL_SEED>::should_upload() {
 }
 
 // Explicit instantiation of the member functions and vtable.
-template class PeerConnection<Download::CONNECTION_LEECH>;
-template class PeerConnection<Download::CONNECTION_SEED>;
-template class PeerConnection<Download::CONNECTION_INITIAL_SEED>;
+template class PeerConnection<download::Download::CONNECTION_LEECH>;
+template class PeerConnection<download::Download::CONNECTION_SEED>;
+template class PeerConnection<download::Download::CONNECTION_INITIAL_SEED>;
 
 } // namespace torrent

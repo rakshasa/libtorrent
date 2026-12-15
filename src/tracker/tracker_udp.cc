@@ -91,6 +91,7 @@ TrackerUdp::close_directly() {
 
   m_inet_state  = family_state{};
   m_inet6_state = family_state{};
+  m_disownable  = false;
 }
 
 void
@@ -156,7 +157,7 @@ TrackerUdp::update_requesting_state() {
   else
     state().m_flags &= ~tracker::TrackerState::flag_requesting;
 
-  if (state().latest_event() == tracker::TrackerState::EVENT_STOPPED && (m_inet_state.packet_sent || m_inet6_state.packet_sent))
+  if (state().latest_event() == tracker::TrackerState::EVENT_STOPPED && (m_disownable || m_inet_state.packet_sent || m_inet6_state.packet_sent))
     state().m_flags |= tracker::TrackerState::flag_disownable;
   else
     state().m_flags &= ~tracker::TrackerState::flag_disownable;
@@ -199,7 +200,23 @@ TrackerUdp::connect_family(int family) {
     nullptr,
   };
 
+  if (m_send_state == tracker::TrackerState::EVENT_STOPPED)
+    params.timeout = [this, family](auto id, auto) { return process_stopped_connect_timeout(family, id); };
+
   router_for_family(family)->connect(m_hostname, m_port, params);
+}
+
+// The stopped event is let go after the first connect timeout, so slow or unresponsive trackers
+// don't hold the shutdown. The connect is still retried.
+bool
+TrackerUdp::process_stopped_connect_timeout(int family, [[maybe_unused]] uint32_t id) {
+  LT_LOG("stopped event connect timed out : family:%s hostname:%s port:%u",
+         system::sa_family_enum(family), m_hostname.c_str(), m_port);
+
+  m_disownable = true;
+
+  update_requesting_state();
+  return true;
 }
 
 int

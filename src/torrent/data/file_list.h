@@ -13,19 +13,19 @@
 namespace torrent {
 
 class Content;
-class Download;
+namespace download { class Download; }
 class DownloadConstructor;
 class DownloadMain;
-class DownloadWrapper;
+namespace download { class DownloadCore; }
 class Handshake;
 
 class LIBTORRENT_EXPORT FileList : private std::vector<std::unique_ptr<File>> {
 public:
   friend class Content;
-  friend class Download;
+  friend class download::Download;
   friend class DownloadConstructor;
   friend class DownloadMain;
-  friend class DownloadWrapper;
+  friend class download::DownloadCore;
   friend class Handshake;
 
   using base_type  = std::vector<std::unique_ptr<File>>;

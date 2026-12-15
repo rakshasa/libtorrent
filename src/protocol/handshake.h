@@ -137,8 +137,13 @@ public:
   ProtocolExtension*   extensions()                  { return m_extensions; }
 
 protected:
+  friend class HandshakeManager;
+
   Handshake(const Handshake&) = delete;
   Handshake& operator=(const Handshake&) = delete;
+
+  void                count_download();
+  void                uncount_download();
 
   void                set_manager(HandshakeManager* handshake_manager);
 
@@ -184,6 +189,7 @@ protected:
 
   PeerInfo*           m_peerInfo{};
   DownloadMain*       m_download{};
+  bool                m_download_counted{};
   net::proxy_ptr      m_proxy;
 
   Bitfield            m_bitfield;

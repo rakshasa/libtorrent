@@ -1,21 +1,16 @@
 #include "config.h"
 
 #include "chunk_utils.h"
-#include "download.h"
-
-#include "manager.h"
-
-#include "data/chunk_manager.h"
-#include "download/download_wrapper.h"
-#include "torrent/download/download_manager.h"
+#include "torrent/download/download.h"
 
 #include "data/chunk_list.h"
 #include "data/file.h"
+#include "download/download_core.h"
 
 namespace torrent {
 
 std::vector<vm_mapping>
-chunk_list_mapping(Download* download) {
+chunk_list_mapping(download::Download* download) {
   ChunkList* chunk_list = download->ptr()->main()->chunk_list();
 
   std::vector<vm_mapping> mappings;
@@ -34,34 +29,6 @@ chunk_list_mapping(Download* download) {
   }
 
   return mappings;
-}
-
-chunk_info_result
-chunk_list_address_info(void* address) {
-  for (const auto& chunk : *manager->chunk_manager()) {
-    auto result = chunk->find_address(address);
-
-    if (result.first != chunk->end()) {
-      auto d_itr = manager->download_manager()->find_chunk_list(chunk);
-
-      if (d_itr == manager->download_manager()->end())
-        return chunk_info_result();
-
-      chunk_info_result ci;
-      ci.download = Download(*d_itr);
-      ci.chunk_index = result.first->index();
-      ci.chunk_offset = result.second->position() +
-                        std::distance(result.second->chunk().begin(), static_cast<char*>(address));
-
-      ci.file_path = result.second->file()->frozen_path().c_str();
-      ci.file_offset = result.second->file_offset() +
-                       std::distance(result.second->chunk().begin(), static_cast<char*>(address));
-
-      return ci;
-    }
-  }
-
-  return chunk_info_result();
 }
 
 } // namespace torrent

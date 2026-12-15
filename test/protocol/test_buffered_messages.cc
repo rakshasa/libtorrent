@@ -13,7 +13,7 @@ CPPUNIT_TEST_SUITE_REGISTRATION(test_buffered_messages);
 
 namespace {
 
-using torrent::Download;
+using torrent::download::Download;
 using torrent::ProtocolBase;
 
 // A seed's connection on one end of a socket pair. Nothing is ever sent

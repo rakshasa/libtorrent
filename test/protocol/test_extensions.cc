@@ -4,11 +4,15 @@
 
 #include <memory>
 
+#include "download/download_context.h"
 #include "download/download_main.h"
+#include "download/peer_exchange.h"
 #include "protocol/extensions.h"
 #include "protocol/peer_connection_base.h"
 #include "protocol/peer_connection_state.h"
 #include "torrent/download_info.h"
+#include "torrent/exceptions.h"
+#include "torrent/peer/connection_list.h"
 
 CPPUNIT_TEST_SUITE_REGISTRATION(TestExtensions);
 
@@ -37,7 +41,8 @@ public:
 
 void
 TestExtensions::test_pex_count_released_on_destroy() {
-  auto download = std::make_unique<torrent::DownloadMain>();
+  torrent::download::DownloadContext context;
+  auto download = std::make_unique<torrent::DownloadMain>(&context);
 
   auto* extensions = new torrent::ProtocolExtension;
   extensions->set_info(nullptr, download.get());
@@ -56,7 +61,8 @@ TestExtensions::test_pex_count_released_on_destroy() {
 
 void
 TestExtensions::test_pex_count_not_released_twice() {
-  auto download = std::make_unique<torrent::DownloadMain>();
+  torrent::download::DownloadContext context;
+  auto download = std::make_unique<torrent::DownloadMain>(&context);
 
   auto* extensions = new torrent::ProtocolExtension;
   extensions->set_info(nullptr, download.get());
@@ -69,6 +75,39 @@ TestExtensions::test_pex_count_not_released_twice() {
   delete extensions;
 
   CPPUNIT_ASSERT_EQUAL(uint32_t{0}, download->info()->size_pex());
+}
+
+void
+TestExtensions::test_pex_tick_state() {
+  torrent::download::DownloadContext context;
+  auto  download = std::make_unique<torrent::DownloadMain>(&context);
+  auto* info     = download->info();
+  auto* pex      = download->peer_exchange();
+
+  CPPUNIT_ASSERT_THROW(pex->receive_tick(), torrent::internal_error);
+
+  info->set_flags(torrent::DownloadInfo::flag_active);
+  info->unset_flags(torrent::DownloadInfo::flag_pex_enabled);
+  pex->receive_tick();
+  CPPUNIT_ASSERT(!info->is_pex_active());
+  CPPUNIT_ASSERT(!pex->want_message());
+
+  info->set_pex_enabled();
+  pex->receive_tick();
+  CPPUNIT_ASSERT(info->is_pex_active());
+  CPPUNIT_ASSERT(pex->want_message());
+  CPPUNIT_ASSERT(pex->message(true).empty());
+  CPPUNIT_ASSERT(pex->message(false).empty());
+
+  download->connection_list()->set_min_size(0);
+  pex->receive_tick();
+  CPPUNIT_ASSERT(!info->is_pex_active());
+
+  download->connection_list()->set_min_size(50);
+  pex->receive_tick();
+  CPPUNIT_ASSERT(info->is_pex_active());
+
+  info->unset_flags(torrent::DownloadInfo::flag_active);
 }
 
 void

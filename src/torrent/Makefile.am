@@ -29,8 +29,8 @@ libtorrent_torrent_la_SOURCES = \
 	download/choke_group.h \
 	download/choke_queue.cc \
 	download/choke_queue.h \
-	download/download_manager.cc \
-	download/download_manager.h \
+	download/download.cc \
+	download/download.h \
 	download/group_entry.h \
 	download/resource_manager.cc \
 	download/resource_manager.h \
@@ -67,6 +67,8 @@ libtorrent_torrent_la_SOURCES = \
 \
 	runtime/client_config.cc \
 	runtime/client_config.h \
+	runtime/download_manager.cc \
+	runtime/download_manager.h \
 	runtime/memory_manager.cc \
 	runtime/memory_manager.h \
 	runtime/network_config.cc \
@@ -110,13 +112,20 @@ libtorrent_torrent_la_SOURCES = \
 	types/string_utf8.cc \
 	types/string_utf8.h \
 \
-	utils/chrono.h \
+	ext/algorithm.h \
+	ext/chrono.h \
+	ext/deque_buckets.h \
+	ext/extents.h \
+	ext/limited_vector.h \
+	ext/linked_unordered_set.h \
+	ext/list_buckets.h \
+	ext/ranges.h \
+	ext/unordered_vector.h \
+\
 	utils/directory_events.cc \
 	utils/directory_events.h \
-	utils/extents.h \
 	utils/file_stat.h \
 	utils/functional.h \
-	utils/linked_unordered_set.h \
 	utils/log.cc \
 	utils/log.h \
 	utils/log_buffer.cc \
@@ -125,22 +134,17 @@ libtorrent_torrent_la_SOURCES = \
 	utils/option_strings.h \
 	utils/random.cc \
 	utils/random.h \
-	utils/ranges.h \
 	utils/resume.cc \
 	utils/resume.h \
 	utils/scope.h \
-	utils/limited_vector.h \
 	utils/string_manip.cc \
 	utils/string_manip.h \
-	utils/unordered_vector.h \
 	utils/uri_parser.cc \
 	utils/uri_parser.h \
 \
 	bitfield.cc \
 	bitfield.h \
 	common.h \
-	download.cc \
-	download.h \
 	download_info.h \
 	exceptions.cc \
 	exceptions.h \
@@ -182,7 +186,7 @@ libtorrent_torrent_download_includedir = $(includedir)/torrent/download
 libtorrent_torrent_download_include_HEADERS = \
 	download/choke_group.h \
 	download/choke_queue.h \
-	download/download_manager.h \
+	download/download.h \
 	download/group_entry.h \
 	download/resource_manager.h \
 	download/types.h
@@ -211,6 +215,7 @@ libtorrent_torrent_peer_include_HEADERS = \
 libtorrent_torrent_runtime_includedir = $(includedir)/torrent/runtime
 libtorrent_torrent_runtime_include_HEADERS = \
 	runtime/client_config.h \
+	runtime/download_manager.h \
 	runtime/memory_manager.h \
 	runtime/network_config.h \
 	runtime/network_manager.h \
@@ -241,30 +246,34 @@ libtorrent_torrent_types_includedir = $(includedir)/torrent/types
 libtorrent_torrent_types_include_HEADERS = \
 	types/string_utf8.h
 
+libtorrent_torrent_ext_includedir = $(includedir)/torrent/ext
+libtorrent_torrent_ext_include_HEADERS = \
+	ext/algorithm.h \
+	ext/chrono.h \
+	ext/extents.h \
+	ext/limited_vector.h \
+	ext/linked_unordered_set.h \
+	ext/list_buckets.h \
+	ext/ranges.h \
+	ext/unordered_vector.h
+
 libtorrent_torrent_utils_includedir = $(includedir)/torrent/utils
 libtorrent_torrent_utils_include_HEADERS = \
-	utils/chrono.h \
 	utils/directory_events.h \
-	utils/extents.h \
 	utils/file_stat.h \
 	utils/functional.h \
-	utils/linked_unordered_set.h \
 	utils/log.h \
 	utils/log_buffer.h \
 	utils/option_strings.h \
 	utils/random.h \
-	utils/ranges.h \
 	utils/resume.h \
-	utils/limited_vector.h \
 	utils/string_manip.h \
-	utils/unordered_vector.h \
 	utils/uri_parser.h
 
 libtorrent_torrent_includedir = $(includedir)/torrent
 libtorrent_torrent_include_HEADERS = \
 	bitfield.h \
 	common.h \
-	download.h \
 	download_info.h \
 	exceptions.h \
 	hash_string.h \

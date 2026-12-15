@@ -7,17 +7,28 @@
 #include <fstream>
 #include <memory>
 #include <utility>
+#include <vector>
+#include <netinet/in.h>
 #include <sys/resource.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
+#include "manager.h"
+#include "data/chunk_list.h"
+#include "download/download_core.h"
+#include "protocol/handshake.h"
+#include "protocol/handshake_manager.h"
 #include "torrent/data/file.h"
 #include "torrent/data/file_list.h"
-#include "torrent/download.h"
+#include "torrent/download/download.h"
 #include "torrent/download_info.h"
 #include "torrent/exceptions.h"
 #include "torrent/object.h"
 #include "torrent/path.h"
 #include "torrent/runtime/client_config.h"
+#include "torrent/runtime/download_manager.h"
+#include "torrent/runtime/network_config.h"
+#include "torrent/runtime/socket_manager.h"
 #include "torrent/torrent.h"
 #include "torrent/tracker/tracker.h"
 #include "torrent/utils/functional.h"
@@ -27,9 +38,14 @@ CPPUNIT_TEST_SUITE_NAMED_REGISTRATION(test_torrent, "torrent");
 
 namespace {
 
-torrent::Object*
+torrent::runtime::DownloadManager*
+downloads() {
+  return torrent::runtime::download_manager();
+}
+
+std::unique_ptr<torrent::Object>
 create_metafile(const std::string& name, int64_t length) {
-  auto object = new torrent::Object(torrent::Object::create_map());
+  auto object = std::make_unique<torrent::Object>(torrent::Object::create_map());
   auto& info = object->insert_key("info", torrent::Object::create_map());
   info.insert_key("name", name);
   info.insert_key("length", length);
@@ -38,16 +54,16 @@ create_metafile(const std::string& name, int64_t length) {
   return object;
 }
 
-torrent::Object*
+std::unique_ptr<torrent::Object>
 create_magnet(const std::string& uri) {
-  auto object = new torrent::Object(torrent::Object::create_map());
+  auto object = std::make_unique<torrent::Object>(torrent::Object::create_map());
   object->insert_key("magnet-uri", uri);
   return object;
 }
 
-torrent::Object*
+std::unique_ptr<torrent::Object>
 create_meta_download(const std::string& name, const std::string& hash) {
-  auto object = new torrent::Object(torrent::Object::create_map());
+  auto object = std::make_unique<torrent::Object>(torrent::Object::create_map());
   auto& info = object->insert_key("info", torrent::Object::create_map());
   info.insert_key("meta_download", int64_t{1});
   info.insert_key("name", name);
@@ -59,10 +75,10 @@ create_meta_download(const std::string& name, const std::string& hash) {
 struct scoped_download {
   ~scoped_download() {
     if (download.is_valid())
-      torrent::download_remove(download);
+      downloads()->remove(download);
   }
 
-  torrent::Download download;
+  torrent::download::Download download;
 };
 
 } // namespace
@@ -98,18 +114,36 @@ test_torrent::test_cleanup_removes_downloads() {
   const std::string data_path = std::string(root_dir) + "/data";
   std::ofstream(data_path) << "data";
 
-  torrent::download_add(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '1')), 0);
-  torrent::download_add(create_metafile("closed", 1), 0);
+  downloads()->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '1')), 0);
+  downloads()->add_new(create_metafile("closed", 1), 0);
 
   // An open download whose chunk is queued for hashing on the disk thread.
-  auto download = torrent::download_add(create_metafile("data", 4), 0);
+  auto download = downloads()->add_new(create_metafile("data", 4), 0);
+  auto lifetime = download.lifetime();
   download.file_list()->set_root_dir(root_dir);
   download.open();
+
+  auto* chunk_list = download.ptr()->chunk_list();
+  auto  handle     = chunk_list->get(0, torrent::ChunkList::get_not_hashing);
+  CPPUNIT_ASSERT(handle.is_valid());
+  auto  release = torrent::utils::scope_guard([&] { chunk_list->release(&handle, torrent::ChunkList::release_default); });
+  auto* address = handle.chunk()->front().chunk().begin() + 2;
+  auto  result  = downloads()->find_with_chunk_address(address);
+  CPPUNIT_ASSERT(result.download.ptr() == download.ptr());
+  CPPUNIT_ASSERT_EQUAL(uint32_t(0), result.chunk_index);
+  CPPUNIT_ASSERT_EQUAL(uint32_t(2), result.chunk_offset);
+  CPPUNIT_ASSERT_EQUAL(uint64_t(2), result.file_offset);
+  CPPUNIT_ASSERT_EQUAL(data_path, std::string(result.file_path));
+  CPPUNIT_ASSERT(!downloads()->find_with_chunk_address(nullptr).download.is_valid());
+  chunk_list->release(&handle, torrent::ChunkList::release_default);
+  release.reset();
+
   download.hash_check(false);
   CPPUNIT_ASSERT(torrent::main_thread::hash_queue_size() == 1);
 
   // The downloads are still registered, so cleanup() has to remove them itself.
   CPPUNIT_ASSERT_NO_THROW(torrent::cleanup());
+  CPPUNIT_ASSERT(lifetime.expired());
 
   std::remove(data_path.c_str());
   ::rmdir(root_dir);
@@ -117,6 +151,101 @@ test_torrent::test_cleanup_removes_downloads() {
   // Bring the library up again for tearDown().
   torrent::initialize_main_thread();
   torrent::initialize();
+}
+
+void
+test_torrent::test_download_lifetime() {
+  auto download = downloads()->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '1')), 0);
+  auto retained = download;
+  auto lifetime = retained.lifetime();
+
+  CPPUNIT_ASSERT(!lifetime.expired());
+  downloads()->remove(download);
+  CPPUNIT_ASSERT(lifetime.expired());
+}
+
+void
+test_torrent::test_download_lifecycle_callbacks() {
+  scoped_download added{downloads()->add_new(create_metafile("lifecycle", 1), 0)};
+  auto& download = added.download;
+  std::vector<int> events;
+
+  download.on_open([&] {
+      CPPUNIT_ASSERT(download.info()->is_open());
+      CPPUNIT_ASSERT(download.file_list()->front()->is_create_queued());
+      events.push_back(1);
+      download.close();
+    });
+  download.on_open([&] { events.push_back(3); });
+  download.on_close([&] {
+      CPPUNIT_ASSERT(!download.info()->is_open());
+      events.push_back(2);
+    });
+
+  download.open();
+  CPPUNIT_ASSERT(events == std::vector<int>({1, 2, 3}));
+  CPPUNIT_ASSERT(!download.info()->is_open());
+  download.close();
+  CPPUNIT_ASSERT_EQUAL(size_t{3}, events.size());
+}
+
+void
+test_torrent::test_download_internal_callbacks() {
+  std::vector<int> events;
+  scoped_download added{downloads()->add_new(create_metafile("internal_callbacks", 1), 0)};
+  auto& download = added.download;
+  auto* context  = download.ptr()->context();
+  int open_flags{};
+
+  context->do_open.emplace_back([&](int flags) {
+      open_flags = flags;
+      CPPUNIT_ASSERT(download.info()->is_open());
+      events.push_back(1);
+    });
+  context->do_open.emplace_back([&](int flags) {
+      CPPUNIT_ASSERT_EQUAL(open_flags, flags);
+      events.push_back(2);
+    });
+  context->do_close.emplace_back([&] {
+      CPPUNIT_ASSERT(!download.info()->is_open());
+      events.push_back(4);
+    });
+  context->do_close.emplace_back([&] { events.push_back(5); });
+  download.on_open([&] { events.push_back(3); });
+  download.on_close([&] { events.push_back(6); });
+
+  download.open();
+  download.close();
+  CPPUNIT_ASSERT(events == std::vector<int>({1, 2, 3, 4, 5, 6}));
+}
+
+void
+test_torrent::test_download_lifecycle_removal() {
+  auto download = downloads()->add_new(create_metafile("lifecycle_remove", 1), 0);
+  auto lifetime = download.lifetime();
+  auto captured = std::make_shared<int>();
+  std::weak_ptr<int> captured_lifetime = captured;
+  bool called{};
+
+  download.on_close([captured] {});
+  captured.reset();
+  download.on_open([&] { downloads()->remove(download); });
+  download.on_open([&] { called = true; });
+  download.open();
+
+  CPPUNIT_ASSERT(lifetime.expired());
+  CPPUNIT_ASSERT(captured_lifetime.expired());
+  CPPUNIT_ASSERT(!called);
+
+  auto closing = downloads()->add_new(create_metafile("lifecycle_close_remove", 1), 0);
+  auto close_lifetime = closing.lifetime();
+  closing.open();
+  closing.on_close([&] { downloads()->remove(closing); });
+  closing.on_close([&] { called = true; });
+  closing.close();
+
+  CPPUNIT_ASSERT(close_lifetime.expired());
+  CPPUNIT_ASSERT(!called);
 }
 
 void
@@ -131,45 +260,43 @@ test_torrent::test_meta_download_trust_and_name() {
   const std::string name = std::string(40, '5') + ".meta";
 
   {
-    std::unique_ptr<torrent::Object> object(create_meta_download(name, hash));
+    auto object = create_meta_download(name, hash);
     object->insert_key("magnet-uri", "magnet:?xt=urn:btih:" + std::string(40, '5'));
-    CPPUNIT_ASSERT_THROW(torrent::download_add(object.get(), 0), torrent::input_error);
+    CPPUNIT_ASSERT_THROW(downloads()->add_new(std::move(object), 0), torrent::input_error);
   }
 
   {
-    std::unique_ptr<torrent::Object> object(create_metafile("ordinary", 1));
+    auto object = create_metafile("ordinary", 1);
     object->get_key("info").insert_key("meta_download", int64_t{0});
-    CPPUNIT_ASSERT_THROW(torrent::download_add(object.get(), 0), torrent::input_error);
+    CPPUNIT_ASSERT_THROW(downloads()->add_new(std::move(object), 0), torrent::input_error);
   }
 
   for (const auto& invalid : {std::string(40, '5') + ".torrent", std::string(40, '6') + ".meta",
                               std::string(40, '5'), std::string("5.meta"), name + ".torrent"}) {
-    std::unique_ptr<torrent::Object> object(create_meta_download(invalid, hash));
-    CPPUNIT_ASSERT_THROW_MESSAGE(invalid, torrent::download_add_session(object.get(), 0), torrent::input_error);
+    auto object = create_meta_download(invalid, hash);
+    CPPUNIT_ASSERT_THROW_MESSAGE(invalid, downloads()->add_session(std::move(object), 0), torrent::input_error);
   }
 
   for (bool allow_utf8 : {false, true}) {
     config->set_file_name_allow_legacy_utf8(allow_utf8);
-    std::unique_ptr<torrent::Object> object(create_meta_download(name, hash));
+    auto object = create_meta_download(name, hash);
     object->get_key("info").insert_key("name.utf-8", std::string(40, '5') + ".torrent");
 
     if (allow_utf8) {
-      CPPUNIT_ASSERT_THROW(torrent::download_add_session(object.get(), 0), torrent::input_error);
+      CPPUNIT_ASSERT_THROW(downloads()->add_session(std::move(object), 0), torrent::input_error);
     } else {
-      scoped_download added{torrent::download_add_session(object.get(), 0)};
-      object.release();
+      scoped_download added{downloads()->add_session(std::move(object), 0)};
       CPPUNIT_ASSERT_EQUAL(name, added.download.file_list()->front()->path()->front().str());
     }
   }
 
-  scoped_download added{torrent::download_add(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '5')), 0)};
+  scoped_download added{downloads()->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '5')), 0)};
   auto reloaded = std::make_unique<torrent::Object>(*added.download.bencode());
-  torrent::download_remove(added.download);
-  added.download = torrent::Download();
+  downloads()->remove(added.download);
+  added.download = torrent::download::Download();
 
-  CPPUNIT_ASSERT_THROW(torrent::download_add(reloaded.get(), 0), torrent::input_error);
-  added.download = torrent::download_add_session(reloaded.get(), 0);
-  reloaded.release();
+  CPPUNIT_ASSERT_THROW(downloads()->add_new(std::make_unique<torrent::Object>(*reloaded), 0), torrent::input_error);
+  added.download = downloads()->add_session(std::move(reloaded), 0);
   CPPUNIT_ASSERT(added.download.info()->is_meta_download());
   CPPUNIT_ASSERT_EQUAL(hash, added.download.info()->hash().str());
 }
@@ -184,13 +311,13 @@ test_torrent::test_download_add_zero_info_hash() {
   };
 
   for (const auto& uri : zero_magnets) {
-    std::unique_ptr<torrent::Object> object(create_magnet(uri));
-    CPPUNIT_ASSERT_THROW_MESSAGE(uri, torrent::download_add(object.get(), 0), torrent::input_error);
+    auto object = create_magnet(uri);
+    CPPUNIT_ASSERT_THROW_MESSAGE(uri, downloads()->add_new(std::move(object), 0), torrent::input_error);
   }
 
-  std::unique_ptr<torrent::Object> meta_download(create_meta_download(std::string(40, '0') + ".meta", std::string(20, '\0')));
+  auto meta_download = create_meta_download(std::string(40, '0') + ".meta", std::string(20, '\0'));
 
-  CPPUNIT_ASSERT_THROW(torrent::download_add_session(meta_download.get(), 0), torrent::input_error);
+  CPPUNIT_ASSERT_THROW(downloads()->add_session(std::move(meta_download), 0), torrent::input_error);
 
   // Only an all-zero hash is refused.
   const std::pair<std::string, std::string> valid_magnets[] = {
@@ -199,11 +326,11 @@ test_torrent::test_download_add_zero_info_hash() {
   };
 
   for (const auto& [uri, hash] : valid_magnets) {
-    torrent::Download download;
+    torrent::download::Download download;
 
-    CPPUNIT_ASSERT_NO_THROW_MESSAGE(uri, download = torrent::download_add(create_magnet(uri), 0));
+    CPPUNIT_ASSERT_NO_THROW_MESSAGE(uri, download = downloads()->add_new(create_magnet(uri), 0));
     CPPUNIT_ASSERT_MESSAGE(uri, download.info()->hash().str() == hash);
-    torrent::download_remove(download);
+    downloads()->remove(download);
   }
 }
 
@@ -211,26 +338,207 @@ void
 test_torrent::test_download_find_unknown_hash() {
   auto hash = std::string(20, '\x33');
 
-  scoped_download added{torrent::download_add(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '3')), 0)};
-  CPPUNIT_ASSERT(torrent::download_find(hash).ptr() == added.download.ptr());
+  scoped_download added{downloads()->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '3')), 0)};
+  CPPUNIT_ASSERT(downloads()->find(hash) != downloads()->end());
+  CPPUNIT_ASSERT(downloads()->find(hash)->get() == added.download.ptr());
 
-  torrent::download_remove(added.download);
-  added.download = torrent::Download();
+  downloads()->remove(added.download);
+  added.download = torrent::download::Download();
 
-  CPPUNIT_ASSERT(!torrent::download_find(hash).is_valid());
-  CPPUNIT_ASSERT(!torrent::download_find(std::string(20, '\x44')).is_valid());
+  CPPUNIT_ASSERT(downloads()->find(hash) == downloads()->end());
+  CPPUNIT_ASSERT(downloads()->find(std::string(20, '\x44')) == downloads()->end());
 }
 
 void
 test_torrent::test_download_find_wrong_size() {
-  scoped_download added{torrent::download_add(create_magnet("magnet:?xt=urn:btih:" + std::string(38, '3') + "00"), 0)};
+  scoped_download added{downloads()->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(38, '3') + "00"), 0)};
 
   // The terminating null of a 19 byte string would complete this hash.
-  CPPUNIT_ASSERT(!torrent::download_find(std::string(19, '\x33')).is_valid());
-  CPPUNIT_ASSERT(!torrent::download_find(std::string(38, '3') + "00").is_valid());
-  CPPUNIT_ASSERT(!torrent::download_find("").is_valid());
+  CPPUNIT_ASSERT(downloads()->find(std::string(19, '\x33')) == downloads()->end());
+  CPPUNIT_ASSERT(downloads()->find(std::string(38, '3') + "00") == downloads()->end());
+  CPPUNIT_ASSERT(downloads()->find(std::string()) == downloads()->end());
   // A longer string that starts with the registered hash.
-  CPPUNIT_ASSERT(!torrent::download_find(std::string(19, '\x33') + std::string(1, '\0') + "x").is_valid());
+  CPPUNIT_ASSERT(downloads()->find(std::string(19, '\x33') + std::string(1, '\0') + "x") == downloads()->end());
+}
+
+void
+test_torrent::test_scope_guard() {
+  std::string calls;
+
+  {
+    auto guard = torrent::utils::scope_guard([&] { calls += 'a'; });
+    guard.append([&] { calls += 'b'; });
+  }
+  CPPUNIT_ASSERT_EQUAL(std::string("ba"), calls);
+
+  {
+    auto guard = torrent::utils::scope_guard([&] { calls += 'c'; });
+    guard.append([&] { calls += 'd'; });
+    guard.reset();
+    guard.append([&] { calls += 'e'; });
+  }
+  CPPUNIT_ASSERT_EQUAL(std::string("bae"), calls);
+}
+
+void
+test_torrent::test_download_manager_order() {
+  auto* download_manager = torrent::runtime::download_manager();
+  scoped_download first {download_manager->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '1')), 0)};
+  scoped_download second{download_manager->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '2')), 0)};
+  scoped_download third {download_manager->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '3')), 0)};
+  scoped_download binary{download_manager->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(38, '0') + "01"), 0)};
+
+  CPPUNIT_ASSERT_THROW(download_manager->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '2')), 0), torrent::input_error);
+  CPPUNIT_ASSERT(download_manager->find(std::string(20, '\x22')) != download_manager->end());
+  CPPUNIT_ASSERT(download_manager->find(std::string(20, '\x22'))->get() == second.download.ptr());
+  CPPUNIT_ASSERT(download_manager->find(std::string(19, '\0') + '\x01') != download_manager->end());
+  CPPUNIT_ASSERT(download_manager->find(std::string(19, '\0') + '\x01')->get() == binary.download.ptr());
+
+  download_manager->remove(second.download);
+  second.download = torrent::download::Download();
+  CPPUNIT_ASSERT(download_manager->find(std::string(20, '\x22')) == download_manager->end());
+  second.download = download_manager->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '2')), 0);
+
+  CPPUNIT_ASSERT_EQUAL(size_t(4), download_manager->size());
+  auto itr = download_manager->begin();
+  CPPUNIT_ASSERT((itr++)->get() == first.download.ptr());
+  CPPUNIT_ASSERT((itr++)->get() == third.download.ptr());
+  CPPUNIT_ASSERT((itr++)->get() == binary.download.ptr());
+  CPPUNIT_ASSERT(itr->get() == second.download.ptr());
+}
+
+void
+test_torrent::test_runtime_download_manager() {
+  auto* download_manager = torrent::runtime::download_manager();
+  auto  object           = create_magnet("magnet:?xt=urn:btih:" + std::string(40, '7'));
+  auto  download         = download_manager->add_new(std::move(object), 0);
+  scoped_download guard{download};
+  const std::string hash(20, '\x77');
+
+  CPPUNIT_ASSERT(download.is_valid());
+  CPPUNIT_ASSERT(download_manager->find(hash) != download_manager->end());
+  CPPUNIT_ASSERT(download_manager->find(hash)->get() == download.ptr());
+  CPPUNIT_ASSERT(download_manager->find_or_throw(download.info()->hash())->get() == download.ptr());
+  CPPUNIT_ASSERT(download_manager->find(std::string(19, '\x77')) == download_manager->end());
+  CPPUNIT_ASSERT_THROW(download_manager->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '7')), 0), torrent::input_error);
+  CPPUNIT_ASSERT_THROW(download_manager->add_new(nullptr, 0), torrent::input_error);
+
+  CPPUNIT_ASSERT_EQUAL(size_t(1), download_manager->size());
+  CPPUNIT_ASSERT(download_manager->begin()->get() == download.ptr());
+  download_manager->set_priority(download, 2);
+  CPPUNIT_ASSERT_EQUAL(uint32_t(2), download_manager->priority(download));
+
+  auto session = std::make_unique<torrent::Object>(*download.bencode());
+  download_manager->remove(download);
+  guard.download = torrent::download::Download();
+  CPPUNIT_ASSERT(download_manager->find(hash) == download_manager->end());
+  CPPUNIT_ASSERT_THROW(download_manager->find_or_throw(*torrent::HashString::cast_from(hash)), torrent::internal_error);
+
+  guard.download = download_manager->add_session(std::move(session), 0);
+  CPPUNIT_ASSERT(download_manager->find(hash) != download_manager->end());
+  CPPUNIT_ASSERT(download_manager->find(hash)->get() == guard.download.ptr());
+}
+
+void
+test_torrent::test_download_handshake_lookup() {
+  scoped_download guard{downloads()->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(38, '0') + "01"), 0)};
+  auto* handshake_manager = torrent::manager->handshake_manager();
+  auto* main              = guard.download.ptr()->main();
+  auto  hash              = guard.download.info()->hash().str();
+  auto  obfuscated        = guard.download.info()->hash_obfuscated().str();
+  auto  missing           = std::string(20, '\x44');
+
+  CPPUNIT_ASSERT(handshake_manager->download_info(hash.data()) == main);
+  CPPUNIT_ASSERT(handshake_manager->download_info_obfuscated(obfuscated.data()) == main);
+  CPPUNIT_ASSERT(handshake_manager->download_info(missing.data()) == nullptr);
+  CPPUNIT_ASSERT(handshake_manager->download_info_obfuscated(missing.data()) == nullptr);
+
+  downloads()->remove(guard.download);
+  guard.download = torrent::download::Download();
+
+  CPPUNIT_ASSERT(handshake_manager->download_info(hash.data()) == nullptr);
+  CPPUNIT_ASSERT(handshake_manager->download_info_obfuscated(obfuscated.data()) == nullptr);
+}
+
+void
+test_torrent::test_download_handshake_count() {
+  mock_redirect(torrent::fd__connect, std::function<int(int, const sockaddr*, socklen_t)>(
+      [](int, const sockaddr*, socklen_t) { return 0; }));
+
+  scoped_download first{downloads()->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '1')), 0)};
+  scoped_download second{downloads()->add_new(create_magnet("magnet:?xt=urn:btih:" + std::string(40, '2')), 0)};
+  auto* handshake_manager = torrent::manager->handshake_manager();
+
+  sockaddr_in address{};
+  address.sin_family      = AF_INET;
+  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  address.sin_port        = htons(40101);
+
+  handshake_manager->add_outgoing(reinterpret_cast<sockaddr*>(&address), first.download.ptr()->main());
+  address.sin_port = htons(40102);
+  handshake_manager->add_outgoing(reinterpret_cast<sockaddr*>(&address), first.download.ptr()->main());
+  address.sin_port = htons(40103);
+  handshake_manager->add_outgoing(reinterpret_cast<sockaddr*>(&address), second.download.ptr()->main());
+
+  CPPUNIT_ASSERT_EQUAL(uint32_t{2}, first.download.info()->size_handshakes());
+  CPPUNIT_ASSERT_EQUAL(uint32_t{1}, second.download.info()->size_handshakes());
+
+  handshake_manager->erase_download(first.download.ptr()->main());
+  CPPUNIT_ASSERT_EQUAL(uint32_t{}, first.download.info()->size_handshakes());
+  CPPUNIT_ASSERT_EQUAL(uint32_t{1}, second.download.info()->size_handshakes());
+
+  handshake_manager->clear();
+  CPPUNIT_ASSERT_EQUAL(uint32_t{}, second.download.info()->size_handshakes());
+}
+
+void
+test_torrent::test_download_incoming_handshake_count() {
+  mock_redirect(torrent::fd__setsockopt_int, std::function<int(int, int, int, int)>(
+      [](int, int, int, int) { return 0; }));
+
+  scoped_download added{downloads()->add_new(create_metafile("incoming", 1), 0)};
+  auto* handshake_manager = torrent::manager->handshake_manager();
+  auto* info              = added.download.ptr()->info();
+  auto cleanup = torrent::utils::scope_guard([&] {
+      handshake_manager->clear();
+      info->unset_flags(torrent::DownloadInfo::flag_active);
+    });
+
+  info->set_flags(torrent::DownloadInfo::flag_active);
+  torrent::runtime::network_config()->set_encryption_modes(torrent::ENCRYPTION_MODE_DENY, torrent::ENCRYPTION_MODE_DENY);
+
+  int sockets[2];
+  CPPUNIT_ASSERT_EQUAL(0, ::socketpair(AF_UNIX, SOCK_STREAM, 0, sockets));
+  auto close_sockets = torrent::utils::scope_guard([&] {
+      if (sockets[0] != -1)
+        ::close(sockets[0]);
+      ::close(sockets[1]);
+    });
+
+  sockaddr_in address{};
+  address.sin_family      = AF_INET;
+  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  address.sin_port        = htons(40104);
+
+  auto handshake = std::make_unique<torrent::Handshake>();
+  auto* ptr      = handshake.get();
+  bool opened = torrent::runtime::socket_manager()->open_event_or_cleanup(ptr, torrent::runtime::category_generic, [&] {
+      handshake_manager->add_incoming(handshake, sockets[0], reinterpret_cast<sockaddr*>(&address));
+    }, {});
+  CPPUNIT_ASSERT(opened);
+  sockets[0] = -1;
+  CPPUNIT_ASSERT_EQUAL(uint32_t{}, info->size_handshakes());
+
+  std::string message(1, char{19});
+  message += "BitTorrent protocol";
+  message += std::string(8, '\0');
+  message += info->hash().str();
+  CPPUNIT_ASSERT_EQUAL(static_cast<ssize_t>(message.size()), ::write(sockets[1], message.data(), message.size()));
+  ptr->event_read();
+  CPPUNIT_ASSERT_EQUAL(uint32_t{1}, info->size_handshakes());
+
+  handshake_manager->receive_failed(ptr, torrent::Handshake::handshake_failed, torrent::Handshake::e_handshake_network_read_error);
+  CPPUNIT_ASSERT_EQUAL(uint32_t{}, info->size_handshakes());
 }
 
 void
@@ -241,18 +549,18 @@ test_torrent::test_resume_extra_tracker() {
   auto              second_save = torrent::Object::create_map();
 
   {
-    scoped_download added{torrent::download_add(create_metafile("resume", 1), 0)};
+    scoped_download added{downloads()->add_new(create_metafile("resume", 1), 0)};
     added.download.tracker_controller().add_extra_tracker(1, url);
     torrent::resume_save_tracker_settings(added.download, first_save);
   }
 
   {
-    scoped_download added{torrent::download_add(create_metafile("resume", 1), 0)};
+    scoped_download added{downloads()->add_new(create_metafile("resume", 1), 0)};
     torrent::resume_load_tracker_settings(added.download, first_save);
     torrent::resume_save_tracker_settings(added.download, second_save);
   }
 
-  scoped_download added{torrent::download_add(create_metafile("resume", 1), 0)};
+  scoped_download added{downloads()->add_new(create_metafile("resume", 1), 0)};
   torrent::resume_load_tracker_settings(added.download, second_save);
 
   auto tracker = added.download.tracker_controller().c_find_if([&url](const auto& t) { return t.url() == url; });
@@ -270,7 +578,7 @@ test_torrent::test_resume_extra_tracker_unavailable() {
   entry.insert_key("extra_tracker", int64_t{1});
   entry.insert_key("group", int64_t{0});
 
-  scoped_download added{torrent::download_add(create_metafile("resume", 1), 0)};
+  scoped_download added{downloads()->add_new(create_metafile("resume", 1), 0)};
 
   CPPUNIT_ASSERT_THROW(added.download.tracker_controller().add_extra_tracker(0, "dht://"), torrent::input_error);
   CPPUNIT_ASSERT_NO_THROW(torrent::resume_load_tracker_settings(added.download, resume));
@@ -309,11 +617,10 @@ test_torrent::test_single_file_name_utf8() {
     for (bool use_sanitized : {false, true}) {
       config->set_torrent_name_use_sanitized(use_sanitized);
       for (const auto& entry : cases) {
-        std::unique_ptr<torrent::Object> object(create_metafile(entry.name, 1));
+        auto object = create_metafile(entry.name, 1);
         if (!entry.alias.empty())
           object->get_key("info").insert_key("name.utf-8", entry.alias);
-        scoped_download added{torrent::download_add(object.get(), 0)};
-        object.release();
+        scoped_download added{downloads()->add_new(std::move(object), 0)};
 
         const auto path = added.download.file_list()->front()->path();
         const auto& expected = allow_utf8 && !entry.alias.empty() ? entry.alias_path : entry.raw_path;

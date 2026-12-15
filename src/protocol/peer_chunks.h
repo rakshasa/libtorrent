@@ -8,10 +8,10 @@
 #include "torrent/bitfield.h"
 #include "torrent/data/piece.h"
 #include "torrent/exceptions.h"
+#include "torrent/ext/linked_unordered_set.h"
+#include "torrent/ext/unordered_vector.h"
 #include "torrent/rate.h"
 #include "torrent/system/scheduler.h"
-#include "torrent/utils/linked_unordered_set.h"
-#include "torrent/utils/unordered_vector.h"
 #include "utils/partial_queue.h"
 
 namespace torrent {
@@ -20,7 +20,7 @@ class PeerInfo;
 
 class PeerChunks {
 public:
-  using piece_list_type = torrent::utils::linked_unordered_set<Piece>;
+  using piece_list_type = torrent::ext::linked_unordered_set<Piece>;
 
   bool                is_seeder() const             { return m_bitfield.is_all_set(); }
 
@@ -81,7 +81,7 @@ private:
   piece_list_type     m_uploadQueue;
   piece_list_type     m_cancelQueue;
 
-  utils::unordered_vector<upload_cache_entry> m_upload_cache;
+  ext::unordered_vector<upload_cache_entry> m_upload_cache;
 
   std::chrono::microseconds m_have_timer{};
 

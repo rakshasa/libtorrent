@@ -4,6 +4,7 @@
 
 #include "torrent/exceptions.h"
 #include "torrent/runtime/client_config.h"
+#include "torrent/runtime/download_manager.h"
 #include "torrent/runtime/memory_manager.h"
 #include "torrent/runtime/network_config.h"
 #include "torrent/runtime/network_manager.h"
@@ -29,6 +30,7 @@ void             quick_shutdown()         { g_runtime->quick_shutdown(); }
 ClientConfig*    client_config()          { return g_runtime->client_config(); }
 NetworkConfig*   network_config()         { return g_runtime->network_config(); }
 
+DownloadManager* download_manager()       { return g_runtime->download_manager(); }
 MemoryManager*   memory_manager()         { return g_runtime->memory_manager(); }
 NetworkManager*  network_manager()        { return g_runtime->network_manager(); }
 SocketManager*   socket_manager()         { return g_runtime->socket_manager(); }
@@ -40,6 +42,7 @@ RuntimeManager::RuntimeManager()
   : m_client_config(new runtime::ClientConfig),
     m_network_config(new runtime::NetworkConfig),
 
+    m_download_manager(new runtime::DownloadManager),
     m_memory_manager(new runtime::MemoryManager),
     m_network_manager(new runtime::NetworkManager),
     m_socket_manager(new runtime::SocketManager),
@@ -108,6 +111,9 @@ RuntimeManager::destroy() {
   // Order matters for destruction.
   //
   // Doing manual delete so we can keep the ctor/dtors non-public.
+
+  delete g_runtime->m_download_manager;
+  g_runtime->m_download_manager = nullptr;
 
   delete g_runtime->m_proxy_manager;
   g_runtime->m_proxy_manager = nullptr;

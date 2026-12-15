@@ -71,7 +71,7 @@ Manager::remove_controller(TrackerControllerWrapper controller) {
   if (m_controllers.erase(controller) != 1)
     throw internal_error("tracker::Manager::remove_controller(...) controller not found or has multiple references.");
 
-  // TrackerList is already cleared by DownloadWrapper.
+  // TrackerList is already cleared by download::DownloadCore.
   // for (auto& tracker : *controller.get()->tracker_list())
   //   remove_events(tracker.get_worker());
 

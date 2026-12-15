@@ -62,6 +62,8 @@ LibTorrent_Test_Protocol_SOURCES = $(LibTorrent_Test_Common) \
 	protocol/test_buffered_messages.h \
 	protocol/test_download_slot_rotation.cc \
 	protocol/test_download_slot_rotation.h \
+	protocol/test_upload_slot_rotation.cc \
+	protocol/test_upload_slot_rotation.h \
 	protocol/test_extensions.cc \
 	protocol/test_extensions.h \
 	protocol/test_pex_added6.cc \
@@ -91,6 +93,8 @@ LibTorrent_Test_Torrent_Net_SOURCES = $(LibTorrent_Test_Common) \
 	torrent/net/test_socket_address_key.h
 
 LibTorrent_Test_Torrent_Runtime_SOURCES = $(LibTorrent_Test_Common) \
+	torrent/runtime/test_download_manager.cc \
+	torrent/runtime/test_download_manager.h \
 	torrent/runtime/test_network_config.cc \
 	torrent/runtime/test_network_config.h \
 	torrent/runtime/test_network_manager.cc \
@@ -152,7 +156,9 @@ LibTorrent_Test_Torrent_SOURCES = $(LibTorrent_Test_Common) \
 	torrent/test_tracker_list_features.cc \
 	torrent/test_tracker_list_features.h \
 	torrent/test_tracker_timeout.cc \
-	torrent/test_tracker_timeout.h
+	torrent/test_tracker_timeout.h \
+	../src/data/socket_file.cc \
+	../src/utils/fd_close_queue.cc
 
 LibTorrent_Test_Data_SOURCES = $(LibTorrent_Test_Common) \
 	data/test_block.cc \
