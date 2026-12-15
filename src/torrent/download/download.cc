@@ -73,14 +73,19 @@ Download::close(int flags) {
   if (!m_ptr->info()->is_open())
     return;
 
+  auto lifetime = m_ptr->lifetime();
+
   if (m_ptr->info()->is_active())
     stop(0);
+
+  if (lifetime.expired() || !m_ptr->info()->is_open() || m_ptr->info()->is_active())
+    return;
 
   LT_LOG_EVENTS("closing : flags:%0x.", flags);
 
   m_ptr->close();
 
-  DownloadContext::dispatch(m_ptr->context()->event_closed, m_ptr->lifetime());
+  DownloadContext::dispatch(m_ptr->context()->event_closed, lifetime);
 }
 
 void
@@ -91,6 +96,16 @@ Download::on_open(std::function<void()> callback) {
 void
 Download::on_close(std::function<void()> callback) {
   m_ptr->context()->event_closed.push_back(std::move(callback));
+}
+
+void
+Download::on_start(std::function<void()> callback) {
+  m_ptr->context()->event_started.push_back(std::move(callback));
+}
+
+void
+Download::on_stop(std::function<void()> callback) {
+  m_ptr->context()->event_stopped.push_back(std::move(callback));
 }
 
 void
@@ -111,6 +126,8 @@ Download::start(int flags) {
 
   LT_LOG_EVENTS("starting : flags:%0x.", flags);
 
+  auto lifetime = m_ptr->lifetime();
+
   m_ptr->data()->verify_wanted_chunks("Download::start(...)");
 
   if (m_ptr->connection_type() == CONNECTION_INITIAL_SEED) {
@@ -118,7 +135,7 @@ Download::start(int flags) {
       set_connection_type(CONNECTION_SEED);
   }
 
-  m_ptr->main()->start(flags);
+  DownloadContext::dispatch(m_ptr->context()->do_start, flags);
 
   if ((flags & start_skip_tracker))
     m_ptr->main()->tracker_controller().enable_dont_reset_stats();
@@ -138,6 +155,8 @@ Download::start(int flags) {
 
   if (!(flags & start_skip_tracker))
     m_ptr->main()->tracker_controller().send_start_event();
+
+  DownloadContext::dispatch(m_ptr->context()->event_started, lifetime);
 }
 
 void
@@ -147,12 +166,16 @@ Download::stop(int flags) {
 
   LT_LOG_EVENTS("stopping : flags:%0x.", flags);
 
-  m_ptr->main()->stop();
+  auto lifetime = m_ptr->lifetime();
+
+  DownloadContext::dispatch(m_ptr->context()->do_stop);
 
   if (!(flags & stop_skip_tracker))
     m_ptr->main()->tracker_controller().send_stop_event();
 
   m_ptr->main()->tracker_controller().disable();
+
+  DownloadContext::dispatch(m_ptr->context()->event_stopped, lifetime);
 }
 
 // When session data is loaded, it includes a bitfield and list of files+mtime.

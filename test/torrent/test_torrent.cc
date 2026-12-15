@@ -15,6 +15,7 @@
 
 #include "manager.h"
 #include "data/chunk_list.h"
+#include "data/hash_torrent.h"
 #include "download/download_core.h"
 #include "protocol/handshake.h"
 #include "protocol/handshake_manager.h"
@@ -246,6 +247,90 @@ test_torrent::test_download_lifecycle_removal() {
 
   CPPUNIT_ASSERT(close_lifetime.expired());
   CPPUNIT_ASSERT(!called);
+}
+
+void
+test_torrent::test_download_start_stop_callbacks() {
+  scoped_download added{downloads()->add_new(create_metafile("start_stop", 1), 0)};
+  auto& download = added.download;
+  auto* context  = download.ptr()->context();
+  std::vector<int> events;
+
+  download.open();
+  download.set_bitfield(true);
+  CPPUNIT_ASSERT(download.hash_check(true));
+  download.ptr()->hash_checker()->confirm_checked();
+
+  context->do_start.emplace_back([&](int flags) {
+      CPPUNIT_ASSERT_EQUAL(0, flags);
+      CPPUNIT_ASSERT(download.info()->is_active());
+      events.push_back(1);
+    });
+  context->do_stop.emplace_back([&] {
+      CPPUNIT_ASSERT(!download.info()->is_active());
+      events.push_back(3);
+    });
+  download.on_start([&] {
+      CPPUNIT_ASSERT(download.info()->is_active());
+      events.push_back(2);
+    });
+  download.on_stop([&] {
+      CPPUNIT_ASSERT(!download.info()->is_active());
+      events.push_back(4);
+    });
+  download.on_close([&] {
+      CPPUNIT_ASSERT(!download.info()->is_open());
+      events.push_back(5);
+    });
+
+  download.start();
+  download.start();
+  download.stop();
+  download.stop();
+  download.start();
+  download.close();
+  download.close();
+
+  CPPUNIT_ASSERT(events == std::vector<int>({1, 2, 3, 4, 1, 2, 3, 4, 5}));
+}
+
+void
+test_torrent::test_download_start_stop_removal() {
+  scoped_download starting{downloads()->add_new(create_metafile("start_remove", 1), 0)};
+  auto start_lifetime = starting.download.lifetime();
+  bool start_called{};
+  bool stopped_during_removal{};
+
+  starting.download.open();
+  starting.download.set_bitfield(true);
+  CPPUNIT_ASSERT(starting.download.hash_check(true));
+  starting.download.ptr()->hash_checker()->confirm_checked();
+  starting.download.on_stop([&] { stopped_during_removal = true; });
+  starting.download.on_start([&] { downloads()->remove(starting.download); });
+  starting.download.on_start([&] { start_called = true; });
+  starting.download.start();
+
+  CPPUNIT_ASSERT(start_lifetime.expired());
+  CPPUNIT_ASSERT(!start_called);
+  CPPUNIT_ASSERT(!stopped_during_removal);
+  starting.download = torrent::download::Download();
+
+  scoped_download stopping{downloads()->add_new(create_metafile("stop_remove", 1), 0)};
+  auto stop_lifetime = stopping.download.lifetime();
+  bool stop_called{};
+
+  stopping.download.open();
+  stopping.download.set_bitfield(true);
+  CPPUNIT_ASSERT(stopping.download.hash_check(true));
+  stopping.download.ptr()->hash_checker()->confirm_checked();
+  stopping.download.start();
+  stopping.download.on_stop([&] { downloads()->remove(stopping.download); });
+  stopping.download.on_stop([&] { stop_called = true; });
+  stopping.download.stop();
+
+  CPPUNIT_ASSERT(stop_lifetime.expired());
+  CPPUNIT_ASSERT(!stop_called);
+  stopping.download = torrent::download::Download();
 }
 
 void

@@ -53,6 +53,8 @@ public:
   // Callbacks run after the transition, in registration order. Removal stops dispatch.
   void                on_open(std::function<void()> callback);
   void                on_close(std::function<void()> callback);
+  void                on_start(std::function<void()> callback);
+  void                on_stop(std::function<void()> callback);
 
   // When 'tryQuick' is true, it will only check if the chunks can be
   // mmaped and stops if one is encountered. If it doesn't find any

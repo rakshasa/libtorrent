@@ -90,7 +90,7 @@ DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_
 
   m_main->tracker_list()->set_key(tracker_key);
 
-  m_context.hash_check_add = [this](torrent::ChunkHandle handle) { return check_chunk_hash(handle, false); };
+  m_context.do_hash_check_add = [this](torrent::ChunkHandle handle) { return check_chunk_hash(handle, false); };
 
   // Info hash must be calculate from here on.
   m_hash_checker = std::make_unique<HashTorrent>(m_main->chunk_list());
