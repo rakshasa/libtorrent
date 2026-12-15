@@ -44,8 +44,8 @@ public:
   Piece               upload_queue_pop_front();
   void                upload_queue_clear();
 
-  // The end of the requests queued in chunk 'index', 0 if none or unknown.
   uint32_t            upload_queue_end(uint32_t index) const;
+  uint32_t            upload_queue_length(uint32_t index) const;
 
   // Timer used to figure out what HAVE_PIECE messages have not been
   // sent.
@@ -72,6 +72,7 @@ private:
   struct upload_cache_entry {
     uint32_t index;
     uint32_t count;
+    uint32_t length;
     uint32_t end;
   };
 
@@ -98,11 +99,12 @@ PeerChunks::upload_queue_insert(const Piece& piece) {
   auto itr = std::find_if(m_upload_cache.begin(), m_upload_cache.end(), [&piece](auto& c) { return c.index == piece.index(); });
 
   if (itr == m_upload_cache.end()) {
-    m_upload_cache.push_back({piece.index(), 1, piece.offset() + piece.length()});
+    m_upload_cache.push_back({piece.index(), 1, piece.length(), piece.offset() + piece.length()});
     return true;
   }
 
   itr->count++;
+  itr->length += piece.length();
   itr->end = std::max(itr->end, piece.offset() + piece.length());
   return true;
 }
@@ -137,13 +139,21 @@ PeerChunks::upload_queue_end(uint32_t index) const {
   return itr != m_upload_cache.end() ? itr->end : 0;
 }
 
-// Removing the end while other requests remain resets it to 0, which only skips a preload.
+inline uint32_t
+PeerChunks::upload_queue_length(uint32_t index) const {
+  auto itr = std::find_if(m_upload_cache.begin(), m_upload_cache.end(), [index](auto& c) { return c.index == index; });
+
+  return itr != m_upload_cache.end() ? itr->length : 0;
+}
+
 inline void
 PeerChunks::upload_cache_remove(const Piece& piece) {
   auto itr = std::find_if(m_upload_cache.begin(), m_upload_cache.end(), [&piece](auto& c) { return c.index == piece.index(); });
 
   if (itr == m_upload_cache.end())
     throw internal_error("PeerChunks::upload_cache_remove() piece not in cache.");
+
+  itr->length -= piece.length();
 
   if (--itr->count == 0)
     m_upload_cache.erase(itr);

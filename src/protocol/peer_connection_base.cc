@@ -313,7 +313,6 @@ PeerConnectionBase::load_up_chunk() {
     if (lt_log_is_valid(LOG_INSTRUMENTATION_MINCORE))
       log_mincore_stats_func(m_up.chunk.chunk()->is_incore(m_up.piece.offset(), m_up.piece.length()), false, m_incore_continous);
 
-    // Keep preloading what the peer asks for in a chunk we preloaded.
     if (m_up.preload_end != 0)
       up_chunk_preload(runtime::memory_manager()->preload_type());
 
@@ -349,8 +348,6 @@ PeerConnectionBase::load_up_chunk() {
   if (preload_type == 0 || preload_size < memory_manager->preload_min_size())
     return;
 
-  // A chunk preloaded in the last 60 s holds what other peers asked for,
-  // so the blocks this peer asks for are still preloaded.
   if (m_up.chunk.object()->time_preloaded() + 60s >= this_thread::cached_time()) {
     memory_manager->increment_stats_not_preloaded();
     up_chunk_preload(preload_type);
@@ -370,9 +367,6 @@ PeerConnectionBase::load_up_chunk() {
   up_chunk_preload(preload_type);
 }
 
-// Preload what the peer has asked for in the up chunk, rather than the rest of the chunk. Once
-// preloaded, wait until the peer reaches the last preloaded block, so one call covers what it
-// asked for meanwhile.
 void
 PeerConnectionBase::up_chunk_preload(uint32_t preload_type) {
   if (preload_type == 0)
@@ -384,7 +378,13 @@ PeerConnectionBase::up_chunk_preload(uint32_t preload_type) {
     return;
 
   auto first = std::max(m_up.preload_end, m_up.piece.offset());
-  auto last  = std::min(std::max(piece_end, m_peer_chunks.upload_queue_end(m_up.piece.index())), m_up.chunk.chunk()->chunk_size());
+  auto last  = std::max(piece_end, m_peer_chunks.upload_queue_end(m_up.piece.index()));
+
+  // Requests jump forward, preload only this block until the peer gets past the jump.
+  if (last - piece_end > m_peer_chunks.upload_queue_length(m_up.piece.index()) + (1 << 17))
+    last = piece_end;
+
+  last = std::min(last, m_up.chunk.chunk()->chunk_size());
 
   if (last <= first)
     return;

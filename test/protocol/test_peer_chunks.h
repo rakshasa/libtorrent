@@ -9,6 +9,7 @@ class TestPeerChunks : public test_fixture {
   CPPUNIT_TEST(test_upload_queue_end_removed);
   CPPUNIT_TEST(test_upload_queue_end_in_order);
   CPPUNIT_TEST(test_upload_queue_end_any_order);
+  CPPUNIT_TEST(test_upload_queue_length);
 
   CPPUNIT_TEST_SUITE_END();
 
@@ -19,4 +20,5 @@ public:
   void test_upload_queue_end_removed();
   void test_upload_queue_end_in_order();
   void test_upload_queue_end_any_order();
+  void test_upload_queue_length();
 };

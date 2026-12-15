@@ -24,6 +24,17 @@ scan_queue_end(const torrent::PeerChunks& peer_chunks, uint32_t index) {
   return end;
 }
 
+uint32_t
+scan_queue_length(const torrent::PeerChunks& peer_chunks, uint32_t index) {
+  uint32_t length = 0;
+
+  for (const auto& p : *peer_chunks.upload_queue())
+    if (p.index() == index)
+      length += p.length();
+
+  return length;
+}
+
 } // namespace
 
 void
@@ -113,8 +124,10 @@ TestPeerChunks::test_upload_queue_end_in_order() {
     if (i % 2 == 0 && !peer_chunks.upload_queue()->empty())
       peer_chunks.upload_queue_pop_front();
 
-    for (uint32_t j = 0; j < 3; j++)
+    for (uint32_t j = 0; j < 3; j++) {
       CPPUNIT_ASSERT_EQUAL(scan_queue_end(peer_chunks, j), peer_chunks.upload_queue_end(j));
+      CPPUNIT_ASSERT_EQUAL(scan_queue_length(peer_chunks, j), peer_chunks.upload_queue_length(j));
+    }
   }
 }
 
@@ -155,6 +168,7 @@ TestPeerChunks::test_upload_queue_end_any_order() {
       auto scan = scan_queue_end(peer_chunks, index);
 
       CPPUNIT_ASSERT(end <= scan);
+      CPPUNIT_ASSERT_EQUAL(scan_queue_length(peer_chunks, index), peer_chunks.upload_queue_length(index));
 
       if (end != 0) {
         auto& queue = *peer_chunks.upload_queue();
@@ -162,4 +176,35 @@ TestPeerChunks::test_upload_queue_end_any_order() {
       }
     }
   }
+}
+
+void
+TestPeerChunks::test_upload_queue_length() {
+  torrent::PeerChunks peer_chunks;
+
+  CPPUNIT_ASSERT_EQUAL(uint32_t{0}, peer_chunks.upload_queue_length(3));
+
+  peer_chunks.upload_queue_insert(Piece(3, 0, 16 << 10));
+  peer_chunks.upload_queue_insert(Piece(3, 16 << 10, 16 << 10));
+  peer_chunks.upload_queue_insert(Piece(3, 8 << 20, 16 << 10));
+  peer_chunks.upload_queue_insert(Piece(4, 0, 1 << 17));
+
+  CPPUNIT_ASSERT_EQUAL(uint32_t{48 << 10}, peer_chunks.upload_queue_length(3));
+  CPPUNIT_ASSERT_EQUAL(uint32_t{(8 << 20) + (16 << 10)}, peer_chunks.upload_queue_end(3));
+  CPPUNIT_ASSERT_EQUAL(uint32_t{1 << 17}, peer_chunks.upload_queue_length(4));
+
+  peer_chunks.upload_queue_pop_front();
+  CPPUNIT_ASSERT_EQUAL(uint32_t{32 << 10}, peer_chunks.upload_queue_length(3));
+
+  // The jump filled in from behind.
+  peer_chunks.upload_queue_insert(Piece(3, 32 << 10, 16 << 10));
+  CPPUNIT_ASSERT_EQUAL(uint32_t{48 << 10}, peer_chunks.upload_queue_length(3));
+  CPPUNIT_ASSERT_EQUAL(uint32_t{(8 << 20) + (16 << 10)}, peer_chunks.upload_queue_end(3));
+
+  CPPUNIT_ASSERT(peer_chunks.upload_queue_erase(Piece(3, 8 << 20, 16 << 10)));
+  CPPUNIT_ASSERT_EQUAL(uint32_t{32 << 10}, peer_chunks.upload_queue_length(3));
+
+  peer_chunks.upload_queue_clear();
+  CPPUNIT_ASSERT_EQUAL(uint32_t{0}, peer_chunks.upload_queue_length(3));
+  CPPUNIT_ASSERT_EQUAL(uint32_t{0}, peer_chunks.upload_queue_length(4));
 }
