@@ -149,7 +149,10 @@ DownloadManager::remove(download::Download download) {
     throw internal_error("Tried to remove a torrent that is already being removed.");
 
   d->release_lifetime();
-  download::DownloadContext::dispatch(d->context()->do_stop);
+
+  if (d->info()->is_active())
+    download::DownloadContext::dispatch(d->context()->do_stop);
+
   d->close();
 
   manager->resource_manager()->erase(d->main());

@@ -251,10 +251,10 @@ test_torrent::test_download_lifecycle_removal() {
 
 void
 test_torrent::test_download_start_stop_callbacks() {
+  std::vector<int> events;
   scoped_download added{downloads()->add_new(create_metafile("start_stop", 1), 0)};
   auto& download = added.download;
   auto* context  = download.ptr()->context();
-  std::vector<int> events;
 
   download.open();
   download.set_bitfield(true);
@@ -292,45 +292,54 @@ test_torrent::test_download_start_stop_callbacks() {
   download.close();
 
   CPPUNIT_ASSERT(events == std::vector<int>({1, 2, 3, 4, 1, 2, 3, 4, 5}));
+  downloads()->remove(download);
+  added.download = torrent::download::Download();
+  CPPUNIT_ASSERT(events == std::vector<int>({1, 2, 3, 4, 1, 2, 3, 4, 5}));
 }
 
 void
 test_torrent::test_download_start_stop_removal() {
-  scoped_download starting{downloads()->add_new(create_metafile("start_remove", 1), 0)};
-  auto start_lifetime = starting.download.lifetime();
   bool start_called{};
   bool stopped_during_removal{};
+  int start_stop_count{};
+  scoped_download starting{downloads()->add_new(create_metafile("start_remove", 1), 0)};
+  auto start_lifetime = starting.download.lifetime();
 
   starting.download.open();
   starting.download.set_bitfield(true);
   CPPUNIT_ASSERT(starting.download.hash_check(true));
   starting.download.ptr()->hash_checker()->confirm_checked();
+  starting.download.ptr()->context()->do_stop.emplace_back([&] { ++start_stop_count; });
   starting.download.on_stop([&] { stopped_during_removal = true; });
   starting.download.on_start([&] { downloads()->remove(starting.download); });
   starting.download.on_start([&] { start_called = true; });
   starting.download.start();
+  starting.download = torrent::download::Download();
 
   CPPUNIT_ASSERT(start_lifetime.expired());
   CPPUNIT_ASSERT(!start_called);
   CPPUNIT_ASSERT(!stopped_during_removal);
-  starting.download = torrent::download::Download();
+  CPPUNIT_ASSERT_EQUAL(1, start_stop_count);
 
+  bool stop_called{};
+  int stop_stop_count{};
   scoped_download stopping{downloads()->add_new(create_metafile("stop_remove", 1), 0)};
   auto stop_lifetime = stopping.download.lifetime();
-  bool stop_called{};
 
   stopping.download.open();
   stopping.download.set_bitfield(true);
   CPPUNIT_ASSERT(stopping.download.hash_check(true));
   stopping.download.ptr()->hash_checker()->confirm_checked();
   stopping.download.start();
+  stopping.download.ptr()->context()->do_stop.emplace_back([&] { ++stop_stop_count; });
   stopping.download.on_stop([&] { downloads()->remove(stopping.download); });
   stopping.download.on_stop([&] { stop_called = true; });
   stopping.download.stop();
+  stopping.download = torrent::download::Download();
 
   CPPUNIT_ASSERT(stop_lifetime.expired());
   CPPUNIT_ASSERT(!stop_called);
-  stopping.download = torrent::download::Download();
+  CPPUNIT_ASSERT_EQUAL(1, stop_stop_count);
 }
 
 void
