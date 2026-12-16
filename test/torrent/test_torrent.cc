@@ -191,6 +191,28 @@ test_torrent::test_download_lifecycle_callbacks() {
 }
 
 void
+test_torrent::test_download_tick_callbacks() {
+  std::vector<uint32_t> ticks;
+  scoped_download added{downloads()->add_new(create_metafile("tick_callbacks", 1), 0)};
+  auto& download = added.download;
+  auto* core     = download.ptr();
+
+  core->context()->do_tick.emplace_back([&](uint32_t tick) { ticks.push_back(tick); });
+  core->receive_tick(4);
+  CPPUNIT_ASSERT(ticks.empty());
+
+  download.open();
+  core->receive_tick(3);
+  core->receive_tick(4);
+  core->receive_tick(UINT32_MAX);
+  CPPUNIT_ASSERT(ticks == std::vector<uint32_t>({3, 4, UINT32_MAX}));
+
+  download.close();
+  core->receive_tick(8);
+  CPPUNIT_ASSERT_EQUAL(size_t{3}, ticks.size());
+}
+
+void
 test_torrent::test_download_internal_callbacks() {
   std::vector<int> events;
   scoped_download added{downloads()->add_new(create_metafile("internal_callbacks", 1), 0)};

@@ -111,6 +111,32 @@ TestExtensions::test_pex_tick_state() {
 }
 
 void
+TestExtensions::test_pex_context_ticks() {
+  torrent::download::DownloadContext context;
+  auto  download = std::make_unique<torrent::DownloadMain>(&context);
+  auto* info     = download->info();
+
+  info->unset_flags(torrent::DownloadInfo::flag_pex_active);
+  info->set_pex_enabled();
+  torrent::download::DownloadContext::dispatch(context.do_tick, uint32_t{4});
+  CPPUNIT_ASSERT(!info->is_pex_active());
+
+  info->set_flags(torrent::DownloadInfo::flag_active);
+  torrent::download::DownloadContext::dispatch(context.do_tick, uint32_t{3});
+  CPPUNIT_ASSERT(!info->is_pex_active());
+
+  torrent::download::DownloadContext::dispatch(context.do_tick, uint32_t{4});
+  CPPUNIT_ASSERT(info->is_pex_active());
+
+  info->unset_flags(torrent::DownloadInfo::flag_pex_enabled);
+  torrent::download::DownloadContext::dispatch(context.do_tick, uint32_t{5});
+  CPPUNIT_ASSERT(info->is_pex_active());
+  torrent::download::DownloadContext::dispatch(context.do_tick, uint32_t{8});
+  CPPUNIT_ASSERT(!info->is_pex_active());
+  info->unset_flags(torrent::DownloadInfo::flag_active);
+}
+
+void
 TestExtensions::test_pending_pex_transitions() {
   torrent::protocol::StateUp up;
 
