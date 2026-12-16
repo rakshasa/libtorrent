@@ -151,7 +151,7 @@ DownloadManager::remove(download::Download download) {
   d->release_lifetime();
 
   if (d->info()->is_active())
-    download::DownloadContext::dispatch(d->context()->do_stop);
+    download::DownloadContext::dispatch(d->context()->do_stop, 0);
 
   d->close();
 

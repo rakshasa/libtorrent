@@ -2,6 +2,7 @@
 #define LIBTORRENT_TRACKER_CONTROLLER_H
 
 #include <functional>
+#include <memory>
 #include <string>
 
 #include "torrent/system/scheduler.h"
@@ -11,6 +12,10 @@
 // TrackerControllerWrapper that download and api uses.
 
 namespace torrent {
+
+namespace download {
+struct DownloadContext;
+}
 
 class TrackerController {
 public:
@@ -36,6 +41,7 @@ public:
   static constexpr int enable_dont_reset_stats = 0x1;
 
   TrackerController(TrackerList* trackers);
+  TrackerController(TrackerList* trackers, download::DownloadContext* context, DownloadInfo* info, FileList* file_list, std::weak_ptr<void> lifetime);
   ~TrackerController();
 
   int                 flags() const               { return m_flags; }

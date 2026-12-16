@@ -352,10 +352,12 @@ test_torrent::test_download_start_stop_callbacks() {
   context->do_start.emplace_back([&](int flags) {
       CPPUNIT_ASSERT_EQUAL(0, flags);
       CPPUNIT_ASSERT(download.info()->is_active());
+      CPPUNIT_ASSERT(download.c_tracker_controller().is_active());
       events.push_back(1);
     });
-  context->do_stop.emplace_back([&] {
+  context->do_stop.emplace_back([&](uint32_t) {
       CPPUNIT_ASSERT(!download.info()->is_active());
+      CPPUNIT_ASSERT(!download.c_tracker_controller().is_active());
       events.push_back(3);
     });
   download.on_start([&] {
@@ -397,7 +399,7 @@ test_torrent::test_download_start_stop_removal() {
   starting.download.set_bitfield(true);
   CPPUNIT_ASSERT(starting.download.hash_check(true));
   starting.download.ptr()->hash_checker()->confirm_checked();
-  starting.download.ptr()->context()->do_stop.emplace_back([&] { ++start_stop_count; });
+  starting.download.ptr()->context()->do_stop.emplace_back([&](uint32_t) { ++start_stop_count; });
   starting.download.on_stop([&] { stopped_during_removal = true; });
   starting.download.on_start([&] { downloads()->remove(starting.download); });
   starting.download.on_start([&] { start_called = true; });
@@ -419,7 +421,7 @@ test_torrent::test_download_start_stop_removal() {
   CPPUNIT_ASSERT(stopping.download.hash_check(true));
   stopping.download.ptr()->hash_checker()->confirm_checked();
   stopping.download.start();
-  stopping.download.ptr()->context()->do_stop.emplace_back([&] { ++stop_stop_count; });
+  stopping.download.ptr()->context()->do_stop.emplace_back([&](uint32_t) { ++stop_stop_count; });
   stopping.download.on_stop([&] { downloads()->remove(stopping.download); });
   stopping.download.on_stop([&] { stop_called = true; });
   stopping.download.stop();
