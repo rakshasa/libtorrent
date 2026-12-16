@@ -8,7 +8,6 @@
 #include "data/hash_queue.h"
 #include "data/hash_torrent.h"
 #include "download/chunk_selector.h"
-#include "download/peer_exchange.h"
 #include "protocol/handshake_manager.h"
 #include "protocol/peer_connection_base.h"
 #include "torrent/data/file.h"
@@ -260,12 +259,7 @@ DownloadCore::receive_tracker_failed(const std::string& msg) {
 
 void
 DownloadCore::receive_tick(uint32_t ticks) {
-  // Trigger culling of PeerInfo's every hour. This should be called
-  // before the is_open check to ensure that stopped torrents reduce
-  // their memory usage.
-  if (ticks % 120 == 0)
-//   if (ticks % 1 == 0)
-    m_main->peer_list()->cull_peers(PeerList::cull_old | PeerList::cull_keep_interesting);
+  DownloadContext::dispatch(m_context.do_tick_always, ticks);
 
   if (!info()->is_open())
     return;
@@ -274,17 +268,7 @@ DownloadCore::receive_tick(uint32_t ticks) {
 
   DownloadContext::dispatch(m_context.do_tick, ticks);
 
-  // Every 2 minutes.
-  if (ticks % 4 == 0) {
-    for (auto itr = m_main->connection_list()->begin(); itr != m_main->connection_list()->end();) {
-      int flags = (*itr)->m_ptr()->receive_keepalive();
-
-      if (flags != 0)
-        itr = m_main->connection_list()->erase(itr, flags);
-      else
-        itr++;
-    }
-  }
+  DownloadContext::dispatch(m_context.do_tick_after, ticks);
 
   auto have_queue = m_main->have_queue();
 

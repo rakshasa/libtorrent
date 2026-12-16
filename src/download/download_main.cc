@@ -47,7 +47,8 @@ DownloadMain::DownloadMain(download::DownloadContext* context)
     m_chunk_list(std::make_unique<ChunkList>()),
     m_chunk_selector(std::make_unique<ChunkSelector>(file_list()->mutable_data())),
     m_chunk_statistics(std::make_unique<ChunkStatistics>()),
-    m_connection_list(std::make_unique<ConnectionList>(this)),
+    m_connection_list(std::make_unique<ConnectionList>(this, context)),
+    m_peer_list(context),
     m_peer_exchange(std::make_unique<download::PeerExchange>(context, info(), connection_list(), peer_list())) {
 
   m_context->do_open.emplace_back([this](int flags) { open(flags); });

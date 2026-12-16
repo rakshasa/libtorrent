@@ -13,7 +13,7 @@ namespace torrent {
 class AddressList;
 class Bitfield;
 class DownloadMain;
-namespace download { class DownloadCore; }
+namespace download { class DownloadCore; struct DownloadContext; }
 class Peer;
 class PeerConnectionBase;
 class PeerInfo;
@@ -62,6 +62,7 @@ public:
   static constexpr int disconnect_idle      = (1 << 4);
 
   ConnectionList(DownloadMain* download);
+  ConnectionList(DownloadMain* download, download::DownloadContext* context);
   ~ConnectionList() = default;
   ConnectionList(const ConnectionList&) = delete;
   ConnectionList& operator=(const ConnectionList&) = delete;
@@ -119,6 +120,8 @@ protected:
   void                disconnect_queued() LIBTORRENT_NO_EXPORT;
 
 private:
+  void                receive_tick(uint32_t ticks);
+
   DownloadMain*       m_download;
 
   size_type           m_minSize{50};

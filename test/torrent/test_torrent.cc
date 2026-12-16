@@ -192,24 +192,30 @@ test_torrent::test_download_lifecycle_callbacks() {
 
 void
 test_torrent::test_download_tick_callbacks() {
-  std::vector<uint32_t> ticks;
+  std::vector<std::pair<int, uint32_t>> ticks;
   scoped_download added{downloads()->add_new(create_metafile("tick_callbacks", 1), 0)};
   auto& download = added.download;
   auto* core     = download.ptr();
 
-  core->context()->do_tick.emplace_back([&](uint32_t tick) { ticks.push_back(tick); });
+  core->context()->do_tick_always.emplace_back([&](uint32_t tick) { ticks.emplace_back(1, tick); });
+  core->context()->do_tick.emplace_back([&](uint32_t tick) { ticks.emplace_back(2, tick); });
+  core->context()->do_tick_after.emplace_back([&](uint32_t tick) { ticks.emplace_back(3, tick); });
   core->receive_tick(4);
-  CPPUNIT_ASSERT(ticks.empty());
+  CPPUNIT_ASSERT((ticks == std::vector<std::pair<int, uint32_t>>({{1, 4}})));
 
   download.open();
   core->receive_tick(3);
   core->receive_tick(4);
   core->receive_tick(UINT32_MAX);
-  CPPUNIT_ASSERT(ticks == std::vector<uint32_t>({3, 4, UINT32_MAX}));
+  CPPUNIT_ASSERT((ticks == std::vector<std::pair<int, uint32_t>>({
+    {1, 4}, {1, 3}, {2, 3}, {3, 3}, {1, 4}, {2, 4}, {3, 4},
+    {1, UINT32_MAX}, {2, UINT32_MAX}, {3, UINT32_MAX}
+  })));
 
   download.close();
   core->receive_tick(8);
-  CPPUNIT_ASSERT_EQUAL(size_t{3}, ticks.size());
+  CPPUNIT_ASSERT_EQUAL(size_t{11}, ticks.size());
+  CPPUNIT_ASSERT(ticks.back() == std::make_pair(1, uint32_t{8}));
 }
 
 void

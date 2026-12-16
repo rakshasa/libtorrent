@@ -6,6 +6,7 @@ class test_peer_redial : public TestFixtureWithMainThread {
   CPPUNIT_TEST(test_wanted_only_for_closes_we_did_not_choose);
   CPPUNIT_TEST(test_wanted_only_while_downloading);
   CPPUNIT_TEST(test_wanted_for_dialled_or_sending_peers);
+  CPPUNIT_TEST(test_context_culls_old_peers);
   CPPUNIT_TEST(test_queued_on_listen_port);
   CPPUNIT_TEST(test_incoming_queued_on_listen_port);
   CPPUNIT_TEST(test_incoming_without_listen_port_not_queued);
@@ -23,6 +24,7 @@ public:
   void test_wanted_only_for_closes_we_did_not_choose();
   void test_wanted_only_while_downloading();
   void test_wanted_for_dialled_or_sending_peers();
+  void test_context_culls_old_peers();
   void test_queued_on_listen_port();
   void test_incoming_queued_on_listen_port();
   void test_incoming_without_listen_port_not_queued();
