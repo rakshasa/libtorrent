@@ -87,10 +87,10 @@ Manager::cleanup() {
 void
 Manager::initialize_download(std::shared_ptr<download::DownloadCore> download) {
   auto* d = download.get();
-  d->context()->start_handshake = [this](const sockaddr* sa, DownloadMain* download) {
+  d->context()->do_start_handshake = [this](const sockaddr* sa, DownloadMain* download) {
       return m_handshake_manager->add_outgoing(sa, download);
     };
-  d->context()->stop_handshakes = [this](DownloadMain* download) {
+  d->context()->do_stop_handshakes = [this](DownloadMain* download) {
       return m_handshake_manager->erase_download(download);
     };
 

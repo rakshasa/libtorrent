@@ -52,6 +52,8 @@ DownloadMain::DownloadMain(download::DownloadContext* context)
 
   m_context->do_open.emplace_back([this](int flags) { open(flags); });
   m_context->do_close.emplace_back([this] { close(); });
+  m_context->do_start.emplace_back([this](int flags) { start(flags); });
+  m_context->do_stop.emplace_back([this] { stop(); });
 
   m_info->set_load_date(ext::cast_seconds(ext::time_since_epoch()).count());
 
@@ -182,7 +184,7 @@ DownloadMain::stop() {
   info()->unset_flags(DownloadInfo::flag_active);
   chunk_list()->unset_flags(ChunkList::flag_active);
 
-  m_context->stop_handshakes(this);
+  m_context->do_stop_handshakes(this);
   connection_list()->erase_remaining(connection_list()->begin(), ConnectionList::disconnect_available);
 
   stop_stall_watch();
@@ -253,7 +255,7 @@ DownloadMain::receive_chunk_done(unsigned int index) {
   if (!handle.is_valid())
     throw storage_error("DownloadState::chunk_done(...) called with an index we couldn't retrieve from storage");
 
-  m_context->hash_check_add(handle);
+  m_context->do_hash_check_add(handle);
 }
 
 void
@@ -275,7 +277,7 @@ DownloadMain::add_peer(const sockaddr* sa) {
   if (runtime::network_config()->is_block_outgoing())
     return;
 
-  m_context->start_handshake(sa, this);
+  m_context->do_start_handshake(sa, this);
 }
 
 void
@@ -313,7 +315,7 @@ DownloadMain::receive_connect_peers() {
     auto sa = peer_list()->available_list()->pop_random();
 
     if (connection_list()->find(&sa.sa) == connection_list()->end())
-      m_context->start_handshake(&sa.sa, this);
+      m_context->do_start_handshake(&sa.sa, this);
   }
 }
 

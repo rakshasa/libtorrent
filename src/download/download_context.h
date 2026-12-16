@@ -20,15 +20,19 @@ struct DownloadContext {
   using callback_list       = std::vector<callback_type>;
   using callback_flags_list = std::vector<callback_flags_type>;
 
-  std::function<void(const sockaddr*, DownloadMain*)> start_handshake;
-  std::function<void(DownloadMain*)>                 stop_handshakes;
-  std::function<void(ChunkHandle)>                   hash_check_add;
+  std::function<void(const sockaddr*, DownloadMain*)> do_start_handshake;
+  std::function<void(DownloadMain*)>                 do_stop_handshakes;
+  std::function<void(ChunkHandle)>                   do_hash_check_add;
 
   callback_flags_list      do_open;
   callback_list            do_close;
+  callback_flags_list      do_start;
+  callback_list            do_stop;
 
   callback_list            event_opened;
   callback_list            event_closed;
+  callback_list            event_started;
+  callback_list            event_stopped;
 
   static void         dispatch(callback_list callbacks, std::weak_ptr<void> lifetime);
   static void         dispatch(const callback_list& callbacks);
