@@ -91,7 +91,7 @@ DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_
   m_context.do_hash_check_add = [this](torrent::ChunkHandle handle) { return check_chunk_hash(handle, false); };
 
   // Info hash must be calculate from here on.
-  m_hash_checker = std::make_unique<HashTorrent>(m_main->chunk_list());
+  m_hash_checker = std::make_unique<HashTorrent>(m_main->chunk_list(), &m_context);
 
   // Connect various signals and slots.
   m_hash_checker->slot_check_chunk()     = [this](auto h) { check_chunk_hash(h, true); };

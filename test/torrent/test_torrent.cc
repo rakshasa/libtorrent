@@ -246,6 +246,39 @@ test_torrent::test_download_tick_offsets() {
 }
 
 void
+test_torrent::test_download_open_hash_ranges() {
+  char root_dir[] = "/tmp/libtorrent_hash_ranges_XXXXXX";
+  CPPUNIT_ASSERT(::mkdtemp(root_dir) != nullptr);
+  const std::string data_path = std::string(root_dir) + "/open_hash_ranges";
+  auto cleanup = torrent::utils::scope_guard([&] {
+      std::remove(data_path.c_str());
+      ::rmdir(root_dir);
+    });
+
+  scoped_download added{downloads()->add_new(create_metafile("open_hash_ranges", 1), 0)};
+  auto& download = added.download;
+  auto& ranges   = download.ptr()->hash_checker()->hashing_ranges();
+  bool observed{};
+
+  download.file_list()->set_root_dir(root_dir);
+  download.ptr()->context()->do_open.emplace_back([&](uint32_t) {
+      CPPUNIT_ASSERT(ranges.has(0));
+      observed = true;
+    });
+  download.open();
+  CPPUNIT_ASSERT(observed);
+  CPPUNIT_ASSERT(ranges.has(0));
+
+  ranges.erase(0, 1);
+  download.open();
+  CPPUNIT_ASSERT(!ranges.has(0));
+
+  download.close();
+  download.open();
+  CPPUNIT_ASSERT(ranges.has(0));
+}
+
+void
 test_torrent::test_download_internal_callbacks() {
   std::vector<int> events;
   scoped_download added{downloads()->add_new(create_metafile("internal_callbacks", 1), 0)};

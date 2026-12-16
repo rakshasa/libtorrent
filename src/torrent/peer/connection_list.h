@@ -66,7 +66,6 @@ public:
   static constexpr int disconnect_idle      = (1 << 4);
 
   ConnectionList(DownloadMain* download);
-  ConnectionList(DownloadMain* download, download::DownloadContext* context);
   ~ConnectionList() = default;
   ConnectionList(const ConnectionList&) = delete;
   ConnectionList& operator=(const ConnectionList&) = delete;
@@ -124,11 +123,9 @@ protected:
   void                disconnect_queued() LIBTORRENT_NO_EXPORT;
 
 private:
-  void                register_events();
-  void                receive_tick(uint32_t ticks);
+  void                register_events(download::DownloadContext* context);
 
-  DownloadMain*              m_download;
-  download::DownloadContext* m_context{};
+  DownloadMain*       m_download;
 
   size_type           m_minSize{50};
   size_type           m_maxSize{100};
