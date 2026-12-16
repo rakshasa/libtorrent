@@ -3,6 +3,7 @@
 #include <cstring>
 
 #include "data/chunk_list.h"
+#include "download/download_context.h"
 #include "torrent/exceptions.h"
 #include "torrent/data/download_data.h"
 #include "torrent/system/types.h"
@@ -19,9 +20,12 @@
 
 namespace torrent {
 
-HashTorrent::HashTorrent(ChunkList* c) :
+HashTorrent::HashTorrent(ChunkList* c, download::DownloadContext* context) :
     m_chunk_list(c) {
   m_delay_retry.slot() = [this] { queue(false); };
+  context->do_open.emplace_back([this](uint32_t) {
+      m_ranges.insert(0, m_chunk_list->size());
+    });
 }
 
 bool

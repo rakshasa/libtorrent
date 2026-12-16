@@ -48,7 +48,29 @@ DownloadMain::DownloadMain(download::DownloadContext* context)
     m_chunk_selector(std::make_unique<ChunkSelector>(file_list()->mutable_data())),
     m_chunk_statistics(std::make_unique<ChunkStatistics>()),
     m_connection_list(std::make_unique<ConnectionList>(this)),
-    m_peer_exchange(std::make_unique<download::PeerExchange>(info(), connection_list(), peer_list())) {
+    m_peer_list(context, info()) {
+
+  m_context->do_tick.emplace_back([this](uint32_t) {
+      if (!info()->is_open())
+        return;
+
+      update_idle_peers();
+    });
+  m_peer_exchange = std::make_unique<download::PeerExchange>(context, info(), connection_list(), peer_list());
+
+  // Keepalives must follow peer exchange.
+  m_connection_list->register_events(context);
+  m_context->do_tick.emplace_back([this](uint32_t) {
+      if (!info()->is_open())
+        return;
+
+      m_have_queue.erase(std::find_if(m_have_queue.rbegin(), m_have_queue.rend(), [](auto& p) {
+            return this_thread::cached_time() - 600s < p.first;
+          }).base(),
+          m_have_queue.end());
+
+      receive_connect_peers();
+    });
 
   m_context->do_open.emplace_back([this](int flags) { open(flags); });
   m_context->do_close.emplace_back([this] { close(); });

@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <memory>
+#include <set>
 #include <utility>
 #include <vector>
 #include <netinet/in.h>
@@ -188,6 +189,93 @@ test_torrent::test_download_lifecycle_callbacks() {
   CPPUNIT_ASSERT(!download.info()->is_open());
   download.close();
   CPPUNIT_ASSERT_EQUAL(size_t{3}, events.size());
+}
+
+void
+test_torrent::test_download_tick_callbacks() {
+  std::vector<uint32_t> ticks;
+  scoped_download added{downloads()->add_new(create_metafile("tick_callbacks", 1), 0)};
+  auto& download = added.download;
+  auto* core     = download.ptr();
+  auto* queue    = core->main()->have_queue();
+  queue->emplace_back(torrent::this_thread::cached_time(), 0);
+  queue->emplace_back(torrent::this_thread::cached_time() - std::chrono::seconds(601), 0);
+
+  core->context()->do_tick.emplace_back([&](uint32_t tick) { ticks.push_back(tick); });
+  core->receive_tick(0);
+  CPPUNIT_ASSERT_EQUAL(size_t{1}, ticks.size());
+  CPPUNIT_ASSERT_EQUAL(size_t{2}, queue->size());
+  uint32_t offset = ticks.front();
+  CPPUNIT_ASSERT(offset < 120);
+
+  download.open();
+  core->receive_tick(3);
+  CPPUNIT_ASSERT_EQUAL(size_t{1}, queue->size());
+  core->receive_tick(4);
+  core->receive_tick(UINT32_MAX);
+  CPPUNIT_ASSERT(ticks == std::vector<uint32_t>({offset, offset + 3, offset + 4, offset - 1}));
+
+  download.close();
+  core->receive_tick(8);
+  CPPUNIT_ASSERT_EQUAL(size_t{5}, ticks.size());
+  CPPUNIT_ASSERT_EQUAL(offset + 8, ticks.back());
+}
+
+void
+test_torrent::test_download_tick_offsets() {
+  std::vector<torrent::download::Download> added;
+  std::vector<uint32_t> offsets(32);
+  auto cleanup = torrent::utils::scope_guard([&] {
+      for (auto& download : added)
+        downloads()->remove(download);
+    });
+
+  for (size_t i = 0; i < offsets.size(); ++i) {
+    added.push_back(downloads()->add_new(create_metafile("tick_offset_" + std::to_string(i), 1), 0));
+    auto* core = added.back().ptr();
+    core->context()->do_tick.emplace_back([&, i](uint32_t tick) { offsets[i] = tick; });
+    core->receive_tick(0);
+    CPPUNIT_ASSERT(offsets[i] < 120);
+    uint32_t first_offset = offsets[i];
+    core->receive_tick(120);
+    CPPUNIT_ASSERT_EQUAL(first_offset + 120, offsets[i]);
+    offsets[i] -= 120;
+  }
+
+  CPPUNIT_ASSERT(std::set<uint32_t>(offsets.begin(), offsets.end()).size() > 1);
+}
+
+void
+test_torrent::test_download_open_hash_ranges() {
+  char root_dir[] = "/tmp/libtorrent_hash_ranges_XXXXXX";
+  CPPUNIT_ASSERT(::mkdtemp(root_dir) != nullptr);
+  const std::string data_path = std::string(root_dir) + "/open_hash_ranges";
+  auto cleanup = torrent::utils::scope_guard([&] {
+      std::remove(data_path.c_str());
+      ::rmdir(root_dir);
+    });
+
+  scoped_download added{downloads()->add_new(create_metafile("open_hash_ranges", 1), 0)};
+  auto& download = added.download;
+  auto& ranges   = download.ptr()->hash_checker()->hashing_ranges();
+  bool observed{};
+
+  download.file_list()->set_root_dir(root_dir);
+  download.ptr()->context()->do_open.emplace_back([&](uint32_t) {
+      CPPUNIT_ASSERT(ranges.has(0));
+      observed = true;
+    });
+  download.open();
+  CPPUNIT_ASSERT(observed);
+  CPPUNIT_ASSERT(ranges.has(0));
+
+  ranges.erase(0, 1);
+  download.open();
+  CPPUNIT_ASSERT(!ranges.has(0));
+
+  download.close();
+  download.open();
+  CPPUNIT_ASSERT(ranges.has(0));
 }
 
 void

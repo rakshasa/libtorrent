@@ -8,7 +8,6 @@
 #include "data/hash_queue.h"
 #include "data/hash_torrent.h"
 #include "download/chunk_selector.h"
-#include "download/peer_exchange.h"
 #include "protocol/handshake_manager.h"
 #include "protocol/peer_connection_base.h"
 #include "torrent/data/file.h"
@@ -39,7 +38,6 @@ DownloadCore::DownloadCore()
   m_main->delay_partially_done().slot()      = [this] { data()->call_partially_done(); };
   m_main->delay_partially_restarted().slot() = [this] { data()->call_partially_restarted(); };
 
-  m_main->peer_list()->set_info(info());
   m_main->tracker_list()->set_info(info());
 
   m_main->chunk_list()->slot_storage_error() = [this](const auto& str) { receive_storage_error(str); };
@@ -93,7 +91,7 @@ DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_
   m_context.do_hash_check_add = [this](torrent::ChunkHandle handle) { return check_chunk_hash(handle, false); };
 
   // Info hash must be calculate from here on.
-  m_hash_checker = std::make_unique<HashTorrent>(m_main->chunk_list());
+  m_hash_checker = std::make_unique<HashTorrent>(m_main->chunk_list(), &m_context);
 
   // Connect various signals and slots.
   m_hash_checker->slot_check_chunk()     = [this](auto h) { check_chunk_hash(h, true); };
@@ -260,42 +258,9 @@ DownloadCore::receive_tracker_failed(const std::string& msg) {
 
 void
 DownloadCore::receive_tick(uint32_t ticks) {
-  // Trigger culling of PeerInfo's every hour. This should be called
-  // before the is_open check to ensure that stopped torrents reduce
-  // their memory usage.
-  if (ticks % 120 == 0)
-//   if (ticks % 1 == 0)
-    m_main->peer_list()->cull_peers(PeerList::cull_old | PeerList::cull_keep_interesting);
-
-  if (!info()->is_open())
-    return;
-
-  m_main->update_idle_peers();
-
-  // Every 2 minutes.
-  if (ticks % 4 == 0) {
-    if (info()->is_active())
-      m_main->peer_exchange()->receive_tick();
-
-    for (auto itr = m_main->connection_list()->begin(); itr != m_main->connection_list()->end();) {
-      int flags = (*itr)->m_ptr()->receive_keepalive();
-
-      if (flags != 0)
-        itr = m_main->connection_list()->erase(itr, flags);
-      else
-        itr++;
-    }
-  }
-
-  auto have_queue = m_main->have_queue();
-
-  have_queue->erase(std::find_if(have_queue->rbegin(),
-                                 have_queue->rend(), [](auto& p) {
-                                     return this_thread::cached_time() - 600s < p.first;
-                                   }).base(),
-                    have_queue->end());
-
-  m_main->receive_connect_peers();
+  uintptr_t address = reinterpret_cast<uintptr_t>(this);
+  uint32_t offset   = ((address >> 4) ^ (address >> 12) ^ (address >> 20)) % 120;
+  DownloadContext::dispatch(m_context.do_tick, ticks + offset);
 }
 
 void

@@ -1,6 +1,7 @@
 #ifndef LIBTORRENT_DOWNLOAD_CONTEXT_H
 #define LIBTORRENT_DOWNLOAD_CONTEXT_H
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <vector>
@@ -15,19 +16,20 @@ class DownloadMain;
 namespace download {
 
 struct DownloadContext {
-  using callback_type       = std::function<void()>;
-  using callback_flags_type = std::function<void(int)>;
-  using callback_list       = std::vector<callback_type>;
-  using callback_flags_list = std::vector<callback_flags_type>;
+  using callback_type      = std::function<void()>;
+  using callback_uint_type = std::function<void(uint32_t)>;
+  using callback_list      = std::vector<callback_type>;
+  using callback_uint_list = std::vector<callback_uint_type>;
 
   std::function<void(const sockaddr*, DownloadMain*)> do_start_handshake;
   std::function<void(DownloadMain*)>                 do_stop_handshakes;
   std::function<void(ChunkHandle)>                   do_hash_check_add;
 
-  callback_flags_list      do_open;
+  callback_uint_list       do_open;
   callback_list            do_close;
-  callback_flags_list      do_start;
+  callback_uint_list       do_start;
   callback_list            do_stop;
+  callback_uint_list       do_tick;
 
   callback_list            event_opened;
   callback_list            event_closed;
@@ -36,7 +38,7 @@ struct DownloadContext {
 
   static void         dispatch(callback_list callbacks, std::weak_ptr<void> lifetime);
   static void         dispatch(const callback_list& callbacks);
-  static void         dispatch(const callback_flags_list& callbacks, int flags);
+  static void         dispatch(const callback_uint_list& callbacks, uint32_t value);
 };
 
 inline void
@@ -46,9 +48,9 @@ DownloadContext::dispatch(const callback_list& callbacks) {
 }
 
 inline void
-DownloadContext::dispatch(const callback_flags_list& callbacks, int flags) {
+DownloadContext::dispatch(const callback_uint_list& callbacks, uint32_t value) {
   for (const auto& callback : callbacks)
-    callback(flags);
+    callback(value);
 }
 
 inline void

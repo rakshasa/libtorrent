@@ -44,7 +44,6 @@ Download::open(int flags) {
   // Currently always open with no_create, as start will make sure
   // they are created. Need to fix this.
   DownloadContext::dispatch(m_ptr->context()->do_open, FileList::open_no_create);
-  m_ptr->hash_checker()->hashing_ranges().insert(0, m_ptr->main()->file_list()->size_chunks());
 
   // Mark the files by default to be created and resized. The client
   // should be allowed to pass a flag that will keep the old settings,

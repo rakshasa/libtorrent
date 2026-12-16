@@ -6,6 +6,9 @@ class test_torrent : public test_fixture {
   CPPUNIT_TEST(test_download_lifetime);
   CPPUNIT_TEST(test_download_lifecycle_callbacks);
   CPPUNIT_TEST(test_download_internal_callbacks);
+  CPPUNIT_TEST(test_download_open_hash_ranges);
+  CPPUNIT_TEST(test_download_tick_callbacks);
+  CPPUNIT_TEST(test_download_tick_offsets);
   CPPUNIT_TEST(test_download_lifecycle_removal);
   CPPUNIT_TEST(test_download_start_stop_callbacks);
   CPPUNIT_TEST(test_download_start_stop_removal);
@@ -32,6 +35,9 @@ public:
   void test_download_lifetime();
   void test_download_lifecycle_callbacks();
   void test_download_internal_callbacks();
+  void test_download_open_hash_ranges();
+  void test_download_tick_callbacks();
+  void test_download_tick_offsets();
   void test_download_lifecycle_removal();
   void test_download_start_stop_callbacks();
   void test_download_start_stop_removal();

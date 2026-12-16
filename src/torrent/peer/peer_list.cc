@@ -6,6 +6,7 @@
 
 #include "manager.h"
 #include "download/available_list.h"
+#include "download/download_context.h"
 #include "torrent/download_info.h"
 #include "torrent/exceptions.h"
 #include "torrent/net/socket_address.h"
@@ -34,6 +35,15 @@ ipv4_table PeerList::m_ipv4_table;
 
 PeerList::PeerList()
   : m_available_list(new AvailableList) {
+}
+
+PeerList::PeerList(download::DownloadContext* context, DownloadInfo* info)
+  : PeerList() {
+  set_info(info);
+  context->do_tick.emplace_back([this](uint32_t ticks) {
+      if (ticks % 120 == 0 && m_info->is_active())
+        cull_peers(cull_old | cull_keep_interesting);
+    });
 }
 
 PeerList::~PeerList() {

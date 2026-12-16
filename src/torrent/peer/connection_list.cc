@@ -4,6 +4,7 @@
 
 #include <algorithm>
 
+#include "download/download_context.h"
 #include "download/download_main.h"
 #include "net/address_list.h"
 #include "protocol/peer_connection_base.h"
@@ -27,6 +28,25 @@ namespace torrent {
 
 ConnectionList::ConnectionList(DownloadMain* download) :
     m_download(download) {
+}
+
+void
+ConnectionList::register_events(download::DownloadContext* context) {
+  context->do_tick.emplace_back([this](uint32_t ticks) {
+      if (!m_download->info()->is_open() || ticks % 4 != 0)
+        return;
+
+      for (auto itr = begin(); itr != end();) {
+        int flags = (*itr)->m_ptr()->receive_keepalive();
+
+        if (flags != 0) {
+          itr = erase(itr, flags);
+          continue;
+        }
+
+        itr++;
+      }
+    });
 }
 
 void
