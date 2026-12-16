@@ -72,7 +72,8 @@ DownloadMain::DownloadMain(download::DownloadContext* context)
       receive_connect_peers();
     });
 
-  m_context->do_open.emplace_back([this](int flags) { open(flags); });
+  m_context->do_open.emplace_back([this](uint32_t) { open(FileList::open_no_create); });
+  m_file_list.register_events(context);
   m_context->do_close.emplace_back([this] { close(); });
   m_context->do_start.emplace_back([this](int flags) { start(flags); });
   m_context->do_stop.emplace_back([this] { stop(); });

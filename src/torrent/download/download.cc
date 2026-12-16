@@ -41,29 +41,7 @@ Download::open(int flags) {
 
   LT_LOG_EVENTS("opening : flags:%0x.", flags);
 
-  // Currently always open with no_create, as start will make sure
-  // they are created. Need to fix this.
-  DownloadContext::dispatch(m_ptr->context()->do_open, FileList::open_no_create);
-
-  // Mark the files by default to be created and resized. The client
-  // should be allowed to pass a flag that will keep the old settings,
-  // although loading resume data should really handle everything
-  // properly.
-  int fileFlags = File::flag_create_queued | File::flag_resize_queued;
-
-  if (flags & open_enable_fallocate)
-    fileFlags |= File::flag_fallocate;
-
-  // Assign these three rather than only adding them, so that opening
-  // without open_enable_fallocate clears a flag left over from an
-  // earlier open. Any other flag on the file is left alone.
-  int fileFlagsMask = File::flag_create_queued | File::flag_resize_queued | File::flag_fallocate;
-
-  for (auto& file : *m_ptr->main()->file_list()) {
-    file->set_flags(fileFlags);
-    file->unset_flags(fileFlagsMask & ~fileFlags);
-  }
-
+  DownloadContext::dispatch(m_ptr->context()->do_open, flags);
   DownloadContext::dispatch(m_ptr->context()->event_opened, m_ptr->lifetime());
 }
 
