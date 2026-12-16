@@ -13,13 +13,17 @@ namespace torrent {
 class AddressList;
 class Bitfield;
 class DownloadMain;
-namespace download { class DownloadCore; struct DownloadContext; }
 class Peer;
 class PeerConnectionBase;
 class PeerInfo;
 class ProtocolExtension;
 class EncryptionInfo;
 class HandshakeManager;
+
+namespace download {
+class DownloadCore;
+struct DownloadContext;
+}
 
 class LIBTORRENT_EXPORT ConnectionList : private std::vector<Peer*> {
 public:
@@ -120,9 +124,11 @@ protected:
   void                disconnect_queued() LIBTORRENT_NO_EXPORT;
 
 private:
+  void                register_events();
   void                receive_tick(uint32_t ticks);
 
-  DownloadMain*       m_download;
+  DownloadMain*              m_download;
+  download::DownloadContext* m_context{};
 
   size_type           m_minSize{50};
   size_type           m_maxSize{100};

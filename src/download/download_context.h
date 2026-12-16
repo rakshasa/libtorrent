@@ -29,9 +29,7 @@ struct DownloadContext {
   callback_list            do_close;
   callback_uint_list       do_start;
   callback_list            do_stop;
-  callback_uint_list       do_tick_always;
   callback_uint_list       do_tick;
-  callback_uint_list       do_tick_after;
 
   callback_list            event_opened;
   callback_list            event_closed;

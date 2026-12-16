@@ -38,7 +38,6 @@ DownloadCore::DownloadCore()
   m_main->delay_partially_done().slot()      = [this] { data()->call_partially_done(); };
   m_main->delay_partially_restarted().slot() = [this] { data()->call_partially_restarted(); };
 
-  m_main->peer_list()->set_info(info());
   m_main->tracker_list()->set_info(info());
 
   m_main->chunk_list()->slot_storage_error() = [this](const auto& str) { receive_storage_error(str); };
@@ -259,26 +258,9 @@ DownloadCore::receive_tracker_failed(const std::string& msg) {
 
 void
 DownloadCore::receive_tick(uint32_t ticks) {
-  DownloadContext::dispatch(m_context.do_tick_always, ticks);
-
-  if (!info()->is_open())
-    return;
-
-  m_main->update_idle_peers();
-
-  DownloadContext::dispatch(m_context.do_tick, ticks);
-
-  DownloadContext::dispatch(m_context.do_tick_after, ticks);
-
-  auto have_queue = m_main->have_queue();
-
-  have_queue->erase(std::find_if(have_queue->rbegin(),
-                                 have_queue->rend(), [](auto& p) {
-                                     return this_thread::cached_time() - 600s < p.first;
-                                   }).base(),
-                    have_queue->end());
-
-  m_main->receive_connect_peers();
+  uintptr_t address = reinterpret_cast<uintptr_t>(this);
+  uint32_t offset   = ((address >> 4) ^ (address >> 12) ^ (address >> 20)) % 120;
+  DownloadContext::dispatch(m_context.do_tick, ticks + offset);
 }
 
 void

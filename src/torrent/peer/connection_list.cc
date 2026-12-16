@@ -32,7 +32,15 @@ ConnectionList::ConnectionList(DownloadMain* download) :
 
 ConnectionList::ConnectionList(DownloadMain* download, download::DownloadContext* context) :
     ConnectionList(download) {
-  context->do_tick_after.emplace_back([this](uint32_t ticks) { receive_tick(ticks); });
+  m_context = context;
+}
+
+void
+ConnectionList::register_events() {
+  m_context->do_tick.emplace_back([this](uint32_t ticks) {
+      if (m_download->info()->is_open())
+        receive_tick(ticks);
+    });
 }
 
 void
@@ -43,10 +51,12 @@ ConnectionList::receive_tick(uint32_t ticks) {
   for (auto itr = begin(); itr != end();) {
     int flags = (*itr)->m_ptr()->receive_keepalive();
 
-    if (flags != 0)
+    if (flags != 0) {
       itr = erase(itr, flags);
-    else
-      itr++;
+      continue;
+    }
+
+    itr++;
   }
 }
 

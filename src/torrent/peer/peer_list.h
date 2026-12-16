@@ -65,7 +65,7 @@ public:
   static constexpr int cull_keep_interesting   = (1 << 1);
 
   PeerList();
-  explicit PeerList(download::DownloadContext* context);
+  PeerList(download::DownloadContext* context, DownloadInfo* info);
   ~PeerList();
 
   PeerInfo*           insert_address(const sockaddr* address, int flags);

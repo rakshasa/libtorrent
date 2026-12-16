@@ -110,8 +110,7 @@ test_peer_redial::test_context_culls_old_peers() {
   m_main_thread->test_set_cached_time(0s);
   torrent::download::DownloadContext context;
   torrent::DownloadInfo info;
-  peer_list list(&context);
-  list.set_info(&info);
+  peer_list list(&context, &info);
 
   auto old_address    = address("198.18.1.1", 40001);
   auto recent_address = address("198.18.1.2", 40002);
@@ -127,13 +126,19 @@ test_peer_redial::test_context_culls_old_peers() {
   recent_peer->set_last_connection(static_cast<uint32_t>(torrent::this_thread::cached_seconds().count()));
   failed_peer->set_failed_counter(1);
 
-  torrent::download::DownloadContext::dispatch(context.do_tick_always, uint32_t{119});
+  torrent::download::DownloadContext::dispatch(context.do_tick, uint32_t{120});
   CPPUNIT_ASSERT_EQUAL(size_t{3}, list.size());
-  torrent::download::DownloadContext::dispatch(context.do_tick_always, uint32_t{120});
+  info.set_flags(torrent::DownloadInfo::flag_open);
+  torrent::download::DownloadContext::dispatch(context.do_tick, uint32_t{120});
+  CPPUNIT_ASSERT_EQUAL(size_t{3}, list.size());
+  info.set_flags(torrent::DownloadInfo::flag_active);
+  torrent::download::DownloadContext::dispatch(context.do_tick, uint32_t{119});
+  CPPUNIT_ASSERT_EQUAL(size_t{3}, list.size());
+  torrent::download::DownloadContext::dispatch(context.do_tick, uint32_t{120});
   CPPUNIT_ASSERT_EQUAL(size_t{2}, list.size());
 
   recent_peer->set_last_connection(0);
-  torrent::download::DownloadContext::dispatch(context.do_tick_always, uint32_t{240});
+  torrent::download::DownloadContext::dispatch(context.do_tick, uint32_t{240});
   CPPUNIT_ASSERT_EQUAL(size_t{1}, list.size());
   CPPUNIT_ASSERT(list.begin()->second.get() == failed_peer);
 }

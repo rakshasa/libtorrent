@@ -48,8 +48,17 @@ DownloadMain::DownloadMain(download::DownloadContext* context)
     m_chunk_selector(std::make_unique<ChunkSelector>(file_list()->mutable_data())),
     m_chunk_statistics(std::make_unique<ChunkStatistics>()),
     m_connection_list(std::make_unique<ConnectionList>(this, context)),
-    m_peer_list(context),
-    m_peer_exchange(std::make_unique<download::PeerExchange>(context, info(), connection_list(), peer_list())) {
+    m_peer_list(context, info()) {
+
+  m_context->do_tick.emplace_back([this](uint32_t) {
+      if (info()->is_open())
+        update_idle_peers();
+    });
+  m_peer_exchange = std::make_unique<download::PeerExchange>(context, info(), connection_list(), peer_list());
+
+  // Keepalives must follow peer exchange.
+  m_connection_list->register_events();
+  m_context->do_tick.emplace_back([this](uint32_t) { receive_tick(); });
 
   m_context->do_open.emplace_back([this](int flags) { open(flags); });
   m_context->do_close.emplace_back([this] { close(); });
@@ -318,6 +327,19 @@ DownloadMain::receive_connect_peers() {
     if (connection_list()->find(&sa.sa) == connection_list()->end())
       m_context->do_start_handshake(&sa.sa, this);
   }
+}
+
+void
+DownloadMain::receive_tick() {
+  if (!info()->is_open())
+    return;
+
+  m_have_queue.erase(std::find_if(m_have_queue.rbegin(), m_have_queue.rend(), [](auto& p) {
+        return this_thread::cached_time() - 600s < p.first;
+      }).base(),
+      m_have_queue.end());
+
+  receive_connect_peers();
 }
 
 void

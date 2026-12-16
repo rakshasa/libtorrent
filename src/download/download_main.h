@@ -98,6 +98,7 @@ public:
   static constexpr std::chrono::seconds idle_peer_timeout_stalled = 90s;
 
   void                update_idle_peers();
+  void                receive_tick();
   void                stop_stall_watch();
 
   void                receive_chunk_done(unsigned int index);

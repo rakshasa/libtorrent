@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <memory>
+#include <set>
 #include <utility>
 #include <vector>
 #include <netinet/in.h>
@@ -192,30 +193,56 @@ test_torrent::test_download_lifecycle_callbacks() {
 
 void
 test_torrent::test_download_tick_callbacks() {
-  std::vector<std::pair<int, uint32_t>> ticks;
+  std::vector<uint32_t> ticks;
   scoped_download added{downloads()->add_new(create_metafile("tick_callbacks", 1), 0)};
   auto& download = added.download;
   auto* core     = download.ptr();
+  auto* queue    = core->main()->have_queue();
+  queue->emplace_back(torrent::this_thread::cached_time(), 0);
+  queue->emplace_back(torrent::this_thread::cached_time() - std::chrono::seconds(601), 0);
 
-  core->context()->do_tick_always.emplace_back([&](uint32_t tick) { ticks.emplace_back(1, tick); });
-  core->context()->do_tick.emplace_back([&](uint32_t tick) { ticks.emplace_back(2, tick); });
-  core->context()->do_tick_after.emplace_back([&](uint32_t tick) { ticks.emplace_back(3, tick); });
-  core->receive_tick(4);
-  CPPUNIT_ASSERT((ticks == std::vector<std::pair<int, uint32_t>>({{1, 4}})));
+  core->context()->do_tick.emplace_back([&](uint32_t tick) { ticks.push_back(tick); });
+  core->receive_tick(0);
+  CPPUNIT_ASSERT_EQUAL(size_t{1}, ticks.size());
+  CPPUNIT_ASSERT_EQUAL(size_t{2}, queue->size());
+  uint32_t offset = ticks.front();
+  CPPUNIT_ASSERT(offset < 120);
 
   download.open();
   core->receive_tick(3);
+  CPPUNIT_ASSERT_EQUAL(size_t{1}, queue->size());
   core->receive_tick(4);
   core->receive_tick(UINT32_MAX);
-  CPPUNIT_ASSERT((ticks == std::vector<std::pair<int, uint32_t>>({
-    {1, 4}, {1, 3}, {2, 3}, {3, 3}, {1, 4}, {2, 4}, {3, 4},
-    {1, UINT32_MAX}, {2, UINT32_MAX}, {3, UINT32_MAX}
-  })));
+  CPPUNIT_ASSERT(ticks == std::vector<uint32_t>({offset, offset + 3, offset + 4, offset - 1}));
 
   download.close();
   core->receive_tick(8);
-  CPPUNIT_ASSERT_EQUAL(size_t{11}, ticks.size());
-  CPPUNIT_ASSERT(ticks.back() == std::make_pair(1, uint32_t{8}));
+  CPPUNIT_ASSERT_EQUAL(size_t{5}, ticks.size());
+  CPPUNIT_ASSERT_EQUAL(offset + 8, ticks.back());
+}
+
+void
+test_torrent::test_download_tick_offsets() {
+  std::vector<torrent::download::Download> added;
+  std::vector<uint32_t> offsets(32);
+  auto cleanup = torrent::utils::scope_guard([&] {
+      for (auto& download : added)
+        downloads()->remove(download);
+    });
+
+  for (size_t i = 0; i < offsets.size(); ++i) {
+    added.push_back(downloads()->add_new(create_metafile("tick_offset_" + std::to_string(i), 1), 0));
+    auto* core = added.back().ptr();
+    core->context()->do_tick.emplace_back([&, i](uint32_t tick) { offsets[i] = tick; });
+    core->receive_tick(0);
+    CPPUNIT_ASSERT(offsets[i] < 120);
+    uint32_t first_offset = offsets[i];
+    core->receive_tick(120);
+    CPPUNIT_ASSERT_EQUAL(first_offset + 120, offsets[i]);
+    offsets[i] -= 120;
+  }
+
+  CPPUNIT_ASSERT(std::set<uint32_t>(offsets.begin(), offsets.end()).size() > 1);
 }
 
 void
