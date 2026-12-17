@@ -30,6 +30,7 @@
 #include "torrent/runtime/client_config.h"
 #include "torrent/runtime/download_manager.h"
 #include "torrent/runtime/network_config.h"
+#include "torrent/runtime/runtime.h"
 #include "torrent/runtime/socket_manager.h"
 #include "torrent/torrent.h"
 #include "torrent/tracker/tracker.h"
@@ -301,10 +302,10 @@ test_torrent::test_download_open_file_flags() {
       CPPUNIT_ASSERT(file->is_resize_queued());
       CPPUNIT_ASSERT(file->has_flags(torrent::File::flag_prioritize_first));
       CPPUNIT_ASSERT(file->has_flags(torrent::File::flag_fallocate) ==
-                     bool(flags & torrent::download::Download::open_enable_fallocate));
+                     bool(flags & torrent::runtime::download_open_enable_fallocate));
     });
 
-  download.open(torrent::download::Download::open_enable_fallocate);
+  download.open(torrent::runtime::download_open_enable_fallocate);
   CPPUNIT_ASSERT(::access(data_path.c_str(), F_OK) != 0);
   download.open();
   CPPUNIT_ASSERT_EQUAL(size_t{1}, open_flags.size());
@@ -312,7 +313,7 @@ test_torrent::test_download_open_file_flags() {
 
   download.close();
   download.open();
-  CPPUNIT_ASSERT(open_flags == std::vector<uint32_t>({torrent::download::Download::open_enable_fallocate, 0}));
+  CPPUNIT_ASSERT(open_flags == std::vector<uint32_t>({torrent::runtime::download_open_enable_fallocate, 0}));
   CPPUNIT_ASSERT(!file->has_flags(torrent::File::flag_fallocate));
 }
 
@@ -468,6 +469,81 @@ test_torrent::test_download_start_stop_removal() {
   CPPUNIT_ASSERT(stop_lifetime.expired());
   CPPUNIT_ASSERT(!stop_called);
   CPPUNIT_ASSERT_EQUAL(1, stop_stop_count);
+}
+
+void
+test_torrent::test_download_initial_seeding() {
+  char root_dir[] = "/tmp/libtorrent_initial_seed_XXXXXX";
+  CPPUNIT_ASSERT(::mkdtemp(root_dir) != nullptr);
+  const std::string complete_path   = std::string(root_dir) + "/complete";
+  const std::string incomplete_path = std::string(root_dir) + "/incomplete";
+  auto cleanup = torrent::utils::scope_guard([&] {
+      std::remove(complete_path.c_str());
+      std::remove(incomplete_path.c_str());
+      ::rmdir(root_dir);
+    });
+
+  using download_type = torrent::download::Download;
+  scoped_download complete{downloads()->add_new(create_metafile("complete", 1), 0)};
+  auto& seeded = complete.download;
+  seeded.file_list()->set_root_dir(root_dir);
+  seeded.open();
+  seeded.set_bitfield(true);
+  CPPUNIT_ASSERT(seeded.hash_check(true));
+  seeded.ptr()->hash_checker()->confirm_checked();
+  seeded.set_connection_type(download_type::CONNECTION_INITIAL_SEED);
+  seeded.start();
+  CPPUNIT_ASSERT(seeded.connection_type() == download_type::CONNECTION_INITIAL_SEED);
+  CPPUNIT_ASSERT(seeded.ptr()->main()->initial_seeding() != nullptr);
+  seeded.stop();
+  CPPUNIT_ASSERT(seeded.ptr()->main()->initial_seeding() == nullptr);
+  seeded.start();
+  CPPUNIT_ASSERT(seeded.ptr()->main()->initial_seeding() != nullptr);
+  seeded.stop();
+
+  scoped_download incomplete{downloads()->add_new(create_metafile("incomplete", 1), 0)};
+  auto& missing = incomplete.download;
+  missing.file_list()->set_root_dir(root_dir);
+  missing.open();
+  missing.set_bitfield(false);
+  CPPUNIT_ASSERT(missing.hash_check(true));
+  missing.ptr()->hash_checker()->confirm_checked();
+  missing.set_connection_type(download_type::CONNECTION_INITIAL_SEED);
+  missing.start();
+  CPPUNIT_ASSERT(missing.connection_type() == download_type::CONNECTION_SEED);
+  CPPUNIT_ASSERT(missing.ptr()->main()->initial_seeding() == nullptr);
+  CPPUNIT_ASSERT_THROW(missing.set_connection_type(download_type::CONNECTION_INITIAL_SEED), torrent::input_error);
+}
+
+void
+test_torrent::test_download_start_wanted_chunks() {
+  char root_dir[] = "/tmp/libtorrent_start_wanted_XXXXXX";
+  CPPUNIT_ASSERT(::mkdtemp(root_dir) != nullptr);
+  const std::string data_path = std::string(root_dir) + "/wanted";
+  auto cleanup = torrent::utils::scope_guard([&] {
+      std::remove(data_path.c_str());
+      ::rmdir(root_dir);
+    });
+
+  scoped_download added{downloads()->add_new(create_metafile("wanted", 1), 0)};
+  auto& download = added.download;
+  download.file_list()->set_root_dir(root_dir);
+  download.open();
+  download.set_bitfield(true);
+  CPPUNIT_ASSERT(download.hash_check(true));
+  download.ptr()->hash_checker()->confirm_checked();
+  download.set_connection_type(torrent::download::Download::CONNECTION_INITIAL_SEED);
+
+  auto* bitfield = const_cast<torrent::Bitfield*>(download.data()->completed_bitfield());
+  bitfield->unset_all();
+  CPPUNIT_ASSERT_THROW(download.start(), torrent::internal_error);
+  CPPUNIT_ASSERT(!download.info()->is_active());
+  CPPUNIT_ASSERT(!download.c_tracker_controller().is_active());
+  CPPUNIT_ASSERT(download.connection_type() == torrent::download::Download::CONNECTION_INITIAL_SEED);
+  CPPUNIT_ASSERT(download.ptr()->main()->initial_seeding() == nullptr);
+  bitfield->set_all();
+  download.start();
+  CPPUNIT_ASSERT(download.ptr()->main()->initial_seeding() != nullptr);
 }
 
 void

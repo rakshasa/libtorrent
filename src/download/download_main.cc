@@ -113,8 +113,8 @@ DownloadMain::~DownloadMain() {
 }
 
 void
-DownloadMain::post_initialize(std::weak_ptr<void> lifetime) {
-  auto tc = std::make_shared<TrackerController>(m_tracker_list.get(), m_context, info(), file_list(), std::move(lifetime));
+DownloadMain::post_initialize() {
+  auto tc = std::make_shared<TrackerController>(m_tracker_list.get(), m_context, info(), file_list());
 
   m_tracker_list->slot_success()          = [tc](const auto& t, auto al)         { return tc->receive_success(t, al); };
   m_tracker_list->slot_failure()          = [tc](const auto& t, const auto& str) { tc->receive_failure(t, str); };
@@ -172,6 +172,13 @@ void DownloadMain::start(int flags) {
   if (info()->is_active())
     throw internal_error("Tried to start an active download");
 
+  if (m_connection_type == download::Download::CONNECTION_INITIAL_SEED) {
+    if (file_list()->is_done())
+      m_initial_seeding = std::make_unique<InitialSeeding>(this);
+    else
+      set_connection_type(download::Download::CONNECTION_SEED);
+  }
+
   // Close and clear open files to ensure hashing file/mmap advise is cleared.
   //
   // We should not need to clear chunks after hash checking the whole torrent as those chunk handle
@@ -221,15 +228,6 @@ DownloadMain::stop() {
     throw internal_error("DownloadMain::stop(): info()->upload_unchoked() != 0 || info()->download_unchoked() != 0.");
 }
 
-bool
-DownloadMain::start_initial_seeding() {
-  if (!file_list()->is_done())
-    return false;
-
-  m_initial_seeding = std::make_unique<InitialSeeding>(this);
-  return true;
-}
-
 void
 DownloadMain::initial_seeding_done(PeerConnectionBase* pcb) {
   if (m_initial_seeding == nullptr)
@@ -254,13 +252,39 @@ DownloadMain::initial_seeding_done(PeerConnectionBase* pcb) {
   // Switch to normal seeding.
   auto download = runtime::download_manager()->find_or_throw(m_info->hash());
 
-  (*download)->set_connection_type(download::Download::CONNECTION_SEED);
+  (*download)->main()->m_connection_type = download::Download::CONNECTION_SEED;
   m_connection_list->slot_new_connection(&createPeerConnectionSeed);
 
   m_initial_seeding.reset();
 
   // And close the current connection.
   throw close_connection();
+}
+
+void
+DownloadMain::set_connection_type(int type) {
+  if (info()->is_meta_download()) {
+    connection_list()->slot_new_connection(&createPeerConnectionMetadata);
+    return;
+  }
+
+  switch (type) {
+  case download::Download::CONNECTION_LEECH:
+    connection_list()->slot_new_connection(&createPeerConnectionDefault);
+    break;
+  case download::Download::CONNECTION_SEED:
+    connection_list()->slot_new_connection(&createPeerConnectionSeed);
+    break;
+  case download::Download::CONNECTION_INITIAL_SEED:
+    if (info()->is_active() && initial_seeding() == nullptr)
+      throw input_error("Can't switch to initial seeding: download is active.");
+    connection_list()->slot_new_connection(&createPeerConnectionInitialSeed);
+    break;
+  default:
+    throw input_error("torrent::Download::set_connection_type(...) received an unknown type.");
+  }
+
+  m_connection_type = type;
 }
 
 void

@@ -22,7 +22,7 @@ public:
   ~DownloadCore();
 
   DownloadInfo*       info();
-  download_data*      data();
+  DownloadData*       data();
   FileList*           file_list();
   ChunkList*          chunk_list();
 
@@ -31,8 +31,6 @@ public:
   void                cleanup();
   void                close();
 
-  std::weak_ptr<void> lifetime() const;
-  void                release_lifetime();
   DownloadContext*    context();
 
   DownloadMain*       main();
@@ -48,9 +46,6 @@ public:
   const std::string&  complete_hash();
   const char*         chunk_hash(unsigned int index);
   void                set_complete_hash(const std::string& hash);
-
-  int                 connection_type() const;
-  void                set_connection_type(int t);
 
   //
   // Internal:
@@ -81,19 +76,15 @@ private:
   std::unique_ptr<HashTorrent>  m_hash_checker;
   HashQueue*                    m_hash_queue{};
 
-  std::shared_ptr<void>         m_lifetime{std::make_shared<char>()};
-
   std::string         m_hash;
 
-  int                 m_connection_type{};
   bool                m_cleaned{};
 };
 
 inline DownloadInfo*       DownloadCore::info()                                  { return m_main->info(); }
-inline download_data*      DownloadCore::data()                                  { return m_main->file_list()->mutable_data(); }
+inline DownloadData*       DownloadCore::data()                                  { return m_main->file_list()->mutable_data(); }
 inline FileList*           DownloadCore::file_list()                             { return m_main->file_list(); }
 inline ChunkList*          DownloadCore::chunk_list()                            { return m_main->chunk_list(); }
-inline std::weak_ptr<void> DownloadCore::lifetime() const                        { return m_lifetime; }
 inline DownloadContext*    DownloadCore::context()                               { return &m_context; }
 inline DownloadMain*       DownloadCore::main()                                  { return m_main.get(); }
 inline const DownloadMain* DownloadCore::main() const                            { return m_main.get(); }
@@ -105,15 +96,6 @@ inline void                DownloadCore::set_hash_queue(HashQueue* q)           
 inline const std::string&  DownloadCore::complete_hash()                         { return m_hash; }
 inline const char*         DownloadCore::chunk_hash(unsigned int index)          { return m_hash.c_str() + 20 * index; }
 inline void                DownloadCore::set_complete_hash(const std::string& h) { m_hash = h; }
-inline int                 DownloadCore::connection_type() const                 { return m_connection_type; }
-inline void                DownloadCore::set_connection_type(int t)              { m_connection_type = t; }
-
-inline void
-DownloadCore::release_lifetime() {
-  m_lifetime.reset();
-  m_context.event_opened.clear();
-  m_context.event_closed.clear();
-}
 
 } // namespace torrent::download
 

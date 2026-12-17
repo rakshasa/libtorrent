@@ -30,7 +30,7 @@ public:
 
   static constexpr auto invalid_chunk = ~uint32_t{0};
 
-  ChunkSelector(download_data* data) : m_data(data) {}
+  ChunkSelector(DownloadData* data) : m_data(data) {}
 
   bool                empty() const                 { return size() == 0; }
   uint32_t            size() const                  { return m_data->untouched_bitfield()->size_bits(); }
@@ -68,7 +68,7 @@ public:
   bool                received_have_chunk(PeerChunks* pc, uint32_t index);
 
 private:
-  bool                search_linear(const Bitfield* bf, utils::PartialQueue* pq, const download_data::priority_ranges* ranges, bool high_priority, uint32_t first, uint32_t last);
+  bool                search_linear(const Bitfield* bf, utils::PartialQueue* pq, const DownloadData::priority_ranges* ranges, bool high_priority, uint32_t first, uint32_t last);
   inline bool         search_linear_range(const Bitfield* bf, utils::PartialQueue* pq, bool high_priority, uint32_t first, uint32_t last);
   inline bool         search_linear_byte(utils::PartialQueue* pq, bool high_priority, uint32_t index, Bitfield::value_type wanted);
 
@@ -78,7 +78,7 @@ private:
 
   void                advance_position();
 
-  download_data*      m_data;
+  DownloadData*      m_data;
 
   ChunkStatistics*    m_statistics;
 

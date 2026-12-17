@@ -84,7 +84,7 @@ public:
   uint32_t            chunk_index_size(uint32_t index) const;
   uint64_t            chunk_index_position(uint32_t index) const      { return static_cast<uint64_t>(index) * chunk_size(); }
 
-  const download_data* data() const                                   { return &m_data; }
+  const DownloadData*  data() const                                   { return &m_data; }
   const Bitfield*      bitfield() const                               { return m_data.completed_bitfield(); }
 
   // You may only call set_root_dir after all nodes have been added.
@@ -130,7 +130,7 @@ protected:
   void                close() LIBTORRENT_NO_EXPORT;
   void                close_all_files() LIBTORRENT_NO_EXPORT;
 
-  download_data*      mutable_data()                                   { return &m_data; }
+  DownloadData*       mutable_data()                                   { return &m_data; }
 
   // Before calling this function, make sure you clear errno. If
   // creating the chunk failed, NULL is returned and errno is set.
@@ -154,7 +154,7 @@ private:
   Chunk*              create_chunk(uint64_t offset, uint32_t length, bool hashing, int prot) LIBTORRENT_NO_EXPORT;
   MemoryChunk         create_chunk_part(FileList::iterator itr, uint64_t offset, uint32_t length, bool hashing, int prot) const LIBTORRENT_NO_EXPORT;
 
-  download_data       m_data;
+  DownloadData        m_data;
 
   bool                m_is_open{};
   bool                m_is_multi_file{};

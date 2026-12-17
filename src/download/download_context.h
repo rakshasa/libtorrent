@@ -6,11 +6,11 @@
 #include <memory>
 #include <vector>
 
-#include "data/chunk_handle.h"
 #include "torrent/system/common.h"
 
 namespace torrent {
 
+class ChunkHandle;
 class DownloadMain;
 
 namespace download {
@@ -23,7 +23,7 @@ struct DownloadContext {
 
   std::function<void(const sockaddr*, DownloadMain*)> do_start_handshake;
   std::function<void(DownloadMain*)>                 do_stop_handshakes;
-  std::function<void(ChunkHandle)>                   do_hash_check_add;
+  std::function<void(const ChunkHandle&)>            do_hash_check_add;
 
   callback_uint_list       do_open;
   callback_list            do_close;
@@ -36,10 +36,28 @@ struct DownloadContext {
   callback_list            event_started;
   callback_list            event_stopped;
 
+  std::weak_ptr<void> lifetime() const;
+  void                release_lifetime();
+
   static void         dispatch(callback_list callbacks, std::weak_ptr<void> lifetime);
   static void         dispatch(const callback_list& callbacks);
   static void         dispatch(const callback_uint_list& callbacks, uint32_t value);
+
+private:
+  std::shared_ptr<void> m_lifetime{std::make_shared<char>()};
 };
+
+inline std::weak_ptr<void>
+DownloadContext::lifetime() const {
+  return m_lifetime;
+}
+
+inline void
+DownloadContext::release_lifetime() {
+  m_lifetime.reset();
+  event_opened.clear();
+  event_closed.clear();
+}
 
 inline void
 DownloadContext::dispatch(const callback_list& callbacks) {

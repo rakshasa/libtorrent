@@ -88,7 +88,7 @@ DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_
 
   m_main->tracker_list()->set_key(tracker_key);
 
-  m_context.do_hash_check_add = [this](torrent::ChunkHandle handle) { return check_chunk_hash(handle, false); };
+  m_context.do_hash_check_add = [this](const ChunkHandle& handle) { check_chunk_hash(handle, false); };
 
   // Info hash must be calculate from here on.
   m_hash_checker = std::make_unique<HashTorrent>(m_main->chunk_list(), &m_context);
@@ -97,7 +97,7 @@ DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_
   m_hash_checker->slot_check_chunk()     = [this](auto h) { check_chunk_hash(h, true); };
   m_hash_checker->delay_checked().slot() = [this]         { receive_initial_hash(); };
 
-  m_main->post_initialize(lifetime());
+  m_main->post_initialize();
   m_main->tracker_controller().set_slots([this](auto l)   { return receive_tracker_success(l); },
                                          [this](auto& m)  { return receive_tracker_failed(m); });
 }
