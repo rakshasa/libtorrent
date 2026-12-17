@@ -91,8 +91,8 @@ DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_
 
   m_context.do_hash_check_add = [this](const ChunkHandle& handle) { check_chunk_hash(handle, false); };
 
-  // Info hash must be calculate from here on.
-  m_hash_checker = std::make_unique<HashTorrent>(m_main->chunk_list(), &m_context);
+  // Hash cleanup must be registered before storage sync and protocol close.
+  m_hash_checker = std::make_unique<HashTorrent>(m_main->chunk_list(), hash_queue(), &m_context);
 
   // Connect various signals and slots.
   m_hash_checker->slot_check_chunk()     = [this](auto h) { check_chunk_hash(h, true); };
@@ -105,25 +105,8 @@ DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_
 
 void
 DownloadCore::close() {
-  // Stop the hashing first as we need to make sure all chunks are
-  // released when DownloadMain::close() is called.
-  m_hash_checker->clear();
-
-  // Clear after m_hash_checker to ensure that the empty hash done signal does
-  // not get passed to HashTorrent.
-  hash_queue()->remove(data());
-
-  // This could/should be async as we do not care that much if it
-  // succeeds or not, any chunks not included in that last
-  // hash_resume_save get ignored anyway.
-  m_main->chunk_list()->sync_chunks_no_cache(ChunkList::sync_all | ChunkList::sync_force | ChunkList::sync_sloppy | ChunkList::sync_ignore_error);
-
   DownloadContext::dispatch(m_context.do_close);
-
-  // Should this perhaps be in stop?
-  this_thread::scheduler()->erase(&m_main->delay_download_done());
-  this_thread::scheduler()->erase(&m_main->delay_partially_done());
-  this_thread::scheduler()->erase(&m_main->delay_partially_restarted());
+  DownloadContext::dispatch(m_context.do_close_final);
 }
 
 void

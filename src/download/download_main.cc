@@ -74,7 +74,6 @@ DownloadMain::DownloadMain(download::DownloadContext* context)
 
   m_context->do_open.emplace_back([this](uint32_t) { open(FileList::open_no_create); });
   m_file_list.register_events(context);
-  m_context->do_close.emplace_back([this] { close(); });
   m_context->do_start.emplace_back([this](int flags) { start(flags); });
   m_context->do_stop.emplace_back([this](uint32_t) { stop(); });
 
@@ -114,6 +113,14 @@ DownloadMain::~DownloadMain() {
 
 void
 DownloadMain::post_initialize() {
+  m_chunk_list->register_events(m_context);
+  m_context->do_close.emplace_back([this] { close(); });
+  m_context->do_close_final.emplace_back([this] {
+      this_thread::scheduler()->erase(&m_delay_download_done);
+      this_thread::scheduler()->erase(&m_delay_partially_done);
+      this_thread::scheduler()->erase(&m_delay_partially_restarted);
+    });
+
   auto tc = std::make_shared<TrackerController>(m_tracker_list.get(), m_context, info(), file_list());
 
   m_tracker_list->slot_success()          = [tc](const auto& t, auto al)         { return tc->receive_success(t, al); };
