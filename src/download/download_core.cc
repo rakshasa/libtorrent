@@ -27,21 +27,12 @@
 
 #define LT_LOG_DEBUG(log_fmt, ...)                                     \
   lt_log_print_hash(LOG_TORRENT_DEBUG, this->info()->hash(), "download : " log_fmt, __VA_ARGS__);
-#define LT_LOG_STORAGE_ERRORS(log_fmt, ...)                             \
-  lt_log_print_hash(LOG_PROTOCOL_STORAGE_ERRORS, this->info()->hash(), "storage_errors : " log_fmt, __VA_ARGS__);
 
 namespace torrent::download {
 
 DownloadCore::DownloadCore()
   : m_main(std::make_unique<DownloadMain>(&m_context)) {
-
-  m_main->delay_download_done().slot()       = [this] { data()->call_download_done(); };
-  m_main->delay_partially_done().slot()      = [this] { data()->call_partially_done(); };
-  m_main->delay_partially_restarted().slot() = [this] { data()->call_partially_restarted(); };
-
   m_main->tracker_list()->set_info(info());
-
-  m_main->chunk_list()->slot_storage_error() = [this](const auto& str) { receive_storage_error(str); };
 }
 
 DownloadCore::~DownloadCore() {
@@ -115,7 +106,7 @@ DownloadCore::receive_initial_hash() {
     throw internal_error("DownloadCore::receive_initial_hash() but we're in a bad state.");
 
   if (!m_hash_checker->is_checking()) {
-    receive_storage_error("Hash checker was unable to map chunk: " + std::string(std::strerror(m_hash_checker->error_number())));
+    m_main->receive_storage_error("Hash checker was unable to map chunk: " + std::string(std::strerror(m_hash_checker->error_number())));
 
   } else {
     m_hash_checker->confirm_checked();
@@ -212,17 +203,6 @@ DownloadCore::check_chunk_hash(ChunkHandle handle, bool hashing) {
   m_main->chunk_list()->release(&handle, ChunkList::release_default);
 
   hash_queue()->push_back(new_handle, data(), [this](auto c, auto h) { receive_hash_done(c, h); });
-}
-
-void
-DownloadCore::receive_storage_error(const std::string& str) {
-  m_main->stop();
-  close();
-
-  m_main->tracker_controller().disable();
-  m_main->tracker_controller().close();
-
-  LT_LOG_STORAGE_ERRORS("%s", str.c_str());
 }
 
 uint32_t

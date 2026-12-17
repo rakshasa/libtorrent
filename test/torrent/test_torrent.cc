@@ -399,6 +399,42 @@ test_torrent::test_download_close_cleanup() {
 }
 
 void
+test_torrent::test_download_main_callbacks() {
+  int download_done{};
+  int partially_done{};
+  int partially_restarted{};
+
+  scoped_download added{downloads()->add_new(create_metafile("main_callbacks", 1), 0)};
+  auto& download = added.download;
+  auto* core     = download.ptr();
+  auto* main     = core->main();
+
+  core->data()->slot_download_done()       = [&] { ++download_done; };
+  core->data()->slot_partially_done()      = [&] { ++partially_done; };
+  core->data()->slot_partially_restarted() = [&] { ++partially_restarted; };
+
+  main->delay_download_done().slot()();
+  main->delay_partially_done().slot()();
+  main->delay_partially_restarted().slot()();
+
+  CPPUNIT_ASSERT_EQUAL(1, download_done);
+  CPPUNIT_ASSERT_EQUAL(1, partially_done);
+  CPPUNIT_ASSERT_EQUAL(1, partially_restarted);
+
+  download.open();
+  download.set_bitfield(true);
+  CPPUNIT_ASSERT(download.hash_check(true));
+  core->hash_checker()->confirm_checked();
+  download.start();
+
+  main->chunk_list()->slot_storage_error()("test storage error");
+
+  CPPUNIT_ASSERT(!download.info()->is_active());
+  CPPUNIT_ASSERT(!download.info()->is_open());
+  CPPUNIT_ASSERT(!download.c_tracker_controller().is_active());
+}
+
+void
 test_torrent::test_download_lifecycle_removal() {
   auto download = downloads()->add_new(create_metafile("lifecycle_remove", 1), 0);
   auto lifetime = download.lifetime();

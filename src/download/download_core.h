@@ -56,7 +56,6 @@ public:
 
   void                check_chunk_hash(ChunkHandle handle, bool hashing);
 
-  void                receive_storage_error(const std::string& str);
   uint32_t            receive_tracker_success(AddressList* l);
   void                receive_tracker_failed(const std::string& msg);
 
