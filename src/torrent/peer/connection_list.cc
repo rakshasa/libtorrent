@@ -32,6 +32,7 @@ ConnectionList::ConnectionList(DownloadMain* download) :
 
 void
 ConnectionList::register_events(download::DownloadContext* context) {
+  context->do_cleanup.emplace_back([this] { clear(); });
   context->do_tick.emplace_back([this](uint32_t ticks) {
       if (!m_download->info()->is_open() || ticks % 4 != 0)
         return;

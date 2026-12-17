@@ -32,6 +32,7 @@
 #include "torrent/runtime/network_config.h"
 #include "torrent/runtime/socket_manager.h"
 #include "torrent/tracker/manager.h"
+#include "torrent/utils/functional.h"
 #include "torrent/utils/log.h"
 #include "tracker/thread_tracker.h"
 #include "tracker/tracker_controller.h"
@@ -63,6 +64,16 @@ DownloadMain::DownloadMain(download::DownloadContext* context)
 
   // Keepalives must follow peer exchange.
   m_connection_list->register_events(context);
+  m_tracker_list->register_events(context);
+  m_context->do_cleanup.emplace_back([this] {
+      if (!m_tracker_controller.is_valid())
+        return;
+
+      m_tracker_controller.close();
+      tracker_thread::manager()->remove_controller(m_tracker_controller);
+      m_tracker_controller.get_shared().reset();
+    });
+
   m_context->do_tick.emplace_back([this](uint32_t) {
       if (!info()->is_open())
         return;
@@ -130,6 +141,15 @@ DownloadMain::post_initialize() {
     });
 
   auto tc = std::make_shared<TrackerController>(m_tracker_list.get(), m_context, info(), file_list());
+
+  tc->slot_success() = [this](auto* addresses) {
+      uint32_t inserted = peer_list()->insert_available(addresses);
+      receive_connect_peers();
+      receive_tracker_success();
+      utils::slot_list_call(info()->signal_tracker_success());
+      return inserted;
+    };
+  tc->slot_failure() = [this](const auto& message) { utils::slot_list_call(info()->signal_tracker_failed(), message); };
 
   m_tracker_list->slot_success()          = [tc](const auto& t, auto al)         { return tc->receive_success(t, al); };
   m_tracker_list->slot_failure()          = [tc](const auto& t, const auto& str) { tc->receive_failure(t, str); };

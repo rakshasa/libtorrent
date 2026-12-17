@@ -18,11 +18,8 @@
 #include "torrent/exceptions.h"
 #include "torrent/peer/connection_list.h"
 #include "torrent/peer/peer.h"
-#include "torrent/tracker/manager.h"
 #include "torrent/utils/log.h"
-#include "tracker/thread_tracker.h"
 #include "tracker/tracker_list.h"
-#include "torrent/utils/functional.h"
 #include "utils/sha1.h"
 
 #define LT_LOG_DEBUG(log_fmt, ...)                                     \
@@ -47,18 +44,7 @@ DownloadCore::cleanup() {
   if (info()->is_open())
     close();
 
-  // Check if needed.
-  m_main->connection_list()->clear();
-  m_main->tracker_list()->clear();
-
-  if (m_main->tracker_controller().is_valid()) {
-    // If the client wants to do a quick cleanup after calling close, it
-    // will need to manually cancel the tracker requests.
-    m_main->tracker_controller().close();
-
-    tracker_thread::manager()->remove_controller(m_main->tracker_controller());
-    m_main->tracker_controller().get_shared().reset();
-  }
+  DownloadContext::dispatch(m_context.do_cleanup);
 
   m_cleaned = true;
 }
@@ -90,8 +76,6 @@ DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_
   m_hash_checker->delay_checked().slot() = [this]         { receive_initial_hash(); };
 
   m_main->post_initialize();
-  m_main->tracker_controller().set_slots([this](auto l)   { return receive_tracker_success(l); },
-                                         [this](auto& m)  { return receive_tracker_failed(m); });
 }
 
 void
@@ -203,21 +187,6 @@ DownloadCore::check_chunk_hash(ChunkHandle handle, bool hashing) {
   m_main->chunk_list()->release(&handle, ChunkList::release_default);
 
   hash_queue()->push_back(new_handle, data(), [this](auto c, auto h) { receive_hash_done(c, h); });
-}
-
-uint32_t
-DownloadCore::receive_tracker_success(AddressList* l) {
-  uint32_t inserted = m_main->peer_list()->insert_available(l);
-  m_main->receive_connect_peers();
-  m_main->receive_tracker_success();
-
-  utils::slot_list_call(info()->signal_tracker_success());
-  return inserted;
-}
-
-void
-DownloadCore::receive_tracker_failed(const std::string& msg) {
-  utils::slot_list_call(info()->signal_tracker_failed(), msg);
 }
 
 void
