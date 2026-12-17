@@ -114,25 +114,6 @@ Download::start(int flags) {
 
   DownloadContext::dispatch(m_ptr->context()->do_start, flags);
 
-  if ((flags & start_skip_tracker))
-    m_ptr->main()->tracker_controller().enable_dont_reset_stats();
-  else
-    m_ptr->main()->tracker_controller().enable();
-
-  // Reset the uploaded/download baseline when we restart the download
-  // so that broken trackers get the right uploaded ratio.
-  if (!(flags & start_keep_baseline)) {
-    info->set_uploaded_baseline(info->up_rate()->total());
-    info->set_completed_baseline(m_ptr->main()->file_list()->completed_bytes());
-
-    lt_log_print_info(LOG_TRACKER_EVENTS, info,
-                      "download", "Setting new baseline on start: uploaded:%" PRIu64 " completed:%" PRIu64 ".",
-                      info->uploaded_baseline(), info->completed_baseline());
-  }
-
-  if (!(flags & start_skip_tracker))
-    m_ptr->main()->tracker_controller().send_start_event();
-
   DownloadContext::dispatch(m_ptr->context()->event_started, lifetime);
 }
 
@@ -145,12 +126,7 @@ Download::stop(int flags) {
 
   auto lifetime = m_ptr->lifetime();
 
-  DownloadContext::dispatch(m_ptr->context()->do_stop);
-
-  if (!(flags & stop_skip_tracker))
-    m_ptr->main()->tracker_controller().send_stop_event();
-
-  m_ptr->main()->tracker_controller().disable();
+  DownloadContext::dispatch(m_ptr->context()->do_stop, flags);
 
   DownloadContext::dispatch(m_ptr->context()->event_stopped, lifetime);
 }

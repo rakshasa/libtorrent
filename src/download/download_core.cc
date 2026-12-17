@@ -97,7 +97,7 @@ DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_
   m_hash_checker->slot_check_chunk()     = [this](auto h) { check_chunk_hash(h, true); };
   m_hash_checker->delay_checked().slot() = [this]         { receive_initial_hash(); };
 
-  m_main->post_initialize();
+  m_main->post_initialize(lifetime());
   m_main->tracker_controller().set_slots([this](auto l)   { return receive_tracker_success(l); },
                                          [this](auto& m)  { return receive_tracker_failed(m); });
 }

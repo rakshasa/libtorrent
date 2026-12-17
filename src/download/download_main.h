@@ -41,7 +41,7 @@ public:
   DownloadMain(const DownloadMain&) = delete;
   DownloadMain& operator=(const DownloadMain&) = delete;
 
-  void                post_initialize();
+  void                post_initialize(std::weak_ptr<void> lifetime);
 
   void                open(int flags);
   void                close();

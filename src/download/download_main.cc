@@ -76,7 +76,7 @@ DownloadMain::DownloadMain(download::DownloadContext* context)
   m_file_list.register_events(context);
   m_context->do_close.emplace_back([this] { close(); });
   m_context->do_start.emplace_back([this](int flags) { start(flags); });
-  m_context->do_stop.emplace_back([this] { stop(); });
+  m_context->do_stop.emplace_back([this](uint32_t) { stop(); });
 
   m_info->set_load_date(ext::cast_seconds(ext::time_since_epoch()).count());
 
@@ -113,8 +113,8 @@ DownloadMain::~DownloadMain() {
 }
 
 void
-DownloadMain::post_initialize() {
-  auto tc = std::make_shared<TrackerController>(m_tracker_list.get());
+DownloadMain::post_initialize(std::weak_ptr<void> lifetime) {
+  auto tc = std::make_shared<TrackerController>(m_tracker_list.get(), m_context, info(), file_list(), std::move(lifetime));
 
   m_tracker_list->slot_success()          = [tc](const auto& t, auto al)         { return tc->receive_success(t, al); };
   m_tracker_list->slot_failure()          = [tc](const auto& t, const auto& str) { tc->receive_failure(t, str); };
