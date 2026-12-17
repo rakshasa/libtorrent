@@ -8,7 +8,17 @@
 #include <set>
 #include <vector>
 
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include "download/chunk_selector.h"
+#include "download/download_context.h"
+#include "download/download_main.h"
+#include "net/throttle_list.h"
+#include "protocol/extensions.h"
 #include "protocol/peer_connection_base.h"
+#include "protocol/peer_connection_leech.h"
+#include "torrent/download/choke_group.h"
 #include "torrent/download/choke_queue.h"
 #include "torrent/download/group_entry.h"
 
@@ -69,6 +79,46 @@ public:
   using torrent::group_entry::connection_unchoked;
   using torrent::group_entry::connection_unqueued;
 };
+
+class leech_connection : public torrent::PeerConnection<torrent::download::Download::CONNECTION_LEECH> {
+public:
+  leech_connection(torrent::DownloadMain* download, int fd, bool pending_interest);
+  ~leech_connection() override;
+
+  torrent::protocol::StateDown& state();
+
+private:
+  torrent::ThrottleList m_throttle;
+};
+
+leech_connection::leech_connection(torrent::DownloadMain* download, int fd, bool pending_interest) {
+  m_download   = download;
+  m_extensions = new torrent::ProtocolExtension;
+  m_up.protocol->set_throttle(&m_throttle);
+  request_list()->set_delegator(download->delegator());
+  request_list()->set_peer_chunks(&m_peer_chunks);
+  set_file_descriptor(fd);
+  torrent::this_thread::poll()->open(this);
+
+  m_down.mark_interested_and_schedule();
+
+  if (!pending_interest)
+    m_down.clear_pending_interest();
+
+  m_down.mark_unchoked();
+  m_down.schedule_request();
+}
+
+leech_connection::~leech_connection() {
+  torrent::this_thread::poll()->remove_and_close(this);
+  ::close(file_descriptor());
+  reset_file_descriptor();
+}
+
+torrent::protocol::StateDown&
+leech_connection::state() {
+  return m_down;
+}
 
 struct rig {
   explicit rig(uint32_t slots) {
@@ -466,4 +516,59 @@ test_download_slot_rotation::test_interest_notification_transitions() {
 
   state.mark_not_interested_and_schedule();
   CPPUNIT_ASSERT(!state.is_interested() && state.has_pending_interest());
+}
+
+void
+test_download_slot_rotation::test_no_pieces_sends_not_interested() {
+  for (bool pending_interest : {false, true}) {
+    int fds[2];
+    CPPUNIT_ASSERT(::socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+
+    torrent::download::DownloadContext context;
+    torrent::DownloadMain download(&context);
+    torrent::choke_group group;
+    slot_entry entry;
+    auto* queue = group.down_queue();
+
+    download.set_choke_group(&group);
+    download.delegator()->slot_chunk_find() = [](auto*) {
+      return torrent::ChunkSelector::find_result{torrent::ChunkSelector::invalid_chunk, false};
+    };
+
+    leech_connection connection(&download, fds[0], pending_interest);
+    connection.down_choke()->set_entry(&entry);
+    connection.down_choke()->set_queued(true);
+    connection.down_choke()->set_unchoked(true);
+    entry.connection_unchoked(&connection);
+    queue->modify_currently_unchoked(1);
+    queue->set_slot_unchoke([](int) {});
+    queue->set_slot_connection([&](torrent::PeerConnectionBase*, bool choke) {
+      CPPUNIT_ASSERT(choke);
+      connection.down_choke()->set_unchoked(false);
+      connection.state().withhold_interest_and_schedule();
+      entry.connection_choked(&connection);
+      entry.connection_queued(&connection);
+      queue->modify_currently_unchoked(-1);
+      queue->modify_currently_queued(1);
+      return true;
+    });
+
+    connection.event_write();
+
+    unsigned char messages[10]{};
+    auto count = ::recv(fds[1], messages, sizeof(messages), MSG_DONTWAIT);
+    CPPUNIT_ASSERT_EQUAL(pending_interest ? ssize_t{10} : ssize_t{5}, count);
+
+    if (pending_interest)
+      CPPUNIT_ASSERT_EQUAL(static_cast<unsigned char>(torrent::ProtocolBase::INTERESTED), messages[4]);
+
+    CPPUNIT_ASSERT_EQUAL(static_cast<unsigned char>(torrent::ProtocolBase::NOT_INTERESTED), messages[count - 1]);
+    CPPUNIT_ASSERT(!connection.state().is_interested());
+    CPPUNIT_ASSERT(!connection.state().has_pending_interest());
+    CPPUNIT_ASSERT(!connection.state().is_interest_withheld());
+    CPPUNIT_ASSERT(!connection.state().restore_interest(false));
+    CPPUNIT_ASSERT(!connection.down_choke()->queued());
+
+    ::close(fds[1]);
+  }
 }
