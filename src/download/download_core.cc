@@ -4,6 +4,7 @@
 
 #include <cassert>
 
+#include "manager.h"
 #include "data/chunk_list.h"
 #include "data/hash_queue.h"
 #include "data/hash_torrent.h"
@@ -258,6 +259,16 @@ DownloadCore::receive_tracker_failed(const std::string& msg) {
 
 void
 DownloadCore::receive_tick(uint32_t ticks) {
+  if (info()->is_active()) {
+    if (file_list()->is_done())
+      info()->set_seeding_duration(info()->seeding_duration() + Manager::tick_interval);
+    else
+      info()->set_downloading_duration(info()->downloading_duration() + Manager::tick_interval);
+
+    if (info()->up_rate()->rate() != 0 || info()->down_rate()->rate() != 0)
+      info()->set_last_active_time(this_thread::cached_seconds());
+  }
+
   uintptr_t address = reinterpret_cast<uintptr_t>(this);
   uint32_t offset   = ((address >> 4) ^ (address >> 12) ^ (address >> 20)) % 120;
   DownloadContext::dispatch(m_context.do_tick, ticks + offset);

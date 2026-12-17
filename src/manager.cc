@@ -147,7 +147,7 @@ Manager::receive_tick() {
 
   // If you change the interval, make sure the keepalives gets
   // triggered every 120 seconds.
-  torrent::this_thread::scheduler()->wait_for_ceil_seconds(&m_task_tick, 30s);
+  torrent::this_thread::scheduler()->wait_for_ceil_seconds(&m_task_tick, tick_interval);
 }
 
 } // namespace torrent
