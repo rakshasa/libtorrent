@@ -30,6 +30,7 @@
 #include "torrent/runtime/client_config.h"
 #include "torrent/runtime/download_manager.h"
 #include "torrent/runtime/network_config.h"
+#include "torrent/runtime/runtime.h"
 #include "torrent/runtime/socket_manager.h"
 #include "torrent/torrent.h"
 #include "torrent/tracker/tracker.h"
@@ -301,10 +302,10 @@ test_torrent::test_download_open_file_flags() {
       CPPUNIT_ASSERT(file->is_resize_queued());
       CPPUNIT_ASSERT(file->has_flags(torrent::File::flag_prioritize_first));
       CPPUNIT_ASSERT(file->has_flags(torrent::File::flag_fallocate) ==
-                     bool(flags & torrent::download::Download::open_enable_fallocate));
+                     bool(flags & torrent::runtime::download_open_enable_fallocate));
     });
 
-  download.open(torrent::download::Download::open_enable_fallocate);
+  download.open(torrent::runtime::download_open_enable_fallocate);
   CPPUNIT_ASSERT(::access(data_path.c_str(), F_OK) != 0);
   download.open();
   CPPUNIT_ASSERT_EQUAL(size_t{1}, open_flags.size());
@@ -312,7 +313,7 @@ test_torrent::test_download_open_file_flags() {
 
   download.close();
   download.open();
-  CPPUNIT_ASSERT(open_flags == std::vector<uint32_t>({torrent::download::Download::open_enable_fallocate, 0}));
+  CPPUNIT_ASSERT(open_flags == std::vector<uint32_t>({torrent::runtime::download_open_enable_fallocate, 0}));
   CPPUNIT_ASSERT(!file->has_flags(torrent::File::flag_fallocate));
 }
 
