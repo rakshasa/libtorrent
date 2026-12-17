@@ -279,6 +279,44 @@ test_torrent::test_download_open_hash_ranges() {
 }
 
 void
+test_torrent::test_download_open_file_flags() {
+  char root_dir[] = "/tmp/libtorrent_open_flags_XXXXXX";
+  CPPUNIT_ASSERT(::mkdtemp(root_dir) != nullptr);
+  const std::string data_path = std::string(root_dir) + "/open_flags";
+  auto cleanup = torrent::utils::scope_guard([&] {
+      std::remove(data_path.c_str());
+      ::rmdir(root_dir);
+    });
+
+  scoped_download added{downloads()->add_new(create_metafile("open_flags", 1), 0)};
+  auto& download = added.download;
+  auto* file     = download.file_list()->front().get();
+  std::vector<uint32_t> open_flags;
+
+  download.file_list()->set_root_dir(root_dir);
+  file->set_flags(torrent::File::flag_prioritize_first);
+  download.ptr()->context()->do_open.emplace_back([&](uint32_t flags) {
+      open_flags.push_back(flags);
+      CPPUNIT_ASSERT(file->is_create_queued());
+      CPPUNIT_ASSERT(file->is_resize_queued());
+      CPPUNIT_ASSERT(file->has_flags(torrent::File::flag_prioritize_first));
+      CPPUNIT_ASSERT(file->has_flags(torrent::File::flag_fallocate) ==
+                     bool(flags & torrent::download::Download::open_enable_fallocate));
+    });
+
+  download.open(torrent::download::Download::open_enable_fallocate);
+  CPPUNIT_ASSERT(::access(data_path.c_str(), F_OK) != 0);
+  download.open();
+  CPPUNIT_ASSERT_EQUAL(size_t{1}, open_flags.size());
+  CPPUNIT_ASSERT(file->has_flags(torrent::File::flag_fallocate));
+
+  download.close();
+  download.open();
+  CPPUNIT_ASSERT(open_flags == std::vector<uint32_t>({torrent::download::Download::open_enable_fallocate, 0}));
+  CPPUNIT_ASSERT(!file->has_flags(torrent::File::flag_fallocate));
+}
+
+void
 test_torrent::test_download_internal_callbacks() {
   std::vector<int> events;
   scoped_download added{downloads()->add_new(create_metafile("internal_callbacks", 1), 0)};

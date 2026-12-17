@@ -13,7 +13,7 @@
 namespace torrent {
 
 class Content;
-namespace download { class Download; }
+namespace download { class Download; struct DownloadContext; }
 class DownloadConstructor;
 class DownloadMain;
 namespace download { class DownloadCore; }
@@ -146,6 +146,8 @@ protected:
   void                reset_filesize(int64_t) LIBTORRENT_NO_EXPORT;
 
 private:
+  void                register_events(download::DownloadContext* context);
+
   bool                open_file(File* node, const Path& lastPath, bool hashing, int flags) LIBTORRENT_NO_EXPORT;
   void                make_directory(Path::const_iterator pathBegin, Path::const_iterator pathEnd, Path::const_iterator startItr) LIBTORRENT_NO_EXPORT;
 
