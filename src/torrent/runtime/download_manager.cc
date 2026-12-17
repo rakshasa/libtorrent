@@ -145,10 +145,10 @@ DownloadManager::remove(download::Download download) {
   if (itr == end() || itr->get() != d)
     throw internal_error("Tried to remove a torrent that doesn't exist");
 
-  if (d->lifetime().expired())
+  if (d->context()->lifetime().expired())
     throw internal_error("Tried to remove a torrent that is already being removed.");
 
-  d->release_lifetime();
+  d->context()->release_lifetime();
 
   if (d->info()->is_active())
     download::DownloadContext::dispatch(d->context()->do_stop, 0);

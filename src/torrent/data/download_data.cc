@@ -4,9 +4,15 @@
 
 #include <algorithm>
 
+#include "download/download_context.h"
 #include "download_data.h"
 
 namespace torrent {
+
+void
+download_data::register_events(download::DownloadContext* context) {
+  context->do_start.emplace_back([this](uint32_t) { verify_wanted_chunks("Download::start(...)"); });
+}
 
 // Calculate the number of chunks remaining to be downloaded.
 //

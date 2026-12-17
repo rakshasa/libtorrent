@@ -7,7 +7,7 @@
 #include "test/torrent/test_tracker_controller.h"
 #include "test/torrent/test_tracker_list.h"
 #include "torrent/data/file_list.h"
-#include "torrent/download/download.h"
+#include "torrent/runtime/runtime.h"
 #include "torrent/utils/log.h"
 
 CPPUNIT_TEST_SUITE_REGISTRATION(TestTrackerController);
@@ -118,12 +118,11 @@ TestTrackerController::test_download_lifecycle() {
   torrent::FileList                 file_list;
   torrent::TrackerList              tracker_list;
   torrent::download::DownloadContext context;
-  auto                               lifetime = std::make_shared<char>();
   info.slot_left()      = [] { return 0; };
   info.slot_completed() = [] { return 0; };
   TestTrackerListWrapper(&tracker_list).set_info(&info);
 
-  torrent::TrackerController controller(&tracker_list, &context, &info, &file_list, lifetime);
+  torrent::TrackerController controller(&tracker_list, &context, &info, &file_list);
   TRACKER_INSERT(0, tracker);
   auto* worker = TrackerTest::test_worker(tracker);
   worker->set_success(1);
@@ -131,17 +130,16 @@ TestTrackerController::test_download_lifecycle() {
   info.set_uploaded_baseline(7);
   info.set_completed_baseline(9);
 
-  using download     = torrent::download::Download;
   using context_type = torrent::download::DownloadContext;
 
-  context_type::dispatch(context.do_start, download::start_skip_tracker | download::start_keep_baseline);
+  context_type::dispatch(context.do_start, torrent::runtime::download_start_skip_tracker | torrent::runtime::download_start_keep_baseline);
   CPPUNIT_ASSERT(controller.is_active());
   CPPUNIT_ASSERT_EQUAL(uint32_t{1}, tracker.state().success_counter());
   CPPUNIT_ASSERT_EQUAL(uint64_t{7}, info.uploaded_baseline());
   CPPUNIT_ASSERT_EQUAL(uint64_t{9}, info.completed_baseline());
   CPPUNIT_ASSERT(!tracker.is_requesting());
 
-  context_type::dispatch(context.do_stop, download::stop_skip_tracker);
+  context_type::dispatch(context.do_stop, torrent::runtime::download_stop_skip_tracker);
   CPPUNIT_ASSERT(!controller.is_active());
   CPPUNIT_ASSERT(!tracker.is_requesting());
 
@@ -161,8 +159,8 @@ TestTrackerController::test_download_lifecycle() {
   CPPUNIT_ASSERT(tracker.is_requesting());
   CPPUNIT_ASSERT(tracker.state().latest_event() == torrent::tracker::TrackerState::EVENT_STOPPED);
 
-  context_type::dispatch(context.do_start, download::start_skip_tracker);
-  lifetime.reset();
+  context_type::dispatch(context.do_start, torrent::runtime::download_start_skip_tracker);
+  context.release_lifetime();
   context_type::dispatch(context.do_stop, 0);
   CPPUNIT_ASSERT(controller.is_active());
   CPPUNIT_ASSERT(tracker.state().latest_event() == torrent::tracker::TrackerState::EVENT_STOPPED);

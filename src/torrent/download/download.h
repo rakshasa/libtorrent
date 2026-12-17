@@ -11,6 +11,7 @@
 #include <torrent/common.h>
 #include <torrent/download/types.h>
 #include <torrent/peer/peer.h>
+#include <torrent/runtime/runtime.h>
 #include <torrent/tracker/wrappers.h>
 
 namespace torrent {
@@ -30,13 +31,13 @@ public:
 
   // Start and open flags can be stored in the same integer, same for
   // stop and close flags.
-  static constexpr int open_enable_fallocate = (1 << 0);
+  static constexpr int open_enable_fallocate = runtime::download_open_enable_fallocate;
 
-  static constexpr int start_no_create       = (1 << 1);
-  static constexpr int start_keep_baseline   = (1 << 2);
-  static constexpr int start_skip_tracker    = (1 << 3);
+  static constexpr int start_no_create       = runtime::download_start_no_create;
+  static constexpr int start_keep_baseline   = runtime::download_start_keep_baseline;
+  static constexpr int start_skip_tracker    = runtime::download_start_skip_tracker;
 
-  static constexpr int stop_skip_tracker     = (1 << 0);
+  static constexpr int stop_skip_tracker     = runtime::download_stop_skip_tracker;
 
   Download() = default;
   explicit Download(std::shared_ptr<DownloadCore> core);

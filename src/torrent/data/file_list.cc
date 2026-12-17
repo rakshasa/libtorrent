@@ -20,7 +20,7 @@
 #include "torrent/path.h"
 #include "torrent/data/file.h"
 #include "torrent/data/file_manager.h"
-#include "torrent/download/download.h"
+#include "torrent/runtime/runtime.h"
 #include "torrent/utils/file_stat.h"
 #include "torrent/utils/log.h"
 
@@ -58,7 +58,7 @@ FileList::register_events(download::DownloadContext* context) {
   context->do_open.emplace_back([this](uint32_t flags) {
       int file_flags = File::flag_create_queued | File::flag_resize_queued;
 
-      if (flags & download::Download::open_enable_fallocate)
+      if (flags & runtime::download_open_enable_fallocate)
         file_flags |= File::flag_fallocate;
 
       int file_flags_mask = File::flag_create_queued | File::flag_resize_queued | File::flag_fallocate;
@@ -68,6 +68,8 @@ FileList::register_events(download::DownloadContext* context) {
         file->unset_flags(file_flags_mask & ~file_flags);
       }
     });
+
+  m_data.register_events(context);
 }
 
 FileList::~FileList() {

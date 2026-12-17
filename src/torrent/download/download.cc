@@ -1,6 +1,5 @@
 #include "config.h"
 
-#include <cinttypes>
 #include <numeric>
 
 #include "data/block_list.h"
@@ -11,7 +10,6 @@
 #include "download/chunk_statistics.h"
 #include "download/download_core.h"
 #include "protocol/peer_connection_base.h"
-#include "protocol/peer_factory.h"
 #include "torrent/data/file.h"
 #include "torrent/download/choke_group.h"
 #include "torrent/download/choke_queue.h"
@@ -30,7 +28,7 @@
 
 namespace torrent::download {
 
-std::weak_ptr<void> Download::lifetime() const { return m_ptr->lifetime(); }
+std::weak_ptr<void> Download::lifetime() const { return m_ptr->context()->lifetime(); }
 const DownloadInfo* Download::info() const { return m_ptr->info(); }
 const download_data* Download::data() const { return m_ptr->data(); }
 
@@ -42,7 +40,7 @@ Download::open(int flags) {
   LT_LOG_EVENTS("opening : flags:%0x.", flags);
 
   DownloadContext::dispatch(m_ptr->context()->do_open, flags);
-  DownloadContext::dispatch(m_ptr->context()->event_opened, m_ptr->lifetime());
+  DownloadContext::dispatch(m_ptr->context()->event_opened, m_ptr->context()->lifetime());
 }
 
 void
@@ -50,7 +48,7 @@ Download::close(int flags) {
   if (!m_ptr->info()->is_open())
     return;
 
-  auto lifetime = m_ptr->lifetime();
+  auto lifetime = m_ptr->context()->lifetime();
 
   if (m_ptr->info()->is_active())
     stop(0);
@@ -103,14 +101,7 @@ Download::start(int flags) {
 
   LT_LOG_EVENTS("starting : flags:%0x.", flags);
 
-  auto lifetime = m_ptr->lifetime();
-
-  m_ptr->data()->verify_wanted_chunks("Download::start(...)");
-
-  if (m_ptr->connection_type() == CONNECTION_INITIAL_SEED) {
-    if (!m_ptr->main()->start_initial_seeding())
-      set_connection_type(CONNECTION_SEED);
-  }
+  auto lifetime = m_ptr->context()->lifetime();
 
   DownloadContext::dispatch(m_ptr->context()->do_start, flags);
 
@@ -124,7 +115,7 @@ Download::stop(int flags) {
 
   LT_LOG_EVENTS("stopping : flags:%0x.", flags);
 
-  auto lifetime = m_ptr->lifetime();
+  auto lifetime = m_ptr->context()->lifetime();
 
   DownloadContext::dispatch(m_ptr->context()->do_stop, flags);
 
@@ -500,33 +491,12 @@ Download::set_downloads_min(uint32_t v) {
 
 Download::ConnectionType
 Download::connection_type() const {
-  return static_cast<ConnectionType>(m_ptr->connection_type());
+  return static_cast<ConnectionType>(m_ptr->main()->connection_type());
 }
 
 void
 Download::set_connection_type(ConnectionType t) {
-  if (m_ptr->info()->is_meta_download()) {
-    m_ptr->main()->connection_list()->slot_new_connection(&createPeerConnectionMetadata);
-    return;
-  }
-
-  switch (t) {
-  case CONNECTION_LEECH:
-    m_ptr->main()->connection_list()->slot_new_connection(&createPeerConnectionDefault);
-    break;
-  case CONNECTION_SEED:
-    m_ptr->main()->connection_list()->slot_new_connection(&createPeerConnectionSeed);
-    break;
-  case CONNECTION_INITIAL_SEED:
-    if (info()->is_active() && m_ptr->main()->initial_seeding() == NULL)
-      throw input_error("Can't switch to initial seeding: download is active.");
-    m_ptr->main()->connection_list()->slot_new_connection(&createPeerConnectionInitialSeed);
-    break;
-  default:
-    throw input_error("torrent::Download::set_connection_type(...) received an unknown type.");
-  }
-
-  m_ptr->set_connection_type(t);
+  m_ptr->main()->set_connection_type(t);
 }
 
 heuristics_enum

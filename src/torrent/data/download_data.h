@@ -13,6 +13,7 @@ class ChunkListNode;
 class ChunkSelector;
 namespace download { class Download; }
 namespace download { class DownloadCore; }
+namespace download { struct DownloadContext; }
 class FileList;
 
 class download_data {
@@ -51,6 +52,8 @@ protected:
   friend class download::Download;
   friend class download::DownloadCore;
   friend class FileList;
+
+  void                   register_events(download::DownloadContext* context);
 
   HashString&            mutable_hash()                { return m_hash; }
 

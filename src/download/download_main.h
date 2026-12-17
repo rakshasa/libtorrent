@@ -41,7 +41,7 @@ public:
   DownloadMain(const DownloadMain&) = delete;
   DownloadMain& operator=(const DownloadMain&) = delete;
 
-  void                post_initialize(std::weak_ptr<void> lifetime);
+  void                post_initialize();
 
   void                open(int flags);
   void                close();
@@ -67,8 +67,10 @@ public:
   have_queue_type*    have_queue()                               { return &m_have_queue; }
 
   InitialSeeding*     initial_seeding()                          { return m_initial_seeding.get(); }
-  bool                start_initial_seeding();
   void                initial_seeding_done(PeerConnectionBase* pcb);
+
+  int                 connection_type() const;
+  void                set_connection_type(int type);
 
   ConnectionList*     connection_list();
   FileList*           file_list()                                { return &m_file_list; }
@@ -137,6 +139,7 @@ private:
   std::unique_ptr<InitialSeeding> m_initial_seeding;
   std::unique_ptr<StallWatch>     m_stall_watch;
 
+  int                 m_connection_type{};
   std::unique_ptr<ConnectionList> m_connection_list;
   PeerList            m_peer_list;
 
@@ -159,6 +162,7 @@ inline ChunkList*              DownloadMain::chunk_list()       { return m_chunk
 inline ChunkSelector*          DownloadMain::chunk_selector()   { return m_chunk_selector.get(); }
 inline ChunkStatistics*        DownloadMain::chunk_statistics() { return m_chunk_statistics.get(); }
 inline ConnectionList*         DownloadMain::connection_list()  { return m_connection_list.get(); }
+inline int                     DownloadMain::connection_type() const { return m_connection_type; }
 inline auto*                   DownloadMain::peer_exchange()    { return m_peer_exchange.get(); }
 
 } // namespace torrent
