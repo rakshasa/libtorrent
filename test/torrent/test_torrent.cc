@@ -16,6 +16,7 @@
 
 #include "manager.h"
 #include "data/chunk_list.h"
+#include "data/hash_queue.h"
 #include "data/hash_torrent.h"
 #include "download/download_core.h"
 #include "protocol/handshake.h"
@@ -345,6 +346,56 @@ test_torrent::test_download_internal_callbacks() {
   download.open();
   download.close();
   CPPUNIT_ASSERT(events == std::vector<int>({1, 2, 3, 4, 5, 6}));
+}
+
+void
+test_torrent::test_download_close_cleanup() {
+  char root_dir[] = "/tmp/libtorrent_close_cleanup_XXXXXX";
+  CPPUNIT_ASSERT(::mkdtemp(root_dir) != nullptr);
+  const std::string data_path = std::string(root_dir) + "/data";
+  auto cleanup = torrent::utils::scope_guard([&] {
+      std::remove(data_path.c_str());
+      ::rmdir(root_dir);
+    });
+  std::ofstream(data_path) << "data";
+
+  bool internal_called{};
+  scoped_download added{downloads()->add_new(create_metafile("data", 4), 0)};
+  auto& download = added.download;
+  auto* core     = download.ptr();
+  auto* main     = core->main();
+
+  download.file_list()->set_root_dir(root_dir);
+  download.open();
+  download.hash_check(false);
+  CPPUNIT_ASSERT(core->hash_checker()->is_checking());
+  CPPUNIT_ASSERT(core->hash_queue()->has(core->data()));
+
+  torrent::this_thread::scheduler()->update_wait_for(&main->delay_download_done(), std::chrono::seconds(60));
+  torrent::this_thread::scheduler()->update_wait_for(&main->delay_partially_done(), std::chrono::seconds(60));
+  torrent::this_thread::scheduler()->update_wait_for(&main->delay_partially_restarted(), std::chrono::seconds(60));
+
+  core->context()->do_close.emplace_back([&, core, main] {
+      if (internal_called)
+        return;
+
+      internal_called = true;
+      CPPUNIT_ASSERT(!core->hash_checker()->is_checking());
+      CPPUNIT_ASSERT(!core->hash_queue()->has(core->data()));
+      CPPUNIT_ASSERT(!core->info()->is_open());
+      CPPUNIT_ASSERT(core->chunk_list()->empty());
+      CPPUNIT_ASSERT(main->delay_download_done().is_scheduled());
+      CPPUNIT_ASSERT(main->delay_partially_done().is_scheduled());
+      CPPUNIT_ASSERT(main->delay_partially_restarted().is_scheduled());
+    });
+  torrent::download::DownloadContext::dispatch(core->context()->do_close);
+  CPPUNIT_ASSERT(internal_called);
+  torrent::download::DownloadContext::dispatch(core->context()->do_close_final);
+  CPPUNIT_ASSERT(!main->delay_download_done().is_scheduled());
+  CPPUNIT_ASSERT(!main->delay_partially_done().is_scheduled());
+  CPPUNIT_ASSERT(!main->delay_partially_restarted().is_scheduled());
+  downloads()->remove(download);
+  added.download = torrent::download::Download();
 }
 
 void

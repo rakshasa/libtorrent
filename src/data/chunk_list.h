@@ -14,8 +14,12 @@ namespace torrent {
 class ChunkManager;
 class Content;
 class DownloadData;
-namespace download { class DownloadCore; }
 class FileList;
+
+namespace download {
+class DownloadCore;
+struct DownloadContext;
+}
 
 class ChunkList : private std::vector<ChunkListNode> {
 public:
@@ -70,6 +74,8 @@ public:
 
   ChunkList() = default;
   ~ChunkList() { clear(); }
+
+  void                register_events(download::DownloadContext* context);
 
   int                 flags() const                       { return m_flags; }
 

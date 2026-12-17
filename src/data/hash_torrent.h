@@ -12,6 +12,7 @@
 namespace torrent {
 
 class ChunkList;
+class HashQueue;
 namespace download { struct DownloadContext; }
 
 class HashTorrent {
@@ -20,7 +21,7 @@ public:
 
   using slot_chunk_handle = std::function<void(ChunkHandle)>;
 
-  HashTorrent(ChunkList* c, download::DownloadContext* context);
+  HashTorrent(ChunkList* c, HashQueue* hash_queue, download::DownloadContext* context);
   ~HashTorrent() { clear(); }
 
   bool                start(bool try_quick);
