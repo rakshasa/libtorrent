@@ -535,8 +535,9 @@ PeerConnection<type>::request_pieces_if_pending() {
   m_down.set_pending_request(requested);
 
   if (!requested && !request_list()->is_interested_in_active()) {
-    m_down.mark_not_interested_and_schedule();
     m_download->choke_group()->down_queue()->set_not_queued(this, &m_down.choke);
+    m_down.clear_interest_withheld();
+    m_down.mark_not_interested_and_schedule();
   }
 }
 
@@ -579,6 +580,11 @@ PeerConnection<type>::fill_write_buffer() {
     }
 
     request_pieces_if_pending();
+
+    if (m_down.has_pending_interest() && m_up.protocol->can_write_interested()) {
+      m_up.protocol->write_interested(m_down.is_interested());
+      m_down.clear_pending_interest();
+    }
 
     auto* haveQueue = m_download->have_queue();
 
