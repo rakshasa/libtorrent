@@ -19,7 +19,7 @@ namespace torrent {
 class ConnectionList;
 class DownloadInfo;
 class DownloadMain;
-class download_data;
+class DownloadData;
 
 } // namespace torrent
 
@@ -43,7 +43,7 @@ public:
   explicit Download(std::shared_ptr<DownloadCore> core);
 
   const DownloadInfo*  info() const;
-  const download_data* data() const;
+  const DownloadData* data() const;
 
   std::weak_ptr<void>  lifetime() const;
 

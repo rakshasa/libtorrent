@@ -69,7 +69,7 @@ FileList::register_events(download::DownloadContext* context) {
       }
     });
 
-  m_data.register_events(context);
+  context->do_start.emplace_back([this](uint32_t) { m_data.verify_wanted_chunks("Download::start(...)"); });
 }
 
 FileList::~FileList() {

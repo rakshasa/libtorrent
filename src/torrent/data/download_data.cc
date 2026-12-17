@@ -4,21 +4,15 @@
 
 #include <algorithm>
 
-#include "download/download_context.h"
 #include "download_data.h"
 
 namespace torrent {
-
-void
-download_data::register_events(download::DownloadContext* context) {
-  context->do_start.emplace_back([this](uint32_t) { verify_wanted_chunks("Download::start(...)"); });
-}
 
 // Calculate the number of chunks remaining to be downloaded.
 //
 // Doing it the slow and safe way, optimize this at some point.
 uint32_t
-download_data::calc_wanted_chunks() const {
+DownloadData::calc_wanted_chunks() const {
   if (m_completed_bitfield.is_all_set())
     return 0;
 
@@ -48,9 +42,9 @@ download_data::calc_wanted_chunks() const {
 }
 
 void
-download_data::verify_wanted_chunks(const char* where) const {
+DownloadData::verify_wanted_chunks(const char* where) const {
   if (m_wanted_chunks != calc_wanted_chunks())
-    throw internal_error("Invalid download_data::wanted_chunks() value in " + std::string(where) + ".");
+    throw internal_error("Invalid DownloadData::wanted_chunks() value in " + std::string(where) + ".");
 }
 
 } // namespace torrent

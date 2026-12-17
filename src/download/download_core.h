@@ -22,7 +22,7 @@ public:
   ~DownloadCore();
 
   DownloadInfo*       info();
-  download_data*      data();
+  DownloadData*       data();
   FileList*           file_list();
   ChunkList*          chunk_list();
 
@@ -82,7 +82,7 @@ private:
 };
 
 inline DownloadInfo*       DownloadCore::info()                                  { return m_main->info(); }
-inline download_data*      DownloadCore::data()                                  { return m_main->file_list()->mutable_data(); }
+inline DownloadData*       DownloadCore::data()                                  { return m_main->file_list()->mutable_data(); }
 inline FileList*           DownloadCore::file_list()                             { return m_main->file_list(); }
 inline ChunkList*          DownloadCore::chunk_list()                            { return m_main->chunk_list(); }
 inline DownloadContext*    DownloadCore::context()                               { return &m_context; }

@@ -30,7 +30,7 @@ namespace torrent::download {
 
 std::weak_ptr<void> Download::lifetime() const { return m_ptr->context()->lifetime(); }
 const DownloadInfo* Download::info() const { return m_ptr->info(); }
-const download_data* Download::data() const { return m_ptr->data(); }
+const DownloadData* Download::data() const { return m_ptr->data(); }
 
 void
 Download::open(int flags) {

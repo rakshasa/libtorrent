@@ -11,12 +11,12 @@
 
 namespace torrent {
 
-class download_data;
+class DownloadData;
 
 class HashQueueNode {
 public:
   using slot_done_type = std::function<void(ChunkHandle, const char*)>;
-  using id_type        = download_data*;
+  using id_type        = DownloadData*;
 
   HashQueueNode(id_type id, HashChunk* c, slot_done_type d) :
       m_id(id), m_chunk(c),  m_slot_done(std::move(d)) {}
