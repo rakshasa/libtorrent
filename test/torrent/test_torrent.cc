@@ -18,7 +18,9 @@
 #include "data/chunk_list.h"
 #include "data/hash_queue.h"
 #include "data/hash_torrent.h"
+#include "download/available_list.h"
 #include "download/download_core.h"
+#include "net/address_list.h"
 #include "protocol/handshake.h"
 #include "protocol/handshake_manager.h"
 #include "torrent/data/file.h"
@@ -37,6 +39,7 @@
 #include "torrent/tracker/tracker.h"
 #include "torrent/utils/functional.h"
 #include "torrent/utils/resume.h"
+#include "tracker/tracker_list.h"
 
 CPPUNIT_TEST_SUITE_NAMED_REGISTRATION(test_torrent, "torrent");
 
@@ -396,6 +399,102 @@ test_torrent::test_download_close_cleanup() {
   CPPUNIT_ASSERT(!main->delay_partially_restarted().is_scheduled());
   downloads()->remove(download);
   added.download = torrent::download::Download();
+}
+
+void
+test_torrent::test_download_main_callbacks() {
+  int download_done{};
+  int partially_done{};
+  int partially_restarted{};
+
+  scoped_download added{downloads()->add_new(create_metafile("main_callbacks", 1), 0)};
+  auto& download = added.download;
+  auto* core     = download.ptr();
+  auto* main     = core->main();
+
+  core->data()->slot_download_done()       = [&] { ++download_done; };
+  core->data()->slot_partially_done()      = [&] { ++partially_done; };
+  core->data()->slot_partially_restarted() = [&] { ++partially_restarted; };
+
+  main->delay_download_done().slot()();
+  main->delay_partially_done().slot()();
+  main->delay_partially_restarted().slot()();
+
+  CPPUNIT_ASSERT_EQUAL(1, download_done);
+  CPPUNIT_ASSERT_EQUAL(1, partially_done);
+  CPPUNIT_ASSERT_EQUAL(1, partially_restarted);
+
+  download.open();
+  download.set_bitfield(true);
+  CPPUNIT_ASSERT(download.hash_check(true));
+  core->hash_checker()->confirm_checked();
+  download.start();
+
+  main->chunk_list()->slot_storage_error()("test storage error");
+
+  CPPUNIT_ASSERT(!download.info()->is_active());
+  CPPUNIT_ASSERT(!download.info()->is_open());
+  CPPUNIT_ASSERT(!download.c_tracker_controller().is_active());
+}
+
+void
+test_torrent::test_download_tracker_callbacks_cleanup() {
+  char root_dir[] = "/tmp/libtorrent_tracker_cleanup_XXXXXX";
+  CPPUNIT_ASSERT(::mkdtemp(root_dir) != nullptr);
+  const std::string data_path = std::string(root_dir) + "/data";
+  auto cleanup = torrent::utils::scope_guard([&] {
+      std::remove(data_path.c_str());
+      ::rmdir(root_dir);
+    });
+
+  scoped_download added{downloads()->add_new(create_metafile("data", 1), 0)};
+  auto& download = added.download;
+  auto* main     = download.ptr()->main();
+  auto* trackers = main->tracker_list();
+  int successes{};
+  std::string failure;
+
+  download.info()->signal_tracker_success().emplace_back([&] { ++successes; });
+  download.info()->signal_tracker_failed().emplace_back([&](const std::string& msg) { failure = msg; });
+  download.tracker_controller().add_extra_tracker(0, "http://example.invalid/announce");
+  auto tracker = download.c_tracker_controller().at(0);
+  torrent::AddressList addresses;
+  addresses.parse_address_compact(std::string("\x01\x02\x03\x04\x1a\xe1", 6));
+
+  CPPUNIT_ASSERT_EQUAL(uint32_t{1}, trackers->slot_success()(tracker, &addresses));
+  torrent::AddressList empty_addresses;
+  CPPUNIT_ASSERT_EQUAL(uint32_t{0}, trackers->slot_new_peers()(&empty_addresses));
+  CPPUNIT_ASSERT_EQUAL(2, successes);
+  trackers->slot_failure()(tracker, "test failure");
+  CPPUNIT_ASSERT_EQUAL(std::string("test failure"), failure);
+  CPPUNIT_ASSERT_EQUAL(uint32_t{1}, download.peer_list()->available_list_size());
+  download.peer_list()->available_list()->pop_random();
+
+  download.file_list()->set_root_dir(root_dir);
+  download.open();
+  download.set_bitfield(true);
+  CPPUNIT_ASSERT(download.hash_check(true));
+  download.ptr()->hash_checker()->confirm_checked();
+  download.start(torrent::runtime::download_start_skip_tracker);
+  CPPUNIT_ASSERT(download.c_tracker_controller().is_active());
+
+  bool cleanup_called{};
+  bool trackers_cleared{};
+  bool controller_removed{};
+  download.ptr()->context()->do_cleanup.emplace_back([&] {
+      cleanup_called     = true;
+      trackers_cleared   = trackers->empty();
+      controller_removed = !main->tracker_controller().is_valid();
+    });
+
+  downloads()->remove(download);
+  added.download = torrent::download::Download();
+  CPPUNIT_ASSERT(cleanup_called);
+  CPPUNIT_ASSERT(trackers_cleared);
+  CPPUNIT_ASSERT(controller_removed);
+
+  scoped_download replacement{downloads()->add_new(create_metafile("data", 1), 0)};
+  CPPUNIT_ASSERT(replacement.download.c_tracker_controller().is_valid());
 }
 
 void

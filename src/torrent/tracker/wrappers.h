@@ -88,8 +88,6 @@ protected:
   void                start_requesting();
   void                stop_requesting();
 
-  void                set_slots(slot_address_list success, slot_string failure);
-
 private:
   ptr_type            m_ptr;
   HashString          m_info_hash;

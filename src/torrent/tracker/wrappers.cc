@@ -203,10 +203,4 @@ TrackerControllerWrapper::stop_requesting() {
   m_ptr->stop_requesting();
 }
 
-void
-TrackerControllerWrapper::set_slots(slot_address_list success, slot_string failure) {
-  m_ptr->slot_success() = std::move(success);
-  m_ptr->slot_failure() = std::move(failure);
-}
-
 } // namespace torrent::tracker

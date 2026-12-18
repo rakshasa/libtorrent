@@ -8,7 +8,6 @@
 
 namespace torrent {
 
-class AddressList;
 class HashQueue;
 class HashTorrent;
 
@@ -55,10 +54,6 @@ public:
   void                receive_hash_done(ChunkHandle handle, const char* hash);
 
   void                check_chunk_hash(ChunkHandle handle, bool hashing);
-
-  void                receive_storage_error(const std::string& str);
-  uint32_t            receive_tracker_success(AddressList* l);
-  void                receive_tracker_failed(const std::string& msg);
 
   void                receive_tick(uint32_t ticks);
 

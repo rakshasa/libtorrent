@@ -32,10 +32,14 @@
 #include "torrent/runtime/network_config.h"
 #include "torrent/runtime/socket_manager.h"
 #include "torrent/tracker/manager.h"
+#include "torrent/utils/functional.h"
 #include "torrent/utils/log.h"
 #include "tracker/thread_tracker.h"
 #include "tracker/tracker_controller.h"
 #include "tracker/tracker_list.h"
+
+#define LT_LOG_STORAGE_ERRORS(log_fmt, ...)                             \
+  lt_log_print_hash(LOG_PROTOCOL_STORAGE_ERRORS, this->info()->hash(), "storage_errors : " log_fmt, __VA_ARGS__);
 
 namespace torrent {
 
@@ -60,6 +64,16 @@ DownloadMain::DownloadMain(download::DownloadContext* context)
 
   // Keepalives must follow peer exchange.
   m_connection_list->register_events(context);
+  m_tracker_list->register_events(context);
+  m_context->do_cleanup.emplace_back([this] {
+      if (!m_tracker_controller.is_valid())
+        return;
+
+      m_tracker_controller.close();
+      tracker_thread::manager()->remove_controller(m_tracker_controller);
+      m_tracker_controller.get_shared().reset();
+    });
+
   m_context->do_tick.emplace_back([this](uint32_t) {
       if (!info()->is_open())
         return;
@@ -92,6 +106,10 @@ DownloadMain::DownloadMain(download::DownloadContext* context)
   m_delay_disconnect_peers.slot() = [this] { m_connection_list->disconnect_queued(); };
   m_task_tracker_request.slot()   = [this] { receive_tracker_request(); };
 
+  m_delay_download_done.slot()       = [this] { m_file_list.mutable_data()->call_download_done(); };
+  m_delay_partially_done.slot()      = [this] { m_file_list.mutable_data()->call_partially_done(); };
+  m_delay_partially_restarted.slot() = [this] { m_file_list.mutable_data()->call_partially_restarted(); };
+
   m_chunk_list->set_data(file_list()->mutable_data());
 
   m_chunk_list->slot_create_chunk() = [this](uint32_t index, int prot) {
@@ -103,6 +121,7 @@ DownloadMain::DownloadMain(download::DownloadContext* context)
   m_chunk_list->slot_free_diskspace() = [this](FileList::cache_list& cache) {
       return file_list()->free_diskspace(cache);
     };
+  m_chunk_list->slot_storage_error() = [this](const auto& str) { receive_storage_error(str); };
 }
 
 DownloadMain::~DownloadMain() {
@@ -122,6 +141,15 @@ DownloadMain::post_initialize() {
     });
 
   auto tc = std::make_shared<TrackerController>(m_tracker_list.get(), m_context, info(), file_list());
+
+  tc->slot_success() = [this](auto* addresses) {
+      uint32_t inserted = peer_list()->insert_available(addresses);
+      receive_connect_peers();
+      receive_tracker_success();
+      utils::slot_list_call(info()->signal_tracker_success());
+      return inserted;
+    };
+  tc->slot_failure() = [this](const auto& message) { utils::slot_list_call(info()->signal_tracker_failed(), message); };
 
   m_tracker_list->slot_success()          = [tc](const auto& t, auto al)         { return tc->receive_success(t, al); };
   m_tracker_list->slot_failure()          = [tc](const auto& t, const auto& str) { tc->receive_failure(t, str); };
@@ -299,6 +327,19 @@ DownloadMain::update_endgame() {
   if (!m_delegator.get_aggressive() &&
       file_list()->completed_chunks() + m_delegator.transfer_list()->size() + 5 >= file_list()->size_chunks())
     m_delegator.set_aggressive(true);
+}
+
+void
+DownloadMain::receive_storage_error(const std::string& str) {
+  stop();
+
+  download::DownloadContext::dispatch(m_context->do_close);
+  download::DownloadContext::dispatch(m_context->do_close_final);
+
+  m_tracker_controller.disable();
+  m_tracker_controller.close();
+
+  LT_LOG_STORAGE_ERRORS("%s", str.c_str());
 }
 
 void

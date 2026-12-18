@@ -6,6 +6,7 @@
 #include <functional>
 #include <random>
 
+#include "download/download_context.h"
 #include "net/address_list.h"
 #include "torrent/exceptions.h"
 #include "torrent/download_info.h"
@@ -36,6 +37,11 @@ TrackerList::~TrackerList() {
   m_slot_scrape_failed = nullptr;
   m_slot_tracker_enabled = nullptr;
   m_slot_tracker_disabled = nullptr;
+}
+
+void
+TrackerList::register_events(download::DownloadContext* context) {
+  context->do_cleanup.emplace_back([this] { clear(); });
 }
 
 bool
