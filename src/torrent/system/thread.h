@@ -62,7 +62,7 @@ public:
 
   void                callback(std::function<void ()>&& fn);
   void                callback(system::callback_id& id, std::function<void ()>&& fn);
-  // Keep the first ensured callback for an ID until it starts or is cancelled.
+  // The next callback processed for the ID clears the ensure flag.
   void                ensure_callback(system::callback_id& id, std::function<void ()>&& fn);
   void                callback_interrupt(std::function<void ()>&& fn);
   void                callback_interrupt(system::callback_id& id, std::function<void ()>&& fn);
@@ -117,7 +117,6 @@ protected:
     callback_id            id;
     std::function<void ()> fn;
     uint32_t               expected_id;
-    bool                   ensured{};
   };
 
   void                callback(bool is_interrupt, std::function<void ()>&& fn);

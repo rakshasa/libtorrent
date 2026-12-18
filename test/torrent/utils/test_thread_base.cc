@@ -23,11 +23,14 @@ test_thread_base::test_ensure_callback() {
   torrent::RuntimeManager::initialize();
   thread->init_thread();
 
-  auto id = torrent::system::make_callback_id();
+  auto id            = torrent::system::make_callback_id();
   auto concurrent_id = torrent::system::make_callback_id();
-  std::string order;
+  auto shared_id     = torrent::system::make_callback_id();
+  std::string       order;
+  std::string       shared_order;
   std::atomic<bool> done{};
-  std::atomic<int> concurrent_count{};
+  std::atomic<bool> shared_done{};
+  std::atomic<int>  concurrent_count{};
 
   thread->ensure_callback(id, [&] { order += 'a'; });
   thread->cancel_callback(id);
@@ -49,14 +52,24 @@ test_thread_base::test_ensure_callback() {
   for (auto& producer : producers)
     producer.join();
 
+  thread->callback(shared_id, [&] {
+      shared_order += 'a';
+      thread->ensure_callback(shared_id, [&] {
+          shared_order += 'c';
+          shared_done = true;
+        });
+    });
+  thread->ensure_callback(shared_id, [&] { shared_order += 'b'; });
+
   thread->start_thread();
 
-  bool completed = wait_for_true([&] { return done.load(); });
+  bool completed = wait_for_true([&] { return done.load() && shared_done.load(); });
   thread->stop_thread_wait();
   torrent::RuntimeManager::destroy();
 
   CPPUNIT_ASSERT(completed);
   CPPUNIT_ASSERT_EQUAL(std::string("bcde"), order);
+  CPPUNIT_ASSERT_EQUAL(std::string("abc"), shared_order);
   CPPUNIT_ASSERT_EQUAL(1, concurrent_count.load());
 }
 

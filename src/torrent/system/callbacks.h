@@ -24,7 +24,7 @@ namespace main_thread {
 
 void                callback(std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 void                callback(system::callback_id& id, std::function<void ()>&& fn) LIBTORRENT_EXPORT;
-// Keep the first ensured callback for an ID until it starts or is cancelled.
+// The next callback processed for the ID clears the ensure flag.
 void                ensure_callback(system::callback_id& id, std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 void                callback_interrupt(std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 void                callback_interrupt(system::callback_id& id, std::function<void ()>&& fn) LIBTORRENT_EXPORT;

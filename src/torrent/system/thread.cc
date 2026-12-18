@@ -155,7 +155,7 @@ Thread::callback(bool is_interrupt, system::callback_id& id, std::function<void 
         should_interrupt = true;
       }
 
-      m_interrupt_callbacks.push_back({id, std::move(fn), expected_id, ensured});
+      m_interrupt_callbacks.push_back({id, std::move(fn), expected_id});
 
     } else {
       if (m_callbacks.empty()) {
@@ -165,7 +165,7 @@ Thread::callback(bool is_interrupt, system::callback_id& id, std::function<void 
         should_interrupt = true;
       }
 
-      m_callbacks.push_back({id, std::move(fn), expected_id, ensured});
+      m_callbacks.push_back({id, std::move(fn), expected_id});
     }
   }
 
@@ -455,12 +455,8 @@ Thread::process_callbacks(bool only_interrupt) {
         continue;
       }
 
-      if (callback.ensured) {
-        auto current_id = callback.id->load(std::memory_order_relaxed);
-
-        while ((current_id & ~callback_ignored) == callback.expected_id &&
-               !callback.id->compare_exchange_weak(current_id, current_id & ~callback_pending, std::memory_order_relaxed)) {}
-      }
+      if (previous_id & callback_pending)
+        callback.id->fetch_and(~callback_pending, std::memory_order_relaxed);
 
       m_callback_processing_id = callback.id;
       callback.fn();
