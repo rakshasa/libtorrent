@@ -23,7 +23,10 @@ void            callback(system::callback_id& id, std::function<void ()>&& fn)  
 void            callback_interrupt(std::function<void ()>&& fn)                          { ThreadDisk::thread_disk()->callback_interrupt(std::move(fn)); }
 void            callback_interrupt(system::callback_id& id, std::function<void ()>&& fn) { ThreadDisk::thread_disk()->callback_interrupt(id, std::move(fn)); }
 
+void            replace_callback(system::callback_id& id, std::function<void ()>&& fn)   { ThreadDisk::thread_disk()->replace_callback(id, std::move(fn)); }
+void            replace_callback_interrupt(system::callback_id& id, std::function<void ()>&& fn) { ThreadDisk::thread_disk()->replace_callback_interrupt(id, std::move(fn)); }
 void            cancel_callback(system::callback_id& id)                                 { ThreadDisk::thread_disk()->cancel_callback(id); }
+void            cancel_callbacks(std::initializer_list<std::reference_wrapper<system::callback_id>> ids) { ThreadDisk::thread_disk()->cancel_callbacks(ids); }
 void            cancel_callback_and_wait(system::callback_id& id)                        { ThreadDisk::thread_disk()->cancel_callback_and_wait(id); }
 
 } // namespace disk_thread

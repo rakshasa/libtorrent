@@ -28,7 +28,10 @@ void                     callback(std::function<void ()>&& fn)                  
 void                     callback(system::callback_id& id, std::function<void ()>&& fn)           { ThreadNet::thread_net()->callback(id, std::move(fn)); }
 void                     callback_interrupt(std::function<void ()>&& fn)                          { ThreadNet::thread_net()->callback_interrupt(std::move(fn)); }
 void                     callback_interrupt(system::callback_id& id, std::function<void ()>&& fn) { ThreadNet::thread_net()->callback_interrupt(id, std::move(fn)); }
+void                     replace_callback(system::callback_id& id, std::function<void ()>&& fn) { ThreadNet::thread_net()->replace_callback(id, std::move(fn)); }
+void                     replace_callback_interrupt(system::callback_id& id, std::function<void ()>&& fn) { ThreadNet::thread_net()->replace_callback_interrupt(id, std::move(fn)); }
 void                     cancel_callback(system::callback_id& id)                                 { ThreadNet::thread_net()->cancel_callback(id); }
+void                     cancel_callbacks(std::initializer_list<std::reference_wrapper<system::callback_id>> ids) { ThreadNet::thread_net()->cancel_callbacks(ids); }
 
 torrent::net::HttpStack* http_stack()                                                             { return ThreadNetInternal::http_stack(); }
 

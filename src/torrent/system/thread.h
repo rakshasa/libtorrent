@@ -3,6 +3,7 @@
 
 #include <atomic>
 #include <functional>
+#include <initializer_list>
 #include <map>
 #include <mutex>
 #include <pthread.h>
@@ -64,7 +65,10 @@ public:
   void                callback_interrupt(std::function<void ()>&& fn);
   void                callback_interrupt(system::callback_id& id, std::function<void ()>&& fn);
 
+  void                replace_callback(system::callback_id& id, std::function<void ()>&& fn);
+  void                replace_callback_interrupt(system::callback_id& id, std::function<void ()>&& fn);
   void                cancel_callback(system::callback_id& id);
+  void                cancel_callbacks(std::initializer_list<std::reference_wrapper<system::callback_id>> ids);
   void                cancel_callback_and_wait(system::callback_id& id);
   void                cancel_callback_and_wait(callback_id& id, Thread* other_thread);
 

@@ -118,9 +118,7 @@ HashTorrent::receive_chunk_cleared(uint32_t index) {
 
 void
 HashTorrent::queue_checked() {
-  // Replace any pending callback so that restarting hashing before it runs does not cause an exception.
-  main_thread::cancel_callback(m_callback_checked);
-  main_thread::callback(m_callback_checked, [this] {
+  main_thread::replace_callback(m_callback_checked, [this] {
       if (m_slot_checked)
         m_slot_checked();
     });

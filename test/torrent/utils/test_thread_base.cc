@@ -18,6 +18,37 @@
 CPPUNIT_TEST_SUITE_NAMED_REGISTRATION(test_thread_base, "torrent/utils");
 
 void
+test_thread_base::test_replace_and_cancel_callbacks() {
+  auto thread = test_thread::create();
+  torrent::RuntimeManager::initialize();
+  thread->init_thread();
+
+  auto first  = torrent::system::make_callback_id();
+  auto second = torrent::system::make_callback_id();
+  auto third  = torrent::system::make_callback_id();
+  auto fourth = torrent::system::make_callback_id();
+  std::atomic<int> result{};
+  std::atomic<bool> done{};
+
+  thread->callback(first, [&] { result += 100; });
+  thread->replace_callback(first, [&] { result += 1; });
+  thread->callback_interrupt(second, [&] { result += 100; });
+  thread->replace_callback_interrupt(second, [&] { result += 2; });
+  thread->callback(third, [&] { result += 100; });
+  thread->callback(fourth, [&] { result += 100; });
+  thread->cancel_callbacks({third, fourth});
+  thread->callback([&] { done = true; });
+  thread->start_thread();
+
+  bool completed = wait_for_true([&] { return done.load(); });
+  thread->stop_thread_wait();
+  torrent::RuntimeManager::destroy();
+
+  CPPUNIT_ASSERT(completed);
+  CPPUNIT_ASSERT_EQUAL(3, result.load());
+}
+
+void
 test_thread_base::test_basic() {
   auto thread = test_thread::create();
 

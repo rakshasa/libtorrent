@@ -159,10 +159,28 @@ Thread::callback(bool is_interrupt, system::callback_id& id, std::function<void 
 }
 
 void
+Thread::replace_callback(system::callback_id& id, std::function<void ()>&& fn) {
+  cancel_callback(id);
+  callback(id, std::move(fn));
+}
+
+void
+Thread::replace_callback_interrupt(system::callback_id& id, std::function<void ()>&& fn) {
+  cancel_callback(id);
+  callback_interrupt(id, std::move(fn));
+}
+
+void
 Thread::cancel_callback(system::callback_id& id) {
   assert(id != nullptr);
 
   id->fetch_add(0x10, std::memory_order_release);
+}
+
+void
+Thread::cancel_callbacks(std::initializer_list<std::reference_wrapper<system::callback_id>> ids) {
+  for (auto id : ids)
+    cancel_callback(id.get());
 }
 
 

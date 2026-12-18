@@ -2,6 +2,8 @@
 #define LIBTORRENT_TORRENT_SYSTEM_CALLBACKS_H
 
 #include <atomic>
+#include <functional>
+#include <initializer_list>
 #include <memory>
 #include <torrent/system/common.h>
 
@@ -25,7 +27,10 @@ void                callback(system::callback_id& id, std::function<void ()>&& f
 void                callback_interrupt(std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 void                callback_interrupt(system::callback_id& id, std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 
+void                replace_callback(system::callback_id& id, std::function<void ()>&& fn) LIBTORRENT_EXPORT;
+void                replace_callback_interrupt(system::callback_id& id, std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 void                cancel_callback(system::callback_id& id) LIBTORRENT_EXPORT;
+void                cancel_callbacks(std::initializer_list<std::reference_wrapper<system::callback_id>> ids) LIBTORRENT_EXPORT;
 void                cancel_callback_and_wait(system::callback_id& id) LIBTORRENT_EXPORT;
 
 } // namespace main_thread
@@ -37,7 +42,10 @@ void                callback(system::callback_id& id, std::function<void ()>&& f
 void                callback_interrupt(std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 void                callback_interrupt(system::callback_id& id, std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 
+void                replace_callback(system::callback_id& id, std::function<void ()>&& fn) LIBTORRENT_EXPORT;
+void                replace_callback_interrupt(system::callback_id& id, std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 void                cancel_callback(system::callback_id& id) LIBTORRENT_EXPORT;
+void                cancel_callbacks(std::initializer_list<std::reference_wrapper<system::callback_id>> ids) LIBTORRENT_EXPORT;
 void                cancel_callback_and_wait(system::callback_id& id) LIBTORRENT_EXPORT;
 
 } // namespace disk_thread
@@ -49,7 +57,10 @@ void                callback(system::callback_id& id, std::function<void ()>&& f
 void                callback_interrupt(std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 void                callback_interrupt(system::callback_id& id, std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 
+void                replace_callback(system::callback_id& id, std::function<void ()>&& fn) LIBTORRENT_EXPORT;
+void                replace_callback_interrupt(system::callback_id& id, std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 void                cancel_callback(system::callback_id& id) LIBTORRENT_EXPORT;
+void                cancel_callbacks(std::initializer_list<std::reference_wrapper<system::callback_id>> ids) LIBTORRENT_EXPORT;
 void                cancel_callback_and_wait(system::callback_id& id) LIBTORRENT_EXPORT;
 
 } // namespace tracker_thread
@@ -59,7 +70,9 @@ namespace tracker_thread {
 void                callback(std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 void                callback(system::callback_id& id, std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 
+void                replace_callback(system::callback_id& id, std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 void                cancel_callback(system::callback_id& id) LIBTORRENT_EXPORT;
+void                cancel_callbacks(std::initializer_list<std::reference_wrapper<system::callback_id>> ids) LIBTORRENT_EXPORT;
 void                cancel_callback_and_wait(system::callback_id& id) LIBTORRENT_EXPORT;
 
 } // namespace tracker_thread
