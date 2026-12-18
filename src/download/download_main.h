@@ -114,7 +114,7 @@ public:
 
   void                update_endgame();
 
-  auto&               delay_disconnect_peers()    { return m_delay_disconnect_peers; }
+  auto&               callback_disconnect_peers() { return m_callback_disconnect_peers; }
 
 private:
   download::DownloadContext* m_context;
@@ -151,8 +151,8 @@ private:
   system::callback_id        m_callback_download_done{system::make_callback_id()};
   system::callback_id        m_callback_partially_done{system::make_callback_id()};
   system::callback_id        m_callback_partially_restarted{system::make_callback_id()};
+  system::callback_id        m_callback_disconnect_peers{system::make_callback_id()};
 
-  system::SchedulerEntry     m_delay_disconnect_peers;
   system::SchedulerEntry     m_task_tracker_request;
 };
 

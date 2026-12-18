@@ -22,7 +22,8 @@
 namespace torrent {
 
 HashTorrent::HashTorrent(ChunkList* c, HashQueue* hash_queue, download::DownloadContext* context) :
-    m_chunk_list(c) {
+    m_chunk_list(c),
+    m_hash_queue(hash_queue) {
   m_delay_retry.slot() = [this] { queue(false); };
   context->do_open.emplace_back([this](uint32_t) {
       m_ranges.insert(0, m_chunk_list->size());
@@ -56,7 +57,7 @@ HashTorrent::clear() {
   m_position = 0;
   m_errno = 0;
 
-  this_thread::scheduler()->erase(&m_delay_checked);
+  main_thread::cancel_callback(m_callback_checked);
   this_thread::scheduler()->erase(&m_delay_retry);
 }
 
@@ -113,6 +114,41 @@ HashTorrent::receive_chunk_cleared(uint32_t index) {
 
   m_outstanding--;
   m_ranges.insert(index, index + 1);
+}
+
+void
+HashTorrent::queue_checked() {
+  // Replace any pending callback so that restarting hashing before it runs does not cause an exception.
+  main_thread::cancel_callback(m_callback_checked);
+  main_thread::callback(m_callback_checked, [this] {
+      if (m_slot_checked)
+        m_slot_checked();
+    });
+}
+
+void
+HashTorrent::check_chunk(ChunkHandle handle, bool hashing) {
+  auto flags = ChunkList::get_blocking | (hashing ? ChunkList::get_hashing : ChunkList::get_not_hashing);
+
+  ChunkHandle new_handle = m_chunk_list->get(handle.index(), flags);
+  m_chunk_list->release(&handle, ChunkList::release_default);
+
+  m_hash_queue->push_back(new_handle, m_chunk_list->data(), m_slot_hash_done);
+}
+
+void
+HashTorrent::receive_hash_done(ChunkHandle& handle, const char* hash, bool matches) {
+  if (hash == NULL) {
+    receive_chunk_cleared(handle.index());
+
+  } else {
+    if (matches)
+      m_slot_chunk_completed(handle.index());
+
+    receive_chunkdone(handle.index());
+  }
+
+  m_chunk_list->release(&handle, ChunkList::release_dont_log);
 }
 
 void
@@ -198,7 +234,7 @@ HashTorrent::queue(bool quick) {
 
       LT_LOG_ERRORS("completed with error : position:%u errno:%s", m_position, system::errno_enum(handle.error_number()));
 
-      this_thread::scheduler()->update_wait_for(&m_delay_checked, 0s);
+      queue_checked();
       return;
     }
 
@@ -211,8 +247,7 @@ HashTorrent::queue(bool quick) {
     if (!handle.is_valid())
       continue;
 
-    if (m_slot_check_chunk)
-      m_slot_check_chunk(handle);
+    check_chunk(handle, true);
 
     m_outstanding++;
   }
@@ -220,9 +255,7 @@ HashTorrent::queue(bool quick) {
   if (m_outstanding == 0) {
     LT_LOG_EVENTS("completed : position:%u", m_position);
 
-    // Update the scheduled item just to make sure that if hashing is
-    // started again during the delay it won't cause an exception.
-    this_thread::scheduler()->update_wait_for(&m_delay_checked, 0s);
+    queue_checked();
   }
 }
 

@@ -63,14 +63,15 @@ DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_
 
   m_main->tracker_list()->set_key(tracker_key);
 
-  m_context.do_hash_check_add = [this](const ChunkHandle& handle) { check_chunk_hash(handle, false); };
+  m_context.do_hash_check_add = [this](const ChunkHandle& handle) { m_hash_checker->check_chunk(handle, false); };
 
   // Hash cleanup must be registered before storage sync and protocol close.
   m_hash_checker = std::make_unique<HashTorrent>(m_main->chunk_list(), hash_queue(), &m_context);
 
   // Connect various signals and slots.
-  m_hash_checker->slot_check_chunk()     = [this](auto h) { check_chunk_hash(h, true); };
-  m_hash_checker->delay_checked().slot() = [this]         { receive_initial_hash(); };
+  m_hash_checker->slot_hash_done()       = [this](auto h, auto hash) { receive_hash_done(h, hash); };
+  m_hash_checker->slot_chunk_completed() = [this](auto index)        { m_main->file_list()->mark_completed(index); };
+  m_hash_checker->slot_checked()         = [this]                    { receive_initial_hash(); };
 
   m_main->post_initialize();
 }
@@ -114,20 +115,8 @@ DownloadCore::receive_hash_done(ChunkHandle handle, const char* hash) {
   if (!info()->is_open())
     throw internal_error("DownloadCore::receive_hash_done(...) called but the download is not open.");
 
-  if (m_hash_checker->is_checking()) {
-    if (hash == NULL) {
-      m_hash_checker->receive_chunk_cleared(handle.index());
-
-    } else {
-      if (std::memcmp(hash, chunk_hash(handle.index()), 20) == 0)
-        m_main->file_list()->mark_completed(handle.index());
-
-      m_hash_checker->receive_chunkdone(handle.index());
-    }
-
-    m_main->chunk_list()->release(&handle, ChunkList::release_dont_log);
-    return;
-  }
+  if (m_hash_checker->is_checking())
+    return m_hash_checker->receive_hash_done(handle, hash, hash != NULL && std::memcmp(hash, chunk_hash(handle.index()), 20) == 0);
 
   // If hash == NULL we're clearing the queue, so do nothing.
   if (hash != NULL) {
@@ -151,22 +140,6 @@ DownloadCore::receive_hash_done(ChunkHandle handle, const char* hash) {
 
   data()->call_chunk_done(handle.object());
   m_main->chunk_list()->release(&handle, ChunkList::release_default);
-}
-
-void
-DownloadCore::check_chunk_hash(ChunkHandle handle, bool hashing) {
-  // TODO: Hack...
-  auto flags = ChunkList::get_blocking;
-
-  if (hashing)
-    flags = flags | ChunkList::get_hashing;
-  else
-    flags = flags | ChunkList::get_not_hashing;
-
-  ChunkHandle new_handle = m_main->chunk_list()->get(handle.index(), flags);
-  m_main->chunk_list()->release(&handle, ChunkList::release_default);
-
-  hash_queue()->push_back(new_handle, data(), [this](auto c, auto h) { receive_hash_done(c, h); });
 }
 
 void
