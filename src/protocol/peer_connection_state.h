@@ -60,6 +60,8 @@ struct StateUp : StateBase {
 
   Piece               piece;
 
+  uint32_t            preload_end{};
+
 private:
   bool                m_send_choked{};
   int                 m_send_pex_mask{};
