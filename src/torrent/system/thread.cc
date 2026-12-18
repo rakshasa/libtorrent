@@ -124,19 +124,23 @@ void
 Thread::callback(bool is_interrupt, system::callback_id& id, std::function<void ()>&& fn, bool ensured) {
   assert(id != nullptr);
 
-  // Ensure adding callbacks for the id are completed before cancel-wait can proceed.
-  auto previous_id = id->load(std::memory_order_relaxed);
+  uint32_t ensured_id{};
 
-  while (true) {
-    if (ensured && (previous_id & callback_pending))
+  if (ensured) {
+    ensured_id = id->fetch_or(callback_pending, std::memory_order_relaxed);
+
+    if (ensured_id & callback_pending)
       return;
-
-    if ((previous_id & 0x7) == 0x7)
-      throw internal_error("Thread::callback() lower id overflow.");
-
-    if (id->compare_exchange_weak(previous_id, (previous_id + 1) | (ensured ? callback_pending : 0), std::memory_order_relaxed))
-      break;
   }
+
+  // Ensure adding callbacks for the id are completed before cancel-wait can proceed.
+  auto previous_id = id->fetch_add(1, std::memory_order_relaxed);
+
+  if ((previous_id & 0x7) == 0x7)
+    throw internal_error("Thread::callback() lower id overflow.");
+
+  // Cancellation between the ensure flag and the counter must invalidate the callback.
+  uint32_t expected_id = (ensured ? ensured_id : previous_id) & ~callback_ignored;
 
   bool should_interrupt{};
 
@@ -151,7 +155,7 @@ Thread::callback(bool is_interrupt, system::callback_id& id, std::function<void 
         should_interrupt = true;
       }
 
-      m_interrupt_callbacks.push_back({id, std::move(fn), previous_id & ~callback_ignored, ensured});
+      m_interrupt_callbacks.push_back({id, std::move(fn), expected_id, ensured});
 
     } else {
       if (m_callbacks.empty()) {
@@ -161,7 +165,7 @@ Thread::callback(bool is_interrupt, system::callback_id& id, std::function<void 
         should_interrupt = true;
       }
 
-      m_callbacks.push_back({id, std::move(fn), previous_id & ~callback_ignored, ensured});
+      m_callbacks.push_back({id, std::move(fn), expected_id, ensured});
     }
   }
 
