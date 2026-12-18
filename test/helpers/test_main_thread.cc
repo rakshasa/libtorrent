@@ -40,6 +40,11 @@ TestMainThread::destroy() {
 }
 
 void
+TestMainThread::process_main_events() {
+  torrent::ThreadMain::thread_main()->process_events_without_cached_time();
+}
+
+void
 TestMainThread::init_thread() {
   m_resolver = std::make_unique<torrent::net::Resolver>();
   m_state = STATE_INITIALIZED;

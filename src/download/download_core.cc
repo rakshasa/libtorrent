@@ -154,8 +154,8 @@ DownloadCore::receive_hash_done(ChunkHandle handle, const char* hash) {
         finished_download();
 
       } else if (was_partial && data()->wanted_chunks() == 0) {
-        this_thread::scheduler()->erase(&m_main->delay_partially_restarted());
-        this_thread::scheduler()->update_wait_for(&m_main->delay_partially_done(), 0us);
+        m_main->cancel_partial_callbacks();
+        m_main->queue_partially_done();
       }
 
       if (!m_main->have_queue()->empty() && m_main->have_queue()->front().first >= this_thread::cached_time())
@@ -246,13 +246,12 @@ DownloadCore::receive_update_priorities() {
   // The 'partially_done/restarted' signal only gets triggered when a
   // download is active and not completed.
   if (info()->is_active() && !file_list()->is_done() && was_partial != (data()->wanted_chunks() != 0)) {
-    this_thread::scheduler()->erase(&m_main->delay_partially_done());
-    this_thread::scheduler()->erase(&m_main->delay_partially_restarted());
+    m_main->cancel_partial_callbacks();
 
     if (was_partial)
-      this_thread::scheduler()->wait_for(&m_main->delay_partially_done(), 0us);
+      m_main->queue_partially_done();
     else
-      this_thread::scheduler()->wait_for(&m_main->delay_partially_restarted(), 0us);
+      m_main->queue_partially_restarted();
   }
 }
 
@@ -265,7 +264,7 @@ DownloadCore::finished_download() {
   // point.
   //
   // This needs to be seperated into a new function.
-  this_thread::scheduler()->update_wait_for(&m_main->delay_download_done(), 0us);
+  m_main->queue_download_done();
 
   m_main->connection_list()->erase_seeders();
   m_main->stop_stall_watch();

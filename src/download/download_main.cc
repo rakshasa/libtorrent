@@ -119,10 +119,6 @@ DownloadMain::DownloadMain(download::DownloadContext* context)
   m_delay_disconnect_peers.slot() = [this] { m_connection_list->disconnect_queued(); };
   m_task_tracker_request.slot()   = [this] { receive_tracker_request(); };
 
-  m_delay_download_done.slot()       = [this] { m_file_list.mutable_data()->call_download_done(); };
-  m_delay_partially_done.slot()      = [this] { m_file_list.mutable_data()->call_partially_done(); };
-  m_delay_partially_restarted.slot() = [this] { m_file_list.mutable_data()->call_partially_restarted(); };
-
   m_chunk_list->set_data(file_list()->mutable_data());
 
   m_chunk_list->slot_create_chunk() = [this](uint32_t index, int prot) {
@@ -148,9 +144,8 @@ DownloadMain::post_initialize() {
   m_chunk_list->register_events(m_context);
   m_context->do_close.emplace_back([this] { close(); });
   m_context->do_close_final.emplace_back([this] {
-      this_thread::scheduler()->erase(&m_delay_download_done);
-      this_thread::scheduler()->erase(&m_delay_partially_done);
-      this_thread::scheduler()->erase(&m_delay_partially_restarted);
+      main_thread::cancel_callback(m_callback_download_done);
+      cancel_partial_callbacks();
     });
 
   auto tc = std::make_shared<TrackerController>(m_tracker_list.get(), m_context, info(), file_list());
@@ -340,6 +335,30 @@ DownloadMain::update_endgame() {
   if (!m_delegator.get_aggressive() &&
       file_list()->completed_chunks() + m_delegator.transfer_list()->size() + 5 >= file_list()->size_chunks())
     m_delegator.set_aggressive(true);
+}
+
+void
+DownloadMain::queue_download_done() {
+  main_thread::cancel_callback(m_callback_download_done);
+  main_thread::callback(m_callback_download_done, [this] { m_file_list.mutable_data()->call_download_done(); });
+}
+
+void
+DownloadMain::queue_partially_done() {
+  main_thread::cancel_callback(m_callback_partially_done);
+  main_thread::callback(m_callback_partially_done, [this] { m_file_list.mutable_data()->call_partially_done(); });
+}
+
+void
+DownloadMain::queue_partially_restarted() {
+  main_thread::cancel_callback(m_callback_partially_restarted);
+  main_thread::callback(m_callback_partially_restarted, [this] { m_file_list.mutable_data()->call_partially_restarted(); });
+}
+
+void
+DownloadMain::cancel_partial_callbacks() {
+  main_thread::cancel_callback(m_callback_partially_done);
+  main_thread::cancel_callback(m_callback_partially_restarted);
 }
 
 void

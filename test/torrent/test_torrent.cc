@@ -20,6 +20,7 @@
 #include "data/hash_torrent.h"
 #include "download/available_list.h"
 #include "download/download_core.h"
+#include "helpers/test_main_thread.h"
 #include "net/address_list.h"
 #include "protocol/handshake.h"
 #include "protocol/handshake_manager.h"
@@ -366,7 +367,6 @@ test_torrent::test_download_close_cleanup() {
   scoped_download added{downloads()->add_new(create_metafile("data", 4), 0)};
   auto& download = added.download;
   auto* core     = download.ptr();
-  auto* main     = core->main();
 
   download.file_list()->set_root_dir(root_dir);
   download.open();
@@ -374,11 +374,7 @@ test_torrent::test_download_close_cleanup() {
   CPPUNIT_ASSERT(core->hash_checker()->is_checking());
   CPPUNIT_ASSERT(core->hash_queue()->has(core->data()));
 
-  torrent::this_thread::scheduler()->update_wait_for(&main->delay_download_done(), std::chrono::seconds(60));
-  torrent::this_thread::scheduler()->update_wait_for(&main->delay_partially_done(), std::chrono::seconds(60));
-  torrent::this_thread::scheduler()->update_wait_for(&main->delay_partially_restarted(), std::chrono::seconds(60));
-
-  core->context()->do_close.emplace_back([&, core, main] {
+  core->context()->do_close.emplace_back([&, core] {
       if (internal_called)
         return;
 
@@ -387,16 +383,10 @@ test_torrent::test_download_close_cleanup() {
       CPPUNIT_ASSERT(!core->hash_queue()->has(core->data()));
       CPPUNIT_ASSERT(!core->info()->is_open());
       CPPUNIT_ASSERT(core->chunk_list()->empty());
-      CPPUNIT_ASSERT(main->delay_download_done().is_scheduled());
-      CPPUNIT_ASSERT(main->delay_partially_done().is_scheduled());
-      CPPUNIT_ASSERT(main->delay_partially_restarted().is_scheduled());
     });
   torrent::download::DownloadContext::dispatch(core->context()->do_close);
   CPPUNIT_ASSERT(internal_called);
   torrent::download::DownloadContext::dispatch(core->context()->do_close_final);
-  CPPUNIT_ASSERT(!main->delay_download_done().is_scheduled());
-  CPPUNIT_ASSERT(!main->delay_partially_done().is_scheduled());
-  CPPUNIT_ASSERT(!main->delay_partially_restarted().is_scheduled());
   downloads()->remove(download);
   added.download = torrent::download::Download();
 }
@@ -416,25 +406,59 @@ test_torrent::test_download_main_callbacks() {
   core->data()->slot_partially_done()      = [&] { ++partially_done; };
   core->data()->slot_partially_restarted() = [&] { ++partially_restarted; };
 
-  main->delay_download_done().slot()();
-  main->delay_partially_done().slot()();
-  main->delay_partially_restarted().slot()();
+  main->queue_download_done();
+  main->queue_download_done();
+  main->queue_partially_done();
+  main->queue_partially_done();
+  main->queue_partially_restarted();
+
+  CPPUNIT_ASSERT_EQUAL(0, download_done);
+  CPPUNIT_ASSERT_EQUAL(0, partially_done);
+  CPPUNIT_ASSERT_EQUAL(0, partially_restarted);
+  TestMainThread::process_main_events();
 
   CPPUNIT_ASSERT_EQUAL(1, download_done);
   CPPUNIT_ASSERT_EQUAL(1, partially_done);
   CPPUNIT_ASSERT_EQUAL(1, partially_restarted);
 
+  main->queue_download_done();
+  main->queue_partially_done();
+  main->cancel_partial_callbacks();
+  main->queue_partially_restarted();
+  TestMainThread::process_main_events();
+  CPPUNIT_ASSERT_EQUAL(2, download_done);
+  CPPUNIT_ASSERT_EQUAL(1, partially_done);
+  CPPUNIT_ASSERT_EQUAL(2, partially_restarted);
+
   download.open();
+  main->queue_download_done();
+  main->queue_partially_done();
+  main->queue_partially_restarted();
+  download.close();
+  download.open();
+  main->queue_partially_done();
+  TestMainThread::process_main_events();
+  CPPUNIT_ASSERT_EQUAL(2, download_done);
+  CPPUNIT_ASSERT_EQUAL(2, partially_done);
+  CPPUNIT_ASSERT_EQUAL(2, partially_restarted);
+
   download.set_bitfield(true);
   CPPUNIT_ASSERT(download.hash_check(true));
   core->hash_checker()->confirm_checked();
   download.start();
 
+  main->queue_download_done();
+  main->queue_partially_done();
   main->chunk_list()->slot_storage_error()("test storage error");
 
   CPPUNIT_ASSERT(!download.info()->is_active());
   CPPUNIT_ASSERT(!download.info()->is_open());
   CPPUNIT_ASSERT(!download.c_tracker_controller().is_active());
+  downloads()->remove(download);
+  added.download = torrent::download::Download();
+  TestMainThread::process_main_events();
+  CPPUNIT_ASSERT_EQUAL(2, download_done);
+  CPPUNIT_ASSERT_EQUAL(2, partially_done);
 }
 
 void
