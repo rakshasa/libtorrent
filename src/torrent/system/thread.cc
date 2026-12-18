@@ -124,12 +124,10 @@ void
 Thread::callback(bool is_interrupt, system::callback_id& id, std::function<void ()>&& fn, bool ensured) {
   assert(id != nullptr);
 
-  uint32_t ensured_id{};
-
   if (ensured) {
-    ensured_id = id->fetch_or(callback_pending, std::memory_order_relaxed);
+    auto previous_id = id->fetch_or(callback_pending, std::memory_order_relaxed);
 
-    if (ensured_id & callback_pending)
+    if (previous_id & callback_pending)
       return;
   }
 
@@ -139,8 +137,7 @@ Thread::callback(bool is_interrupt, system::callback_id& id, std::function<void 
   if ((previous_id & 0x7) == 0x7)
     throw internal_error("Thread::callback() lower id overflow.");
 
-  // Cancellation between the ensure flag and the counter must invalidate the callback.
-  uint32_t expected_id = (ensured ? ensured_id : previous_id) & ~callback_ignored;
+  uint32_t expected_id = previous_id & ~callback_ignored;
 
   bool should_interrupt{};
 
@@ -192,9 +189,10 @@ void
 Thread::cancel_callback(system::callback_id& id) {
   assert(id != nullptr);
 
-  auto current_id = id->load(std::memory_order_relaxed);
+  auto previous_id = id->fetch_add(callback_version, std::memory_order_release);
 
-  while (!id->compare_exchange_weak(current_id, (current_id + callback_version) & ~callback_pending, std::memory_order_release, std::memory_order_relaxed)) {}
+  if (previous_id & callback_pending)
+    id->fetch_and(~callback_pending, std::memory_order_relaxed);
 }
 
 void
