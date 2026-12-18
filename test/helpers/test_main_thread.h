@@ -13,6 +13,7 @@ public:
   static std::unique_ptr<TestMainThread> create();
   static std::unique_ptr<TestMainThread> create_with_mock();
   static void                            destroy();
+  static void                            process_main_events();
 
   const char*         name() const override  { return "rtorrent test main"; }
 

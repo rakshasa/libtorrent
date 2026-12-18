@@ -11,6 +11,7 @@
 #include "torrent/data/file_list.h"
 #include "torrent/download/group_entry.h"
 #include "torrent/peer/peer_list.h"
+#include "torrent/system/callbacks.h"
 #include "torrent/system/scheduler.h"
 #include "torrent/tracker/wrappers.h"
 
@@ -103,17 +104,15 @@ public:
   void                stop_stall_watch();
 
   void                receive_chunk_done(unsigned int index);
+  void                receive_chunk_hash_succeeded(const ChunkHandle& handle);
   void                receive_corrupt_chunk(PeerInfo* peerInfo);
+  void                receive_update_priorities();
 
   void                receive_storage_error(const std::string& str);
   void                receive_tracker_success();
   void                receive_tracker_request();
 
   void                update_endgame();
-
-  auto&               delay_download_done()       { return m_delay_download_done; }
-  auto&               delay_partially_done()      { return m_delay_partially_done; }
-  auto&               delay_partially_restarted() { return m_delay_partially_restarted; }
 
   auto&               delay_disconnect_peers()    { return m_delay_disconnect_peers; }
 
@@ -149,9 +148,9 @@ private:
   ThrottleList*       m_upload_throttle{};
   ThrottleList*       m_download_throttle{};
 
-  system::SchedulerEntry     m_delay_download_done;
-  system::SchedulerEntry     m_delay_partially_done;
-  system::SchedulerEntry     m_delay_partially_restarted;
+  system::callback_id        m_callback_download_done{system::make_callback_id()};
+  system::callback_id        m_callback_partially_done{system::make_callback_id()};
+  system::callback_id        m_callback_partially_restarted{system::make_callback_id()};
 
   system::SchedulerEntry     m_delay_disconnect_peers;
   system::SchedulerEntry     m_task_tracker_request;

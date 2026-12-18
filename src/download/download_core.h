@@ -57,13 +57,9 @@ public:
 
   void                receive_tick(uint32_t ticks);
 
-  void                receive_update_priorities();
-
 private:
   DownloadCore(const DownloadCore&) = delete;
   DownloadCore& operator=(const DownloadCore&) = delete;
-
-  void                finished_download();
 
   DownloadContext               m_context;
   std::unique_ptr<DownloadMain> m_main;

@@ -21,6 +21,7 @@
 #include "torrent/download/download.h"
 #include "torrent/exceptions.h"
 #include "torrent/throttle.h"
+#include "torrent/data/file.h"
 #include "torrent/data/file_list.h"
 #include "torrent/download/choke_queue.h"
 #include "torrent/download_info.h"
@@ -40,6 +41,8 @@
 
 #define LT_LOG_STORAGE_ERRORS(log_fmt, ...)                             \
   lt_log_print_hash(LOG_PROTOCOL_STORAGE_ERRORS, this->info()->hash(), "storage_errors : " log_fmt, __VA_ARGS__);
+#define LT_LOG_DEBUG(log_fmt, ...)                                     \
+  lt_log_print_hash(LOG_TORRENT_DEBUG, this->info()->hash(), "download : " log_fmt, __VA_ARGS__);
 
 namespace torrent {
 
@@ -53,6 +56,19 @@ DownloadMain::DownloadMain(download::DownloadContext* context)
     m_chunk_statistics(std::make_unique<ChunkStatistics>()),
     m_connection_list(std::make_unique<ConnectionList>(this)),
     m_peer_list(context, info()) {
+
+  m_context->do_tick.insert(m_context->do_tick.begin(), [this](uint32_t) {
+      if (!info()->is_active())
+        return;
+
+      if (file_list()->is_done())
+        info()->set_seeding_duration(info()->seeding_duration() + Manager::tick_interval);
+      else
+        info()->set_downloading_duration(info()->downloading_duration() + Manager::tick_interval);
+
+      if (info()->up_rate()->rate() != 0 || info()->down_rate()->rate() != 0)
+        info()->set_last_active_time(this_thread::cached_seconds());
+    });
 
   m_context->do_tick.emplace_back([this](uint32_t) {
       if (!info()->is_open())
@@ -106,10 +122,6 @@ DownloadMain::DownloadMain(download::DownloadContext* context)
   m_delay_disconnect_peers.slot() = [this] { m_connection_list->disconnect_queued(); };
   m_task_tracker_request.slot()   = [this] { receive_tracker_request(); };
 
-  m_delay_download_done.slot()       = [this] { m_file_list.mutable_data()->call_download_done(); };
-  m_delay_partially_done.slot()      = [this] { m_file_list.mutable_data()->call_partially_done(); };
-  m_delay_partially_restarted.slot() = [this] { m_file_list.mutable_data()->call_partially_restarted(); };
-
   m_chunk_list->set_data(file_list()->mutable_data());
 
   m_chunk_list->slot_create_chunk() = [this](uint32_t index, int prot) {
@@ -135,9 +147,9 @@ DownloadMain::post_initialize() {
   m_chunk_list->register_events(m_context);
   m_context->do_close.emplace_back([this] { close(); });
   m_context->do_close_final.emplace_back([this] {
-      this_thread::scheduler()->erase(&m_delay_download_done);
-      this_thread::scheduler()->erase(&m_delay_partially_done);
-      this_thread::scheduler()->erase(&m_delay_partially_restarted);
+      main_thread::cancel_callback(m_callback_download_done);
+      main_thread::cancel_callback(m_callback_partially_done);
+      main_thread::cancel_callback(m_callback_partially_restarted);
     });
 
   auto tc = std::make_shared<TrackerController>(m_tracker_list.get(), m_context, info(), file_list());
@@ -327,6 +339,91 @@ DownloadMain::update_endgame() {
   if (!m_delegator.get_aggressive() &&
       file_list()->completed_chunks() + m_delegator.transfer_list()->size() + 5 >= file_list()->size_chunks())
     m_delegator.set_aggressive(true);
+}
+
+void
+DownloadMain::receive_chunk_hash_succeeded(const ChunkHandle& handle) {
+  auto* data = file_list()->mutable_data();
+  bool was_partial = data->wanted_chunks() != 0;
+
+  file_list()->mark_completed(handle.index());
+  m_delegator.transfer_list()->hash_succeeded(handle.index(), handle.chunk());
+  update_endgame();
+
+  if (file_list()->is_done()) {
+    main_thread::cancel_callback(m_callback_download_done);
+    main_thread::callback(m_callback_download_done, [this] { file_list()->mutable_data()->call_download_done(); });
+    connection_list()->erase_seeders();
+    stop_stall_watch();
+    info()->mutable_down_rate()->reset_rate();
+  } else if (was_partial && data->wanted_chunks() == 0) {
+    main_thread::cancel_callback(m_callback_partially_restarted);
+    main_thread::cancel_callback(m_callback_partially_done);
+    main_thread::callback(m_callback_partially_done, [this] { file_list()->mutable_data()->call_partially_done(); });
+  }
+
+  if (!m_have_queue.empty() && m_have_queue.front().first >= this_thread::cached_time())
+    m_have_queue.emplace_front(m_have_queue.front().first + 1us, handle.index());
+  else
+    m_have_queue.emplace_front(this_thread::cached_time(), handle.index());
+}
+
+void
+DownloadMain::receive_update_priorities() {
+  auto* data = file_list()->mutable_data();
+  LT_LOG_DEBUG("update priorities : chunks_selected:%" PRIu32 " wanted_chunks:%" PRIu32,
+               chunk_selector()->size(), data->wanted_chunks());
+
+  data->mutable_high_priority()->clear();
+  data->mutable_normal_priority()->clear();
+
+  for (auto& file : *file_list()) {
+    switch (file->priority()) {
+    case PRIORITY_NORMAL:
+    {
+      File::range_type range = file->range();
+
+      if (file->has_flags(File::flag_prioritize_first) && range.first != range.second) {
+        data->mutable_high_priority()->insert(range.first, range.first + 1);
+        range.first++;
+      }
+
+      if (file->has_flags(File::flag_prioritize_last) && range.first != range.second) {
+        data->mutable_high_priority()->insert(range.second - 1, range.second);
+        range.second--;
+      }
+
+      data->mutable_normal_priority()->insert(range);
+      break;
+    }
+    case PRIORITY_HIGH:
+      data->mutable_high_priority()->insert(file->range().first, file->range().second);
+      break;
+    default:
+      break;
+    }
+  }
+
+  bool was_partial = data->wanted_chunks() != 0;
+
+  if (!chunk_selector()->empty()) {
+    data->update_wanted_chunks();
+    chunk_selector()->update_priorities();
+  }
+
+  for (const auto& peer : *connection_list())
+    peer->m_ptr()->update_interested();
+
+  if (!info()->is_active() || file_list()->is_done() || was_partial == (data->wanted_chunks() != 0))
+    return;
+
+  main_thread::cancel_callback(m_callback_partially_done);
+  main_thread::cancel_callback(m_callback_partially_restarted);
+
+  if (was_partial)
+    main_thread::callback(m_callback_partially_done, [this] { file_list()->mutable_data()->call_partially_done(); });
+  else
+    main_thread::callback(m_callback_partially_restarted, [this] { file_list()->mutable_data()->call_partially_restarted(); });
 }
 
 void
