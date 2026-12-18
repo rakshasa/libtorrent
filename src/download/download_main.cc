@@ -54,6 +54,19 @@ DownloadMain::DownloadMain(download::DownloadContext* context)
     m_connection_list(std::make_unique<ConnectionList>(this)),
     m_peer_list(context, info()) {
 
+  m_context->do_tick.insert(m_context->do_tick.begin(), [this](uint32_t) {
+      if (!info()->is_active())
+        return;
+
+      if (file_list()->is_done())
+        info()->set_seeding_duration(info()->seeding_duration() + Manager::tick_interval);
+      else
+        info()->set_downloading_duration(info()->downloading_duration() + Manager::tick_interval);
+
+      if (info()->up_rate()->rate() != 0 || info()->down_rate()->rate() != 0)
+        info()->set_last_active_time(this_thread::cached_seconds());
+    });
+
   m_context->do_tick.emplace_back([this](uint32_t) {
       if (!info()->is_open())
         return;

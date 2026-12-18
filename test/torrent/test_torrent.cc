@@ -645,8 +645,15 @@ test_torrent::test_download_initial_seeding() {
   seeded.start();
   CPPUNIT_ASSERT(seeded.connection_type() == download_type::CONNECTION_INITIAL_SEED);
   CPPUNIT_ASSERT(seeded.ptr()->main()->initial_seeding() != nullptr);
+  seeded.info()->mutable_up_rate()->insert(120);
+  torrent::download::DownloadContext::dispatch(seeded.ptr()->context()->do_tick, 1);
+  CPPUNIT_ASSERT(seeded.info()->seeding_duration() == torrent::Manager::tick_interval);
+  CPPUNIT_ASSERT(seeded.info()->downloading_duration() == std::chrono::seconds{});
+  CPPUNIT_ASSERT(seeded.info()->last_active_time() == torrent::this_thread::cached_seconds());
   seeded.stop();
   CPPUNIT_ASSERT(seeded.ptr()->main()->initial_seeding() == nullptr);
+  torrent::download::DownloadContext::dispatch(seeded.ptr()->context()->do_tick, 1);
+  CPPUNIT_ASSERT(seeded.info()->seeding_duration() == torrent::Manager::tick_interval);
   seeded.start();
   CPPUNIT_ASSERT(seeded.ptr()->main()->initial_seeding() != nullptr);
   seeded.stop();
@@ -662,6 +669,10 @@ test_torrent::test_download_initial_seeding() {
   missing.start();
   CPPUNIT_ASSERT(missing.connection_type() == download_type::CONNECTION_SEED);
   CPPUNIT_ASSERT(missing.ptr()->main()->initial_seeding() == nullptr);
+  torrent::download::DownloadContext::dispatch(missing.ptr()->context()->do_tick, 1);
+  CPPUNIT_ASSERT(missing.info()->downloading_duration() == torrent::Manager::tick_interval);
+  CPPUNIT_ASSERT(missing.info()->seeding_duration() == std::chrono::seconds{});
+  CPPUNIT_ASSERT(missing.info()->last_active_time() == std::chrono::seconds{});
   CPPUNIT_ASSERT_THROW(missing.set_connection_type(download_type::CONNECTION_INITIAL_SEED), torrent::input_error);
 }
 
