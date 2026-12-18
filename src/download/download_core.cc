@@ -22,9 +22,6 @@
 #include "tracker/tracker_list.h"
 #include "utils/sha1.h"
 
-#define LT_LOG_DEBUG(log_fmt, ...)                                     \
-  lt_log_print_hash(LOG_TORRENT_DEBUG, this->info()->hash(), "download : " log_fmt, __VA_ARGS__);
-
 namespace torrent::download {
 
 DownloadCore::DownloadCore()
@@ -102,7 +99,7 @@ DownloadCore::receive_initial_hash() {
     // marked by HashTorrent that are not accounted for.
     m_main->chunk_selector()->initialize(m_main->chunk_statistics());
 
-    receive_update_priorities();
+    m_main->receive_update_priorities();
   }
 
   if (data()->slot_initial_hash())
@@ -144,24 +141,7 @@ DownloadCore::receive_hash_done(ChunkHandle handle, const char* hash) {
       throw internal_error("DownloadCore::receive_hash_done(...) received a chunk that isn't set in ChunkSelector.");
 
     if (std::memcmp(hash, chunk_hash(handle.index()), 20) == 0) {
-      bool was_partial = data()->wanted_chunks() != 0;
-
-      m_main->file_list()->mark_completed(handle.index());
-      m_main->delegator()->transfer_list()->hash_succeeded(handle.index(), handle.chunk());
-      m_main->update_endgame();
-
-      if (m_main->file_list()->is_done()) {
-        finished_download();
-
-      } else if (was_partial && data()->wanted_chunks() == 0) {
-        m_main->cancel_partial_callbacks();
-        m_main->queue_partially_done();
-      }
-
-      if (!m_main->have_queue()->empty() && m_main->have_queue()->front().first >= this_thread::cached_time())
-        m_main->have_queue()->emplace_front(m_main->have_queue()->front().first + 1us, handle.index());
-      else
-        m_main->have_queue()->emplace_front(this_thread::cached_time(), handle.index());
+      m_main->receive_chunk_hash_succeeded(handle);
 
     } else {
       // This needs to ensure the chunk is still valid.
@@ -194,81 +174,6 @@ DownloadCore::receive_tick(uint32_t ticks) {
   uintptr_t address = reinterpret_cast<uintptr_t>(this);
   uint32_t offset   = ((address >> 4) ^ (address >> 12) ^ (address >> 20)) % 120;
   DownloadContext::dispatch(m_context.do_tick, ticks + offset);
-}
-
-void
-DownloadCore::receive_update_priorities() {
-  LT_LOG_DEBUG("update priorities : chunks_selected:%" PRIu32 " wanted_chunks:%" PRIu32,
-              m_main->chunk_selector()->size(), data()->wanted_chunks());
-
-  data()->mutable_high_priority()->clear();
-  data()->mutable_normal_priority()->clear();
-
-  for (auto& file : *m_main->file_list()) {
-    switch (file->priority()) {
-    case PRIORITY_NORMAL:
-    {
-      File::range_type range = file->range();
-
-      if (file->has_flags(File::flag_prioritize_first) && range.first != range.second) {
-        data()->mutable_high_priority()->insert(range.first, range.first + 1);
-        range.first++;
-      }
-
-      if (file->has_flags(File::flag_prioritize_last) && range.first != range.second) {
-        data()->mutable_high_priority()->insert(range.second - 1, range.second);
-        range.second--;
-      }
-
-      data()->mutable_normal_priority()->insert(range);
-      break;
-    }
-    case PRIORITY_HIGH:
-      data()->mutable_high_priority()->insert(file->range().first, file->range().second);
-      break;
-    default:
-      break;
-    }
-  }
-
-  bool was_partial = data()->wanted_chunks() != 0;
-
-  if (!m_main->chunk_selector()->empty()) {
-    data()->update_wanted_chunks();
-
-    m_main->chunk_selector()->update_priorities();
-  }
-
-  for (const auto& peer : *m_main->connection_list()) {
-    peer->m_ptr()->update_interested();
-  }
-
-  // The 'partially_done/restarted' signal only gets triggered when a
-  // download is active and not completed.
-  if (info()->is_active() && !file_list()->is_done() && was_partial != (data()->wanted_chunks() != 0)) {
-    m_main->cancel_partial_callbacks();
-
-    if (was_partial)
-      m_main->queue_partially_done();
-    else
-      m_main->queue_partially_restarted();
-  }
-}
-
-void
-DownloadCore::finished_download() {
-  // We delay emitting the signal to allow the delegator to
-  // clean up. If we do a straight call it would cause problems
-  // for clients that wish to close and reopen the torrent, as
-  // HashQueue, Delegator etc shouldn't be cleaned up at this
-  // point.
-  //
-  // This needs to be seperated into a new function.
-  m_main->queue_download_done();
-
-  m_main->connection_list()->erase_seeders();
-  m_main->stop_stall_watch();
-  info()->mutable_down_rate()->reset_rate();
 }
 
 } // namespace torrent::download

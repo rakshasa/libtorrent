@@ -104,18 +104,15 @@ public:
   void                stop_stall_watch();
 
   void                receive_chunk_done(unsigned int index);
+  void                receive_chunk_hash_succeeded(const ChunkHandle& handle);
   void                receive_corrupt_chunk(PeerInfo* peerInfo);
+  void                receive_update_priorities();
 
   void                receive_storage_error(const std::string& str);
   void                receive_tracker_success();
   void                receive_tracker_request();
 
   void                update_endgame();
-
-  void                queue_download_done();
-  void                queue_partially_done();
-  void                queue_partially_restarted();
-  void                cancel_partial_callbacks();
 
   auto&               delay_disconnect_peers()    { return m_delay_disconnect_peers; }
 
