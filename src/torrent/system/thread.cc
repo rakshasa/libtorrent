@@ -20,6 +20,12 @@
 
 namespace torrent::system {
 
+namespace {
+constexpr uint32_t callback_pending = 0x10;
+constexpr uint32_t callback_version = 0x20;
+constexpr uint32_t callback_ignored = 0x7 | callback_pending;
+}
+
 thread_local Thread* Thread::m_self{};
 
 Thread::~Thread() = default;
@@ -115,14 +121,22 @@ Thread::callback(bool is_interrupt, std::function<void ()>&& fn) {
 }
 
 void
-Thread::callback(bool is_interrupt, system::callback_id& id, std::function<void ()>&& fn) {
+Thread::callback(bool is_interrupt, system::callback_id& id, std::function<void ()>&& fn, bool ensured) {
   assert(id != nullptr);
 
   // Ensure adding callbacks for the id are completed before cancel-wait can proceed.
-  auto previous_id = id->fetch_add(1, std::memory_order_relaxed);
+  auto previous_id = id->load(std::memory_order_relaxed);
 
-  if ((previous_id & 0x7) == 0x7)
-    throw internal_error("Thread::callback() lower id overflow.");
+  while (true) {
+    if (ensured && (previous_id & callback_pending))
+      return;
+
+    if ((previous_id & 0x7) == 0x7)
+      throw internal_error("Thread::callback() lower id overflow.");
+
+    if (id->compare_exchange_weak(previous_id, (previous_id + 1) | (ensured ? callback_pending : 0), std::memory_order_relaxed))
+      break;
+  }
 
   bool should_interrupt{};
 
@@ -137,7 +151,7 @@ Thread::callback(bool is_interrupt, system::callback_id& id, std::function<void 
         should_interrupt = true;
       }
 
-      m_interrupt_callbacks.push_back({id, std::move(fn), previous_id & ~0x7});
+      m_interrupt_callbacks.push_back({id, std::move(fn), previous_id & ~callback_ignored, ensured});
 
     } else {
       if (m_callbacks.empty()) {
@@ -147,7 +161,7 @@ Thread::callback(bool is_interrupt, system::callback_id& id, std::function<void 
         should_interrupt = true;
       }
 
-      m_callbacks.push_back({id, std::move(fn), previous_id & ~0x7});
+      m_callbacks.push_back({id, std::move(fn), previous_id & ~callback_ignored, ensured});
     }
   }
 
@@ -174,7 +188,9 @@ void
 Thread::cancel_callback(system::callback_id& id) {
   assert(id != nullptr);
 
-  id->fetch_add(0x10, std::memory_order_release);
+  auto current_id = id->load(std::memory_order_relaxed);
+
+  while (!id->compare_exchange_weak(current_id, (current_id + callback_version) & ~callback_pending, std::memory_order_release, std::memory_order_relaxed)) {}
 }
 
 void
@@ -206,7 +222,7 @@ Thread::cancel_callback_and_wait(system::callback_id& id) {
       }
     }
 
-    if (id->compare_exchange_weak(current_id, current_id + 0x10, std::memory_order_acquire))
+    if (id->compare_exchange_weak(current_id, (current_id + callback_version) & ~callback_pending, std::memory_order_acquire))
       break;
   }
 }
@@ -256,7 +272,7 @@ Thread::cancel_callback_and_wait(callback_id& id, Thread* other_thread) {
   }
 
   // We are the first thread canceling, so cancel and notify.
-  id->fetch_add(0x10, std::memory_order_release);
+  cancel_callback(id);
   id->fetch_and(~0x8, std::memory_order_release);
   id->notify_all();
 }
@@ -429,10 +445,17 @@ Thread::process_callbacks(bool only_interrupt) {
       if ((previous_id & 0x7) == 0x7)
         throw internal_error("Thread::process_callbacks() lower id overflow.");
 
-      if ((previous_id & ~0x7) != callback.expected_id) {
+      if ((previous_id & ~callback_ignored) != callback.expected_id) {
         callback.id->fetch_sub(1, std::memory_order_release);
         callback.id->notify_all();
         continue;
+      }
+
+      if (callback.ensured) {
+        auto current_id = callback.id->load(std::memory_order_relaxed);
+
+        while ((current_id & ~callback_ignored) == callback.expected_id &&
+               !callback.id->compare_exchange_weak(current_id, current_id & ~callback_pending, std::memory_order_relaxed)) {}
       }
 
       m_callback_processing_id = callback.id;

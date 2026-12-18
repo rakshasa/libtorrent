@@ -24,6 +24,8 @@ namespace main_thread {
 
 void                callback(std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 void                callback(system::callback_id& id, std::function<void ()>&& fn) LIBTORRENT_EXPORT;
+// Keep the first ensured callback for an ID until it starts or is cancelled.
+void                ensure_callback(system::callback_id& id, std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 void                callback_interrupt(std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 void                callback_interrupt(system::callback_id& id, std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 
@@ -39,6 +41,7 @@ namespace disk_thread {
 
 void                callback(std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 void                callback(system::callback_id& id, std::function<void ()>&& fn) LIBTORRENT_EXPORT;
+void                ensure_callback(system::callback_id& id, std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 void                callback_interrupt(std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 void                callback_interrupt(system::callback_id& id, std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 
@@ -54,6 +57,7 @@ namespace net_thread {
 
 void                callback(std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 void                callback(system::callback_id& id, std::function<void ()>&& fn) LIBTORRENT_EXPORT;
+void                ensure_callback(system::callback_id& id, std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 void                callback_interrupt(std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 void                callback_interrupt(system::callback_id& id, std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 
@@ -69,6 +73,7 @@ namespace tracker_thread {
 
 void                callback(std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 void                callback(system::callback_id& id, std::function<void ()>&& fn) LIBTORRENT_EXPORT;
+void                ensure_callback(system::callback_id& id, std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 
 void                replace_callback(system::callback_id& id, std::function<void ()>&& fn) LIBTORRENT_EXPORT;
 void                cancel_callback(system::callback_id& id) LIBTORRENT_EXPORT;

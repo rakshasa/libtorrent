@@ -22,6 +22,7 @@ std::thread::id thread_id()                                                     
 
 void            callback(std::function<void ()>&& fn)                                    { ThreadMain::thread_base()->callback(std::move(fn)); }
 void            callback(system::callback_id& id, std::function<void ()>&& fn)           { ThreadMain::thread_base()->callback(id, std::move(fn)); }
+void            ensure_callback(system::callback_id& id, std::function<void ()>&& fn)    { ThreadMain::thread_base()->ensure_callback(id, std::move(fn)); }
 void            callback_interrupt(std::function<void ()>&& fn)                          { ThreadMain::thread_base()->callback_interrupt(std::move(fn)); }
 void            callback_interrupt(system::callback_id& id, std::function<void ()>&& fn) { ThreadMain::thread_base()->callback_interrupt(id, std::move(fn)); }
 

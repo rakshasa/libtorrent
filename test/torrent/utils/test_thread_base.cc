@@ -18,6 +18,49 @@
 CPPUNIT_TEST_SUITE_NAMED_REGISTRATION(test_thread_base, "torrent/utils");
 
 void
+test_thread_base::test_ensure_callback() {
+  auto thread = test_thread::create();
+  torrent::RuntimeManager::initialize();
+  thread->init_thread();
+
+  auto id = torrent::system::make_callback_id();
+  auto concurrent_id = torrent::system::make_callback_id();
+  std::string order;
+  std::atomic<bool> done{};
+  std::atomic<int> concurrent_count{};
+
+  thread->ensure_callback(id, [&] { order += 'a'; });
+  thread->cancel_callback(id);
+  thread->ensure_callback(id, [&] { order += 'x'; });
+  thread->cancel_callback_and_wait(id);
+  thread->ensure_callback(id, [&] {
+      order += 'b';
+      thread->ensure_callback(id, [&] { order += 'e'; });
+      thread->callback([&] { done = true; });
+    });
+  thread->callback([&] { order += 'c'; });
+  thread->ensure_callback(id, [&] { order += 'x'; });
+  thread->callback(id, [&] { order += 'd'; });
+  std::vector<std::thread> producers;
+
+  for (int i = 0; i < 8; ++i)
+    producers.emplace_back([&] { thread->ensure_callback(concurrent_id, [&] { ++concurrent_count; }); });
+
+  for (auto& producer : producers)
+    producer.join();
+
+  thread->start_thread();
+
+  bool completed = wait_for_true([&] { return done.load(); });
+  thread->stop_thread_wait();
+  torrent::RuntimeManager::destroy();
+
+  CPPUNIT_ASSERT(completed);
+  CPPUNIT_ASSERT_EQUAL(std::string("bcde"), order);
+  CPPUNIT_ASSERT_EQUAL(1, concurrent_count.load());
+}
+
+void
 test_thread_base::test_replace_and_cancel_callbacks() {
   auto thread = test_thread::create();
   torrent::RuntimeManager::initialize();

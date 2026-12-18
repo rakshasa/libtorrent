@@ -26,6 +26,7 @@ std::thread::id          thread_id()                                            
 
 void                     callback(std::function<void ()>&& fn)                                    { ThreadNet::thread_net()->callback(std::move(fn)); }
 void                     callback(system::callback_id& id, std::function<void ()>&& fn)           { ThreadNet::thread_net()->callback(id, std::move(fn)); }
+void                     ensure_callback(system::callback_id& id, std::function<void ()>&& fn)    { ThreadNet::thread_net()->ensure_callback(id, std::move(fn)); }
 void                     callback_interrupt(std::function<void ()>&& fn)                          { ThreadNet::thread_net()->callback_interrupt(std::move(fn)); }
 void                     callback_interrupt(system::callback_id& id, std::function<void ()>&& fn) { ThreadNet::thread_net()->callback_interrupt(id, std::move(fn)); }
 void                     replace_callback(system::callback_id& id, std::function<void ()>&& fn) { ThreadNet::thread_net()->replace_callback(id, std::move(fn)); }

@@ -20,6 +20,7 @@ std::thread::id thread_id()                                                     
 
 void            callback(std::function<void ()>&& fn)                                    { ThreadDisk::thread_disk()->callback(std::move(fn)); }
 void            callback(system::callback_id& id, std::function<void ()>&& fn)           { ThreadDisk::thread_disk()->callback(id, std::move(fn)); }
+void            ensure_callback(system::callback_id& id, std::function<void ()>&& fn)    { ThreadDisk::thread_disk()->ensure_callback(id, std::move(fn)); }
 void            callback_interrupt(std::function<void ()>&& fn)                          { ThreadDisk::thread_disk()->callback_interrupt(std::move(fn)); }
 void            callback_interrupt(system::callback_id& id, std::function<void ()>&& fn) { ThreadDisk::thread_disk()->callback_interrupt(id, std::move(fn)); }
 

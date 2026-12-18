@@ -15,6 +15,7 @@ class test_thread_base : public test_fixture {
   CPPUNIT_TEST(test_process_interrupt_callbacks_outside_thread);
   CPPUNIT_TEST(test_process_interrupt_callbacks_in_callback);
   CPPUNIT_TEST(test_replace_and_cancel_callbacks);
+  CPPUNIT_TEST(test_ensure_callback);
 
   CPPUNIT_TEST_SUITE_END();
 
@@ -32,4 +33,5 @@ public:
   void test_process_interrupt_callbacks_outside_thread();
   void test_process_interrupt_callbacks_in_callback();
   void test_replace_and_cancel_callbacks();
+  void test_ensure_callback();
 };
