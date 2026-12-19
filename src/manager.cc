@@ -6,9 +6,9 @@
 
 #include "data/chunk_list.h"
 #include "data/chunk_manager.h"
-#include "data/hash_torrent.h"
-#include "download/download_main.h"
+#include "data/hash_checker.h"
 #include "download/download_core.h"
+#include "download/download_protocol.h"
 #include "net/listen.h"
 #include "protocol/handshake_manager.h"
 #include "torrent/throttle.h"
@@ -43,7 +43,7 @@ Manager::Manager()
   m_task_tick.slot() = [this] { receive_tick(); };
   torrent::this_thread::scheduler()->wait_for_ceil_seconds(&m_task_tick, 1s);
 
-  m_handshake_manager->slot_download_id() = [](auto hash) -> DownloadMain* {
+  m_handshake_manager->slot_download_id() = [](auto hash) -> DownloadProtocol* {
     auto itr = runtime::download_manager()->find(*HashString::cast_from(hash));
 
     if (itr == runtime::download_manager()->end())
@@ -51,7 +51,7 @@ Manager::Manager()
 
     return (*itr)->main();
   };
-  m_handshake_manager->slot_download_obfuscated() = [](auto hash) -> DownloadMain* {
+  m_handshake_manager->slot_download_obfuscated() = [](auto hash) -> DownloadProtocol* {
     auto itr = std::find_if(runtime::download_manager()->begin(), runtime::download_manager()->end(),
                             [hash](const auto& wrapper) { return *HashString::cast_from(hash) == wrapper->info()->hash_obfuscated(); });
 
@@ -87,10 +87,10 @@ Manager::cleanup() {
 void
 Manager::initialize_download(std::shared_ptr<download::DownloadCore> download) {
   auto* d = download.get();
-  d->context()->do_start_handshake = [this](const sockaddr* sa, DownloadMain* download) {
+  d->context()->do_start_handshake = [this](const sockaddr* sa, DownloadProtocol* download) {
       return m_handshake_manager->add_outgoing(sa, download);
     };
-  d->context()->do_stop_handshakes = [this](DownloadMain* download) {
+  d->context()->do_stop_handshakes = [this](DownloadProtocol* download) {
       return m_handshake_manager->erase_download(download);
     };
 

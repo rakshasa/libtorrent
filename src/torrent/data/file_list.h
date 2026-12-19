@@ -15,7 +15,7 @@ namespace torrent {
 class Content;
 namespace download { class Download; struct DownloadContext; }
 class DownloadConstructor;
-class DownloadMain;
+class DownloadProtocol;
 namespace download { class DownloadCore; }
 class Handshake;
 
@@ -24,7 +24,7 @@ public:
   friend class Content;
   friend class download::Download;
   friend class DownloadConstructor;
-  friend class DownloadMain;
+  friend class DownloadProtocol;
   friend class download::DownloadCore;
   friend class Handshake;
 

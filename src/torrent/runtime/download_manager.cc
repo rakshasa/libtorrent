@@ -13,7 +13,7 @@
 #include "data/chunk_manager.h"
 #include "download/download_context.h"
 #include "download/download_constructor.h"
-#include "download/download_main.h"
+#include "download/download_protocol.h"
 #include "download/download_core.h"
 #include "protocol/peer_factory.h"
 #include "torrent/data/file.h"

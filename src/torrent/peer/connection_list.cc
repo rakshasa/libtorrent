@@ -5,7 +5,7 @@
 #include <algorithm>
 
 #include "download/download_context.h"
-#include "download/download_main.h"
+#include "download/download_protocol.h"
 #include "net/address_list.h"
 #include "protocol/peer_connection_base.h"
 #include "torrent/exceptions.h"
@@ -26,7 +26,7 @@
 
 namespace torrent {
 
-ConnectionList::ConnectionList(DownloadMain* download) :
+ConnectionList::ConnectionList(DownloadProtocol* download) :
     m_download(download) {
 }
 

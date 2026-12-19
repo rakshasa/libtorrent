@@ -1,5 +1,5 @@
-#ifndef LIBTORRENT_DATA_HASH_TORRENT_H
-#define LIBTORRENT_DATA_HASH_TORRENT_H
+#ifndef LIBTORRENT_DATA_HASH_CHECKER_H
+#define LIBTORRENT_DATA_HASH_CHECKER_H
 
 #include <cinttypes>
 #include <functional>
@@ -16,16 +16,18 @@ class ChunkList;
 class HashQueue;
 namespace download { struct DownloadContext; }
 
-class HashTorrent {
+namespace data {
+
+class HashChecker {
 public:
   using Ranges = ext::ranges<uint32_t>;
 
   using slot_chunk_handle = std::function<void(ChunkHandle)>;
-  using hash_done_type    = std::function<void(ChunkHandle, const char*)>;
+  using hash_done_type    = std::function<void(const ChunkHandle&, bool)>;
   using index_type        = std::function<void(uint32_t)>;
 
-  HashTorrent(ChunkList* c, HashQueue* hash_queue, download::DownloadContext* context);
-  ~HashTorrent() { clear(); }
+  HashChecker(ChunkList* c, HashQueue* hash_queue, const std::string& hashes, download::DownloadContext* context);
+  ~HashChecker() { clear(); }
 
   bool                start(bool try_quick);
   void                clear();
@@ -49,7 +51,7 @@ public:
   auto&               delay_retry()                          { return m_delay_retry; }
 
   void                check_chunk(ChunkHandle handle, bool hashing);
-  void                receive_hash_done(ChunkHandle& handle, const char* hash, bool matches);
+  void                receive_hash_done(ChunkHandle handle, const char* hash);
 
   void                receive_chunkdone(uint32_t index);
   void                receive_chunk_cleared(uint32_t index);
@@ -67,6 +69,7 @@ private:
 
   ChunkList*          m_chunk_list;
   HashQueue*          m_hash_queue;
+  const std::string&  m_hashes;
 
   hash_done_type         m_slot_hash_done;
   index_type             m_slot_chunk_completed;
@@ -75,6 +78,7 @@ private:
   system::SchedulerEntry m_delay_retry;
 };
 
+} // namespace data
 } // namespace torrent
 
 #endif

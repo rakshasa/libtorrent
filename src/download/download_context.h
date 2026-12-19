@@ -11,7 +11,7 @@
 namespace torrent {
 
 class ChunkHandle;
-class DownloadMain;
+class DownloadProtocol;
 
 namespace download {
 
@@ -21,9 +21,9 @@ struct DownloadContext {
   using callback_list      = std::vector<callback_type>;
   using callback_uint_list = std::vector<callback_uint_type>;
 
-  std::function<void(const sockaddr*, DownloadMain*)> do_start_handshake;
-  std::function<void(DownloadMain*)>                 do_stop_handshakes;
-  std::function<void(const ChunkHandle&)>            do_hash_check_add;
+  std::function<void(const sockaddr*, DownloadProtocol*)> do_start_handshake;
+  std::function<void(DownloadProtocol*)>                 do_stop_handshakes;
+  std::function<void(const ChunkHandle&)>                do_hash_check_add;
 
   callback_uint_list       do_open;
   callback_list            do_close;

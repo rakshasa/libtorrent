@@ -54,7 +54,7 @@ LibTorrent_Test_Common = \
 	helpers/utils.h
 
 # The two src/ files are compiled into the test binary itself: this test
-# constructs a full DownloadMain, and the convenience libraries have
+# constructs a full DownloadProtocol, and the convenience libraries have
 # circular references (other <-> torrent) that a single link pass cannot
 # close, so the leaf units the pass would miss are provided directly.
 LibTorrent_Test_Protocol_SOURCES = $(LibTorrent_Test_Common) \

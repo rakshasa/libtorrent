@@ -17,10 +17,11 @@
 #include "manager.h"
 #include "data/chunk_list.h"
 #include "data/hash_queue.h"
-#include "data/hash_torrent.h"
+#include "data/hash_checker.h"
 #include "download/available_list.h"
 #include "download/download_core.h"
 #include "helpers/test_main_thread.h"
+#include "helpers/test_utils.h"
 #include "net/address_list.h"
 #include "protocol/handshake.h"
 #include "protocol/handshake_manager.h"
@@ -392,7 +393,46 @@ test_torrent::test_download_close_cleanup() {
 }
 
 void
-test_torrent::test_download_main_callbacks() {
+test_torrent::test_download_initial_hash_results() {
+  char root_dir[] = "/tmp/libtorrent_hash_results_XXXXXX";
+  CPPUNIT_ASSERT(::mkdtemp(root_dir) != nullptr);
+  auto cleanup = torrent::utils::scope_guard([&] {
+      std::remove((std::string(root_dir) + "/matching").c_str());
+      std::remove((std::string(root_dir) + "/mismatching").c_str());
+      ::rmdir(root_dir);
+    });
+
+  for (bool matches : {true, false}) {
+    std::string name = matches ? "matching" : "mismatching";
+    std::ofstream(std::string(root_dir) + "/" + name) << "data";
+    auto object = create_metafile(name, 4);
+
+    if (matches)
+      object->get_key("info").get_key("pieces") = std::string("\xa1\x7c\x9a\xaa\x61\xe8\x0a\x1b\xf7\x1d\x0d\x85\x0a\xf4\xe5\xba\xa9\x80\x0b\xbd", 20);
+
+    scoped_download added{downloads()->add_new(std::move(object), 0)};
+    auto& download = added.download;
+    int notifications{};
+
+    download.ptr()->data()->slot_initial_hash() = [&] {
+        CPPUNIT_ASSERT(download.is_hash_checked());
+        CPPUNIT_ASSERT_EQUAL(uint32_t(matches), download.file_list()->completed_chunks());
+        ++notifications;
+      };
+    download.file_list()->set_root_dir(root_dir);
+    download.open();
+    download.hash_check(false);
+
+    CPPUNIT_ASSERT(wait_for_true([&] {
+        TestMainThread::process_main_events();
+        return notifications != 0;
+      }));
+    CPPUNIT_ASSERT_EQUAL(1, notifications);
+  }
+}
+
+void
+test_torrent::test_download_protocol_callbacks() {
   char root_dir[] = "/tmp/libtorrent_partial_callbacks_XXXXXX";
   CPPUNIT_ASSERT(::mkdtemp(root_dir) != nullptr);
   const std::string data_path = std::string(root_dir) + "/main_callbacks";
