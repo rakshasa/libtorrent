@@ -63,15 +63,15 @@ DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_
 
   m_main->tracker_list()->set_key(tracker_key);
 
-  m_context.do_hash_check_add = [this](const ChunkHandle& handle) { m_hash_checker->check_chunk(handle, false); };
-
   // Hash cleanup must be registered before storage sync and protocol close.
-  m_hash_checker = std::make_unique<HashTorrent>(m_main->chunk_list(), hash_queue(), &m_context);
+  m_hash_checker = std::make_unique<HashTorrent>(m_main->chunk_list(), hash_queue(), info(), m_hash, &m_context);
 
   // Connect various signals and slots.
-  m_hash_checker->slot_hash_done()       = [this](auto h, auto hash) { receive_hash_done(h, hash); };
-  m_hash_checker->slot_chunk_completed() = [this](auto index)        { m_main->file_list()->mark_completed(index); };
-  m_hash_checker->slot_checked()         = [this]                    { receive_initial_hash(); };
+  m_hash_checker->slot_hash_done()       = [main = m_main.get()](const auto& h, bool matches) { main->receive_chunk_hash_done(h, matches); };
+  m_hash_checker->slot_chunk_completed() = [main = m_main.get()](auto index) { main->file_list()->mark_completed(index); };
+  m_hash_checker->slot_checked()         = [main = m_main.get(), hash_checker = m_hash_checker.get(), queue = hash_queue()] {
+      main->receive_initial_hash(hash_checker, queue);
+    };
 
   m_main->post_initialize();
 }
@@ -80,66 +80,6 @@ void
 DownloadCore::close() {
   DownloadContext::dispatch(m_context.do_close);
   DownloadContext::dispatch(m_context.do_close_final);
-}
-
-void
-DownloadCore::receive_initial_hash() {
-  if (info()->is_active())
-    throw internal_error("DownloadCore::receive_initial_hash() but we're in a bad state.");
-
-  if (!m_hash_checker->is_checking()) {
-    m_main->receive_storage_error("Hash checker was unable to map chunk: " + std::string(std::strerror(m_hash_checker->error_number())));
-
-  } else {
-    m_hash_checker->confirm_checked();
-
-    if (hash_queue()->has(data()))
-      throw internal_error("DownloadCore::receive_initial_hash() found a chunk in the HashQueue.");
-
-    // Initialize the ChunkSelector here so that no chunks will be
-    // marked by HashTorrent that are not accounted for.
-    m_main->chunk_selector()->initialize(m_main->chunk_statistics());
-
-    m_main->receive_update_priorities();
-  }
-
-  if (data()->slot_initial_hash())
-    data()->slot_initial_hash()();
-}
-
-void
-DownloadCore::receive_hash_done(ChunkHandle handle, const char* hash) {
-  if (!handle.is_valid())
-    throw internal_error("DownloadCore::receive_hash_done(...) called on an invalid chunk.");
-
-  if (!info()->is_open())
-    throw internal_error("DownloadCore::receive_hash_done(...) called but the download is not open.");
-
-  if (m_hash_checker->is_checking())
-    return m_hash_checker->receive_hash_done(handle, hash, hash != NULL && std::memcmp(hash, chunk_hash(handle.index()), 20) == 0);
-
-  // If hash == NULL we're clearing the queue, so do nothing.
-  if (hash != NULL) {
-    if (!m_hash_checker->is_checked())
-      throw internal_error("DownloadCore::receive_hash_done(...) Was not expecting non-NULL hash.");
-
-    // Receiving chunk hashes after stopping the torrent should be
-    // safe.
-
-    if (data()->untouched_bitfield()->get(handle.index()))
-      throw internal_error("DownloadCore::receive_hash_done(...) received a chunk that isn't set in ChunkSelector.");
-
-    if (std::memcmp(hash, chunk_hash(handle.index()), 20) == 0) {
-      m_main->receive_chunk_hash_succeeded(handle);
-
-    } else {
-      // This needs to ensure the chunk is still valid.
-      m_main->delegator()->transfer_list()->hash_failed(handle.index(), handle.chunk());
-    }
-  }
-
-  data()->call_chunk_done(handle.object());
-  m_main->chunk_list()->release(&handle, ChunkList::release_default);
 }
 
 void

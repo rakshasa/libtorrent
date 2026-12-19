@@ -7,6 +7,7 @@
 #include "download/download_context.h"
 #include "torrent/exceptions.h"
 #include "torrent/data/download_data.h"
+#include "torrent/download_info.h"
 #include "torrent/system/types.h"
 #include "torrent/utils/log.h"
 
@@ -21,10 +22,13 @@
 
 namespace torrent {
 
-HashTorrent::HashTorrent(ChunkList* c, HashQueue* hash_queue, download::DownloadContext* context) :
+HashTorrent::HashTorrent(ChunkList* c, HashQueue* hash_queue, DownloadInfo* info, const std::string& hashes, download::DownloadContext* context) :
     m_chunk_list(c),
-    m_hash_queue(hash_queue) {
+    m_hash_queue(hash_queue),
+    m_info(info),
+    m_hashes(hashes) {
   m_delay_retry.slot() = [this] { queue(false); };
+  context->do_hash_check_add = [this](const ChunkHandle& handle) { check_chunk(handle, false); };
   context->do_open.emplace_back([this](uint32_t) {
       m_ranges.insert(0, m_chunk_list->size());
     });
@@ -89,9 +93,6 @@ HashTorrent::receive_chunkdone(uint32_t index) {
   if (m_outstanding <= 0)
     throw internal_error("HashTorrent::receive_chunkdone() m_outstanding <= 0.");
 
-  // m_signalChunk will always point to
-  // DownloadMain::receive_hash_done, so it will take care of cleanup.
-  //
   // Make sure we call chunkdone before torrentDone has a chance to
   // trigger.
   m_outstanding--;
@@ -131,22 +132,44 @@ HashTorrent::check_chunk(ChunkHandle handle, bool hashing) {
   ChunkHandle new_handle = m_chunk_list->get(handle.index(), flags);
   m_chunk_list->release(&handle, ChunkList::release_default);
 
-  m_hash_queue->push_back(new_handle, m_chunk_list->data(), m_slot_hash_done);
+  m_hash_queue->push_back(new_handle, m_chunk_list->data(), [this](auto h, auto hash) { receive_hash_done(h, hash); });
 }
 
 void
-HashTorrent::receive_hash_done(ChunkHandle& handle, const char* hash, bool matches) {
-  if (hash == NULL) {
-    receive_chunk_cleared(handle.index());
+HashTorrent::receive_hash_done(ChunkHandle handle, const char* hash) {
+  if (!handle.is_valid())
+    throw internal_error("HashTorrent::receive_hash_done() called on an invalid chunk.");
 
-  } else {
-    if (matches)
-      m_slot_chunk_completed(handle.index());
+  if (!m_info->is_open())
+    throw internal_error("HashTorrent::receive_hash_done() called but the download is not open.");
 
-    receive_chunkdone(handle.index());
+  if (is_checking()) {
+    if (hash == nullptr) {
+      receive_chunk_cleared(handle.index());
+    } else {
+      if (std::memcmp(hash, m_hashes.data() + 20 * handle.index(), 20) == 0)
+        m_slot_chunk_completed(handle.index());
+
+      receive_chunkdone(handle.index());
+    }
+
+    m_chunk_list->release(&handle, ChunkList::release_dont_log);
+    return;
   }
 
-  m_chunk_list->release(&handle, ChunkList::release_dont_log);
+  if (hash != nullptr) {
+    if (!is_checked())
+      throw internal_error("HashTorrent::receive_hash_done() was not expecting a hash.");
+
+    m_slot_hash_done(handle, std::memcmp(hash, m_hashes.data() + 20 * handle.index(), 20) == 0);
+  }
+
+  auto* data = m_chunk_list->data();
+
+  if (data->slot_chunk_done())
+    data->slot_chunk_done()(handle.object());
+
+  m_chunk_list->release(&handle, ChunkList::release_default);
 }
 
 void
@@ -221,8 +244,6 @@ HashTorrent::queue(bool quick) {
       if (m_outstanding != 0)
         return;
 
-      // The rest of the outstanding chunks get ignored by
-      // download::DownloadCore::receive_hash_done. Obsolete.
       auto error_pos = m_position;
 
       clear();

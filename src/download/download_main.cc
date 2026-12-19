@@ -4,9 +4,12 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cstring>
 
 #include "manager.h"
 #include "data/chunk_list.h"
+#include "data/hash_queue.h"
+#include "data/hash_torrent.h"
 #include "download/available_list.h"
 #include "download/chunk_selector.h"
 #include "download/chunk_statistics.h"
@@ -336,6 +339,42 @@ DownloadMain::update_endgame() {
   if (!m_delegator.get_aggressive() &&
       file_list()->completed_chunks() + m_delegator.transfer_list()->size() + 5 >= file_list()->size_chunks())
     m_delegator.set_aggressive(true);
+}
+
+void
+DownloadMain::receive_initial_hash(HashTorrent* hash_checker, HashQueue* hash_queue) {
+  if (info()->is_active())
+    throw internal_error("DownloadMain::receive_initial_hash() but we're in a bad state.");
+
+  auto* data = file_list()->mutable_data();
+
+  if (!hash_checker->is_checking()) {
+    receive_storage_error("Hash checker was unable to map chunk: " + std::string(std::strerror(hash_checker->error_number())));
+  } else {
+    hash_checker->confirm_checked();
+
+    if (hash_queue->has(data))
+      throw internal_error("DownloadMain::receive_initial_hash() found a chunk in the HashQueue.");
+
+    chunk_selector()->initialize(chunk_statistics());
+    receive_update_priorities();
+  }
+
+  if (data->slot_initial_hash())
+    data->slot_initial_hash()();
+}
+
+void
+DownloadMain::receive_chunk_hash_done(const ChunkHandle& handle, bool matches) {
+  if (file_list()->mutable_data()->untouched_bitfield()->get(handle.index()))
+    throw internal_error("DownloadMain::receive_chunk_hash_done() received a chunk that isn't set in ChunkSelector.");
+
+  if (matches) {
+    receive_chunk_hash_succeeded(handle);
+    return;
+  }
+
+  m_delegator.transfer_list()->hash_failed(handle.index(), handle.chunk());
 }
 
 void

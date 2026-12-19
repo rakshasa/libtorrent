@@ -43,15 +43,11 @@ public:
   void                set_hash_queue(HashQueue* q);
 
   const std::string&  complete_hash();
-  const char*         chunk_hash(unsigned int index);
   void                set_complete_hash(const std::string& hash);
 
   //
   // Internal:
   //
-
-  void                receive_initial_hash();
-  void                receive_hash_done(ChunkHandle handle, const char* hash);
 
   void                receive_tick(uint32_t ticks);
 
@@ -62,10 +58,9 @@ private:
   DownloadContext               m_context;
   std::unique_ptr<DownloadMain> m_main;
   std::unique_ptr<Object>       m_bencode;
+  std::string                   m_hash;
   std::unique_ptr<HashTorrent>  m_hash_checker;
   HashQueue*                    m_hash_queue{};
-
-  std::string         m_hash;
 
   bool                m_cleaned{};
 };
@@ -83,7 +78,6 @@ inline void                DownloadCore::set_bencode(Object* o)                 
 inline HashQueue*          DownloadCore::hash_queue()                            { return m_hash_queue; }
 inline void                DownloadCore::set_hash_queue(HashQueue* q)            { m_hash_queue = q; }
 inline const std::string&  DownloadCore::complete_hash()                         { return m_hash; }
-inline const char*         DownloadCore::chunk_hash(unsigned int index)          { return m_hash.c_str() + 20 * index; }
 inline void                DownloadCore::set_complete_hash(const std::string& h) { m_hash = h; }
 
 } // namespace torrent::download

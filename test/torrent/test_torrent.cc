@@ -21,6 +21,7 @@
 #include "download/available_list.h"
 #include "download/download_core.h"
 #include "helpers/test_main_thread.h"
+#include "helpers/test_utils.h"
 #include "net/address_list.h"
 #include "protocol/handshake.h"
 #include "protocol/handshake_manager.h"
@@ -389,6 +390,62 @@ test_torrent::test_download_close_cleanup() {
   torrent::download::DownloadContext::dispatch(core->context()->do_close_final);
   downloads()->remove(download);
   added.download = torrent::download::Download();
+}
+
+void
+test_torrent::test_download_initial_hash_results() {
+  char root_dir[] = "/tmp/libtorrent_hash_results_XXXXXX";
+  CPPUNIT_ASSERT(::mkdtemp(root_dir) != nullptr);
+  auto cleanup = torrent::utils::scope_guard([&] {
+      std::remove((std::string(root_dir) + "/matching").c_str());
+      std::remove((std::string(root_dir) + "/mismatching").c_str());
+      ::rmdir(root_dir);
+    });
+
+  for (bool matches : {true, false}) {
+    std::string name = matches ? "matching" : "mismatching";
+    std::ofstream(std::string(root_dir) + "/" + name) << "data";
+    auto object = create_metafile(name, 4);
+
+    if (matches)
+      object->get_key("info").get_key("pieces") = std::string("\xa1\x7c\x9a\xaa\x61\xe8\x0a\x1b\xf7\x1d\x0d\x85\x0a\xf4\xe5\xba\xa9\x80\x0b\xbd", 20);
+
+    scoped_download added{downloads()->add_new(std::move(object), 0)};
+    auto& download = added.download;
+    int notifications{};
+
+    download.ptr()->data()->slot_initial_hash() = [&] {
+        CPPUNIT_ASSERT(download.is_hash_checked());
+        CPPUNIT_ASSERT_EQUAL(uint32_t(matches), download.file_list()->completed_chunks());
+        ++notifications;
+      };
+    download.file_list()->set_root_dir(root_dir);
+    download.open();
+    download.hash_check(false);
+
+    CPPUNIT_ASSERT(wait_for_true([&] {
+        TestMainThread::process_main_events();
+        return notifications != 0;
+      }));
+    CPPUNIT_ASSERT_EQUAL(1, notifications);
+
+    std::vector<int> events;
+    download.ptr()->hash_checker()->slot_hash_done() = [&](const auto&, bool result) {
+        CPPUNIT_ASSERT_EQUAL(matches, result);
+        events.push_back(1);
+      };
+    download.ptr()->data()->slot_chunk_done() = [&](auto*) { events.push_back(2); };
+    auto* chunk_list = download.ptr()->chunk_list();
+    auto handle      = chunk_list->get(0, torrent::ChunkList::get_not_hashing);
+    CPPUNIT_ASSERT(handle.is_valid());
+    download.ptr()->hash_checker()->check_chunk(handle, false);
+
+    CPPUNIT_ASSERT(wait_for_true([&] {
+        TestMainThread::process_main_events();
+        return events.size() == 2;
+      }));
+    CPPUNIT_ASSERT(events == std::vector<int>({1, 2}));
+  }
 }
 
 void

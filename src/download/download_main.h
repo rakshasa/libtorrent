@@ -25,6 +25,8 @@ class choke_group;
 class ConnectionList;
 namespace download { class DownloadCore; }
 class HandshakeManager;
+class HashQueue;
+class HashTorrent;
 class DownloadInfo;
 namespace download { struct DownloadContext; }
 class ThrottleList;
@@ -104,6 +106,8 @@ public:
   void                stop_stall_watch();
 
   void                receive_chunk_done(unsigned int index);
+  void                receive_initial_hash(HashTorrent* hash_checker, HashQueue* hash_queue);
+  void                receive_chunk_hash_done(const ChunkHandle& handle, bool matches);
   void                receive_chunk_hash_succeeded(const ChunkHandle& handle);
   void                receive_corrupt_chunk(PeerInfo* peerInfo);
   void                receive_update_priorities();
