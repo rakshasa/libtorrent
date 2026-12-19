@@ -1,12 +1,15 @@
 #include "config.h"
 
-#include "download/download_main.h"
+#include "download/download_protocol.h"
 
 #include <algorithm>
 #include <cassert>
+#include <cstring>
 
 #include "manager.h"
 #include "data/chunk_list.h"
+#include "data/hash_queue.h"
+#include "data/hash_checker.h"
 #include "download/available_list.h"
 #include "download/chunk_selector.h"
 #include "download/chunk_statistics.h"
@@ -46,7 +49,7 @@
 
 namespace torrent {
 
-DownloadMain::DownloadMain(download::DownloadContext* context)
+DownloadProtocol::DownloadProtocol(download::DownloadContext* context)
   : m_context(context),
     m_info(std::make_unique<DownloadInfo>()),
     m_tracker_list(std::make_unique<TrackerList>()),
@@ -135,14 +138,14 @@ DownloadMain::DownloadMain(download::DownloadContext* context)
   m_chunk_list->slot_storage_error() = [this](const auto& str) { receive_storage_error(str); };
 }
 
-DownloadMain::~DownloadMain() {
-  assert(!m_task_tracker_request.is_scheduled() && "DownloadMain::~DownloadMain(): m_task_tracker_request is scheduled.");
+DownloadProtocol::~DownloadProtocol() {
+  assert(!m_task_tracker_request.is_scheduled() && "DownloadProtocol::~DownloadProtocol(): m_task_tracker_request is scheduled.");
 
-  assert(m_info->size_pex() == 0 && "DownloadMain::~DownloadMain(): m_info->size_pex() != 0.");
+  assert(m_info->size_pex() == 0 && "DownloadProtocol::~DownloadProtocol(): m_info->size_pex() != 0.");
 }
 
 void
-DownloadMain::post_initialize() {
+DownloadProtocol::post_initialize() {
   m_chunk_list->register_events(m_context);
   m_context->do_close.emplace_back([this] { close(); });
   m_context->do_close_final.emplace_back([this] {
@@ -171,11 +174,11 @@ DownloadMain::post_initialize() {
 }
 
 void
-DownloadMain::open(int flags) {
+DownloadProtocol::open(int flags) {
   if (info()->is_open())
     throw internal_error("Tried to open a download that is already open");
 
-  // TODO: Move file_list open calls to DownloadMain.
+  // TODO: Move file_list open calls to DownloadProtocol.
   file_list()->open(true, (flags & FileList::open_no_create));
 
   m_chunk_list->resize(file_list()->size_chunks());
@@ -185,7 +188,7 @@ DownloadMain::open(int flags) {
 }
 
 void
-DownloadMain::close() {
+DownloadProtocol::close() {
   if (info()->is_active())
     throw internal_error("Tried to close an active download");
 
@@ -209,7 +212,7 @@ DownloadMain::close() {
   m_chunk_selector->cleanup();
 }
 
-void DownloadMain::start(int flags) {
+void DownloadProtocol::start(int flags) {
   if (!info()->is_open())
     throw internal_error("Tried to start a closed download");
 
@@ -247,7 +250,7 @@ void DownloadMain::start(int flags) {
 }
 
 void
-DownloadMain::stop() {
+DownloadProtocol::stop() {
   assert(std::this_thread::get_id() == main_thread::thread_id());
 
   if (!info()->is_active())
@@ -269,13 +272,13 @@ DownloadMain::stop() {
   this_thread::scheduler()->erase(&m_task_tracker_request);
 
   if (info()->upload_unchoked() != 0 || info()->download_unchoked() != 0)
-    throw internal_error("DownloadMain::stop(): info()->upload_unchoked() != 0 || info()->download_unchoked() != 0.");
+    throw internal_error("DownloadProtocol::stop(): info()->upload_unchoked() != 0 || info()->download_unchoked() != 0.");
 }
 
 void
-DownloadMain::initial_seeding_done(PeerConnectionBase* pcb) {
+DownloadProtocol::initial_seeding_done(PeerConnectionBase* pcb) {
   if (m_initial_seeding == nullptr)
-    throw internal_error("DownloadMain::initial_seeding_done called when not initial seeding.");
+    throw internal_error("DownloadProtocol::initial_seeding_done called when not initial seeding.");
 
   // Close all connections but the currently active one (pcb), that
   // one will be closed by throw close_connection() later.
@@ -306,7 +309,7 @@ DownloadMain::initial_seeding_done(PeerConnectionBase* pcb) {
 }
 
 void
-DownloadMain::set_connection_type(int type) {
+DownloadProtocol::set_connection_type(int type) {
   if (info()->is_meta_download()) {
     connection_list()->slot_new_connection(&createPeerConnectionMetadata);
     return;
@@ -332,14 +335,50 @@ DownloadMain::set_connection_type(int type) {
 }
 
 void
-DownloadMain::update_endgame() {
+DownloadProtocol::update_endgame() {
   if (!m_delegator.get_aggressive() &&
       file_list()->completed_chunks() + m_delegator.transfer_list()->size() + 5 >= file_list()->size_chunks())
     m_delegator.set_aggressive(true);
 }
 
 void
-DownloadMain::receive_chunk_hash_succeeded(const ChunkHandle& handle) {
+DownloadProtocol::receive_initial_hash(data::HashChecker* hash_checker, HashQueue* hash_queue) {
+  if (info()->is_active())
+    throw internal_error("DownloadProtocol::receive_initial_hash() but we're in a bad state.");
+
+  auto* data = file_list()->mutable_data();
+
+  if (!hash_checker->is_checking()) {
+    receive_storage_error("Hash checker was unable to map chunk: " + std::string(std::strerror(hash_checker->error_number())));
+  } else {
+    hash_checker->confirm_checked();
+
+    if (hash_queue->has(data))
+      throw internal_error("DownloadProtocol::receive_initial_hash() found a chunk in the HashQueue.");
+
+    chunk_selector()->initialize(chunk_statistics());
+    receive_update_priorities();
+  }
+
+  if (data->slot_initial_hash())
+    data->slot_initial_hash()();
+}
+
+void
+DownloadProtocol::receive_chunk_hash_done(const ChunkHandle& handle, bool matches) {
+  if (file_list()->mutable_data()->untouched_bitfield()->get(handle.index()))
+    throw internal_error("DownloadProtocol::receive_chunk_hash_done() received a chunk that isn't set in ChunkSelector.");
+
+  if (matches) {
+    receive_chunk_hash_succeeded(handle);
+    return;
+  }
+
+  m_delegator.transfer_list()->hash_failed(handle.index(), handle.chunk());
+}
+
+void
+DownloadProtocol::receive_chunk_hash_succeeded(const ChunkHandle& handle) {
   auto* data = file_list()->mutable_data();
   bool was_partial = data->wanted_chunks() != 0;
 
@@ -363,7 +402,7 @@ DownloadMain::receive_chunk_hash_succeeded(const ChunkHandle& handle) {
 }
 
 void
-DownloadMain::receive_update_priorities() {
+DownloadProtocol::receive_update_priorities() {
   auto* data = file_list()->mutable_data();
   LT_LOG_DEBUG("update priorities : chunks_selected:%" PRIu32 " wanted_chunks:%" PRIu32,
                chunk_selector()->size(), data->wanted_chunks());
@@ -418,7 +457,7 @@ DownloadMain::receive_update_priorities() {
 }
 
 void
-DownloadMain::receive_storage_error(const std::string& str) {
+DownloadProtocol::receive_storage_error(const std::string& str) {
   stop();
 
   download::DownloadContext::dispatch(m_context->do_close);
@@ -431,7 +470,7 @@ DownloadMain::receive_storage_error(const std::string& str) {
 }
 
 void
-DownloadMain::receive_chunk_done(unsigned int index) {
+DownloadProtocol::receive_chunk_done(unsigned int index) {
   // TODO: Should we unmap the chunk here if we want sequential access?
   ChunkHandle handle = m_chunk_list->get(index, ChunkList::get_hashing);
 
@@ -442,7 +481,7 @@ DownloadMain::receive_chunk_done(unsigned int index) {
 }
 
 void
-DownloadMain::receive_corrupt_chunk(PeerInfo* peerInfo) {
+DownloadProtocol::receive_corrupt_chunk(PeerInfo* peerInfo) {
   peerInfo->set_failed_counter(peerInfo->failed_counter() + 1);
 
   // Just use some very primitive heuristics here to decide if we're
@@ -456,7 +495,7 @@ DownloadMain::receive_corrupt_chunk(PeerInfo* peerInfo) {
 }
 
 void
-DownloadMain::add_peer(const sockaddr* sa) {
+DownloadProtocol::add_peer(const sockaddr* sa) {
   if (runtime::network_config()->is_block_outgoing())
     return;
 
@@ -464,7 +503,7 @@ DownloadMain::add_peer(const sockaddr* sa) {
 }
 
 void
-DownloadMain::receive_connect_peers() {
+DownloadProtocol::receive_connect_peers() {
   if (!info()->is_active())
     return;
 
@@ -503,7 +542,7 @@ DownloadMain::receive_connect_peers() {
 }
 
 void
-DownloadMain::update_idle_peers() {
+DownloadProtocol::update_idle_peers() {
   if (m_stall_watch == nullptr)
     return;
 
@@ -522,14 +561,14 @@ DownloadMain::update_idle_peers() {
 }
 
 void
-DownloadMain::stop_stall_watch() {
+DownloadProtocol::stop_stall_watch() {
   info()->unset_flags(DownloadInfo::flag_stalled);
   info()->set_peer_idle_timeout(std::chrono::seconds{});
   m_stall_watch.reset();
 }
 
 void
-DownloadMain::receive_tracker_success() {
+DownloadProtocol::receive_tracker_success() {
   assert(std::this_thread::get_id() == main_thread::thread_id());
 
   if (!info()->is_active())
@@ -539,7 +578,7 @@ DownloadMain::receive_tracker_success() {
 }
 
 void
-DownloadMain::receive_tracker_request() {
+DownloadProtocol::receive_tracker_request() {
   if ((info()->is_pex_enabled() && info()->size_pex()) > 0
       || connection_list()->size() + peer_list()->available_list()->size() / 2 >= connection_list()->min_size()) {
 
@@ -551,7 +590,7 @@ DownloadMain::receive_tracker_request() {
 }
 
 void
-DownloadMain::set_metadata_size(size_t size) {
+DownloadProtocol::set_metadata_size(size_t size) {
   if (m_info->is_meta_download()) {
 	if(size == 0 || size > (1 << 26))
 		throw communication_error("Peer-supplied invalid metadata size.");

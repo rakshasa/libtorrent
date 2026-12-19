@@ -14,7 +14,7 @@
 namespace torrent {
 
 class FileList;
-class DownloadMain;
+class DownloadProtocol;
 
 // This will become a Download 'handle' of kinds.
 
@@ -155,7 +155,7 @@ public:
   slot_stat_type&     slot_completed()                             { return m_slot_stat_completed; }
 
 protected:
-  friend class DownloadMain;
+  friend class DownloadProtocol;
   friend class Handshake;
 
   void                set_load_date(uint32_t d)                    { m_load_date = d; }

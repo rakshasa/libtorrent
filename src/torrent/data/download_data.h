@@ -12,7 +12,7 @@ namespace torrent {
 class ChunkListNode;
 class ChunkSelector;
 class FileList;
-class DownloadMain;
+class DownloadProtocol;
 
 namespace download {
 class Download;
@@ -53,7 +53,7 @@ public:
 protected:
   friend class ChunkList;
   friend class ChunkSelector;
-  friend class DownloadMain;
+  friend class DownloadProtocol;
   friend class download::Download;
   friend class download::DownloadCore;
   friend class FileList;

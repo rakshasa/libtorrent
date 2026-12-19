@@ -7,7 +7,7 @@
 #include <cstring>
 
 #include "manager.h"
-#include "download/download_main.h"
+#include "download/download_protocol.h"
 #include "net/throttle_list.h"
 #include "protocol/encryption_policy.h"
 #include "protocol/extensions.h"
@@ -153,7 +153,7 @@ Handshake::initialize_incoming(HandshakeManager* handshake_manager, int fd, cons
 }
 
 void
-Handshake::initialize_outgoing(HandshakeManager* handshake_manager, int fd, const sockaddr* sa, EncryptionPolicy policy, DownloadMain* d, PeerInfo* peerInfo) {
+Handshake::initialize_outgoing(HandshakeManager* handshake_manager, int fd, const sockaddr* sa, EncryptionPolicy policy, DownloadProtocol* d, PeerInfo* peerInfo) {
   set_manager(handshake_manager);
 
   m_download = d;

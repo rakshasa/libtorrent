@@ -7,7 +7,7 @@
 
 #include "download/chunk_selector.h"
 #include "download/chunk_statistics.h"
-#include "download/download_main.h"
+#include "download/download_protocol.h"
 #include "download/peer_exchange.h"
 #include "protocol/extensions.h"
 #include "protocol/initial_seed.h"

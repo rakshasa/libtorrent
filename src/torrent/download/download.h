@@ -18,7 +18,7 @@ namespace torrent {
 
 class ConnectionList;
 class DownloadInfo;
-class DownloadMain;
+class DownloadProtocol;
 class DownloadData;
 
 } // namespace torrent
@@ -167,7 +167,7 @@ public:
   void                add_peer(const sockaddr* addr, int port);
 
   DownloadCore*       ptr();
-  DownloadMain*       main();
+  DownloadProtocol*   main();
 
 private:
   std::shared_ptr<DownloadCore> m_ptr;

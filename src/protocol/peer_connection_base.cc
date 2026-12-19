@@ -7,7 +7,7 @@
 #include "data/chunk_iterator.h"
 #include "data/chunk_list.h"
 #include "download/chunk_statistics.h"
-#include "download/download_main.h"
+#include "download/download_protocol.h"
 #include "download/peer_exchange.h"
 #include "protocol/encryption_info.h"
 #include "protocol/extensions.h"
@@ -61,7 +61,7 @@ PeerConnectionBase::~PeerConnectionBase() {
 }
 
 void
-PeerConnectionBase::initialize(DownloadMain* download, PeerInfo* peerInfo, int fd, Bitfield* bitfield, EncryptionInfo* encryptionInfo, ProtocolExtension* extensions) {
+PeerConnectionBase::initialize(DownloadProtocol* download, PeerInfo* peerInfo, int fd, Bitfield* bitfield, EncryptionInfo* encryptionInfo, ProtocolExtension* extensions) {
   if (is_open())
     throw internal_error("Tried to re-set PeerConnection.");
 

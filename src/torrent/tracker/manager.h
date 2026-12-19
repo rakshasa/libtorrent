@@ -21,7 +21,7 @@ public:
   ~Manager();
 
 protected:
-  friend class torrent::DownloadMain;
+  friend class torrent::DownloadProtocol;
   friend class torrent::download::DownloadCore;
   friend class torrent::TrackerList;
   friend class torrent::TrackerWorker;

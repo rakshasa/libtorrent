@@ -5,7 +5,7 @@
 #include "data/block_list.h"
 #include "data/chunk_list.h"
 #include "data/hash_queue.h"
-#include "data/hash_torrent.h"
+#include "data/hash_checker.h"
 #include "download/chunk_selector.h"
 #include "download/chunk_statistics.h"
 #include "download/download_core.h"
@@ -541,6 +541,6 @@ Download::add_peer(const sockaddr* sa, int port) {
   m_ptr->main()->add_peer(tmp.get());
 }
 
-DownloadMain* Download::main() { return m_ptr->main(); }
+DownloadProtocol* Download::main() { return m_ptr->main(); }
 
 } // namespace torrent::download

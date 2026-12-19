@@ -10,21 +10,23 @@
 #include "torrent/system/types.h"
 #include "torrent/utils/log.h"
 
-#include "hash_torrent.h"
+#include "hash_checker.h"
 
 #define LT_LOG_DEBUG(log_fmt, ...)                                      \
-  lt_log_print_hash(LOG_STORAGE_DEBUG, m_chunk_list->data()->hash(), "hash_torrent : " log_fmt, __VA_ARGS__);
+  lt_log_print_hash(LOG_STORAGE_DEBUG, m_chunk_list->data()->hash(), "hash_checker : " log_fmt, __VA_ARGS__);
 #define LT_LOG_EVENTS(log_fmt, ...)                                     \
-  lt_log_print_hash(LOG_STORAGE_EVENTS, m_chunk_list->data()->hash(), "hash_torrent : " log_fmt, __VA_ARGS__);
+  lt_log_print_hash(LOG_STORAGE_EVENTS, m_chunk_list->data()->hash(), "hash_checker : " log_fmt, __VA_ARGS__);
 #define LT_LOG_ERRORS(log_fmt, ...)                                     \
-  lt_log_print_hash(LOG_STORAGE_ERRORS, m_chunk_list->data()->hash(), "hash_torrent : " log_fmt, __VA_ARGS__);
+  lt_log_print_hash(LOG_STORAGE_ERRORS, m_chunk_list->data()->hash(), "hash_checker : " log_fmt, __VA_ARGS__);
 
-namespace torrent {
+namespace torrent::data {
 
-HashTorrent::HashTorrent(ChunkList* c, HashQueue* hash_queue, download::DownloadContext* context) :
+HashChecker::HashChecker(ChunkList* c, HashQueue* hash_queue, const std::string& hashes, download::DownloadContext* context) :
     m_chunk_list(c),
-    m_hash_queue(hash_queue) {
+    m_hash_queue(hash_queue),
+    m_hashes(hashes) {
   m_delay_retry.slot() = [this] { queue(false); };
+  context->do_hash_check_add = [this](const ChunkHandle& handle) { check_chunk(handle, false); };
   context->do_open.emplace_back([this](uint32_t) {
       m_ranges.insert(0, m_chunk_list->size());
     });
@@ -33,14 +35,14 @@ HashTorrent::HashTorrent(ChunkList* c, HashQueue* hash_queue, download::Download
 }
 
 bool
-HashTorrent::start(bool try_quick) {
+HashChecker::start(bool try_quick) {
   LT_LOG_EVENTS("start : position:%u size:%zu quick:%u.", m_position, m_chunk_list->size(), try_quick);
 
   if (m_position == m_chunk_list->size())
     return true;
 
   if (m_position > 0 || m_chunk_list->empty())
-    throw internal_error("HashTorrent::start() call failed.");
+    throw internal_error("HashChecker::start() call failed.");
 
   m_error_message.clear();
   m_outstanding = 0;
@@ -50,7 +52,7 @@ HashTorrent::start(bool try_quick) {
 }
 
 void
-HashTorrent::clear() {
+HashChecker::clear() {
   LT_LOG_EVENTS("clear", 0);
 
   m_outstanding = -1;
@@ -62,7 +64,7 @@ HashTorrent::clear() {
 }
 
 bool
-HashTorrent::is_checked() const {
+HashChecker::is_checked() const {
   // When closed the chunk list is empty. Position can be equal to
   // chunk list for a short while as we have outstanding chunks, so
   // check the latter.
@@ -73,25 +75,22 @@ HashTorrent::is_checked() const {
 // after this function is called. This allows for the hash done signal
 // to be delayed.
 void
-HashTorrent::confirm_checked() {
+HashChecker::confirm_checked() {
   LT_LOG_EVENTS("confirmed checked", 0);
 
   if (m_outstanding != 0)
-    throw internal_error("HashTorrent::confirm_checked() m_outstanding != 0.");
+    throw internal_error("HashChecker::confirm_checked() m_outstanding != 0.");
 
   m_outstanding = -1;
 }
 
 void
-HashTorrent::receive_chunkdone(uint32_t index) {
+HashChecker::receive_chunkdone(uint32_t index) {
   LT_LOG_DEBUG("received chunk done : index:%" PRIu32 " outstanding:%i.", index, m_outstanding);
 
   if (m_outstanding <= 0)
-    throw internal_error("HashTorrent::receive_chunkdone() m_outstanding <= 0.");
+    throw internal_error("HashChecker::receive_chunkdone() m_outstanding <= 0.");
 
-  // m_signalChunk will always point to
-  // DownloadMain::receive_hash_done, so it will take care of cleanup.
-  //
   // Make sure we call chunkdone before torrentDone has a chance to
   // trigger.
   m_outstanding--;
@@ -103,21 +102,21 @@ HashTorrent::receive_chunkdone(uint32_t index) {
 // hash checker it will ensure those pieces get rechecked upon
 // restart.
 void
-HashTorrent::receive_chunk_cleared(uint32_t index) {
+HashChecker::receive_chunk_cleared(uint32_t index) {
   LT_LOG_DEBUG("received chunk cleared : index:%" PRIu32 " outstanding:%i.", index, m_outstanding);
 
   if (m_outstanding <= 0)
-    throw internal_error("HashTorrent::receive_chunk_cleared() m_outstanding < 0.");
+    throw internal_error("HashChecker::receive_chunk_cleared() m_outstanding < 0.");
 
   if (m_ranges.has(index))
-    throw internal_error("HashTorrent::receive_chunk_cleared() m_ranges.has(index).");
+    throw internal_error("HashChecker::receive_chunk_cleared() m_ranges.has(index).");
 
   m_outstanding--;
   m_ranges.insert(index, index + 1);
 }
 
 void
-HashTorrent::queue_checked() {
+HashChecker::queue_checked() {
   main_thread::replace_callback(m_callback_checked, [this] {
       if (m_slot_checked)
         m_slot_checked();
@@ -125,36 +124,55 @@ HashTorrent::queue_checked() {
 }
 
 void
-HashTorrent::check_chunk(ChunkHandle handle, bool hashing) {
+HashChecker::check_chunk(ChunkHandle handle, bool hashing) {
   auto flags = ChunkList::get_blocking | (hashing ? ChunkList::get_hashing : ChunkList::get_not_hashing);
 
   ChunkHandle new_handle = m_chunk_list->get(handle.index(), flags);
   m_chunk_list->release(&handle, ChunkList::release_default);
 
-  m_hash_queue->push_back(new_handle, m_chunk_list->data(), m_slot_hash_done);
+  m_hash_queue->push_back(new_handle, m_chunk_list->data(), [this](auto h, auto hash) { receive_hash_done(h, hash); });
 }
 
 void
-HashTorrent::receive_hash_done(ChunkHandle& handle, const char* hash, bool matches) {
-  if (hash == NULL) {
-    receive_chunk_cleared(handle.index());
+HashChecker::receive_hash_done(ChunkHandle handle, const char* hash) {
+  if (!handle.is_valid())
+    throw internal_error("HashChecker::receive_hash_done() called on an invalid chunk.");
 
-  } else {
-    if (matches)
-      m_slot_chunk_completed(handle.index());
+  if (is_checking()) {
+    if (hash == nullptr) {
+      receive_chunk_cleared(handle.index());
+    } else {
+      if (std::memcmp(hash, m_hashes.data() + 20 * handle.index(), 20) == 0)
+        m_slot_chunk_completed(handle.index());
 
-    receive_chunkdone(handle.index());
+      receive_chunkdone(handle.index());
+    }
+
+    m_chunk_list->release(&handle, ChunkList::release_dont_log);
+    return;
   }
 
-  m_chunk_list->release(&handle, ChunkList::release_dont_log);
+  if (hash != nullptr) {
+    if (!is_checked())
+      throw internal_error("HashChecker::receive_hash_done() was not expecting a hash.");
+
+    m_slot_hash_done(handle, std::memcmp(hash, m_hashes.data() + 20 * handle.index(), 20) == 0);
+  }
+
+  auto* data = m_chunk_list->data();
+
+  if (data->slot_chunk_done())
+    data->slot_chunk_done()(handle.object());
+
+  m_chunk_list->release(&handle, ChunkList::release_default);
 }
 
 void
-HashTorrent::queue(bool quick) {
+HashChecker::queue(bool quick) {
   LT_LOG_EVENTS("queue : position:%u outstanding:%i quick:%u", m_position, m_outstanding, quick);
 
   if (!is_checking())
-    throw internal_error("HashTorrent::queue() called but it's not running.");
+    throw internal_error("HashChecker::queue() called but it's not running.");
 
   while (m_position < m_chunk_list->size()) {
     if (m_outstanding > 10 && m_outstanding * m_chunk_list->chunk_size() > (128 << 20))
@@ -182,7 +200,7 @@ HashTorrent::queue(bool quick) {
       // returned.
 
       if (m_outstanding != 0)
-        throw internal_error("HashTorrent::queue() quick hashing but m_outstanding != 0.");
+        throw internal_error("HashChecker::queue() quick hashing but m_outstanding != 0.");
 
       if (handle.is_valid()) {
         LT_LOG_DEBUG("quick : skip valid handle : position:%u", m_position);
@@ -213,7 +231,7 @@ HashTorrent::queue(bool quick) {
 
     if (handle.error_number() != 0 && handle.error_number() != ENOENT) {
       if (handle.is_valid())
-        throw internal_error("HashTorrent::queue() valid handle with error number: " + system::errno_enum_str(handle.error_number()));
+        throw internal_error("HashChecker::queue() valid handle with error number: " + system::errno_enum_str(handle.error_number()));
 
       // We wait for all the outstanding chunks to be checked before
       // borking completely, else low-memory devices might not be able
@@ -221,8 +239,6 @@ HashTorrent::queue(bool quick) {
       if (m_outstanding != 0)
         return;
 
-      // The rest of the outstanding chunks get ignored by
-      // download::DownloadCore::receive_hash_done. Obsolete.
       auto error_pos = m_position;
 
       clear();
@@ -239,7 +255,7 @@ HashTorrent::queue(bool quick) {
     m_position++;
 
     if (!handle.is_valid() && handle.error_number() == 0)
-      throw internal_error("HashTorrent::queue() invalid handle but no error.");
+      throw internal_error("HashChecker::queue() invalid handle but no error.");
 
     // Missing file, skip the hash check.
     if (!handle.is_valid())
@@ -257,4 +273,4 @@ HashTorrent::queue(bool quick) {
   }
 }
 
-} // namespace torrent
+} // namespace torrent::data

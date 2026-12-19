@@ -63,7 +63,7 @@ public:
   // Useful for eliminating checks whether peer supports extensions at all.
   static ProtocolExtension make_default();
 
-  void                set_info(PeerInfo* peerInfo, DownloadMain* download) { m_peerInfo = peerInfo; m_download = download; }
+  void                set_info(PeerInfo* peerInfo, DownloadProtocol* download) { m_peerInfo = peerInfo; m_download = download; }
   void                set_connection(PeerConnectionBase* c)                { m_connection = c; }
 
   DataBuffer          generate_handshake_message();
@@ -137,7 +137,7 @@ private:
   int                 m_flags{flag_local_enabled_base | flag_remote_supported_base | flag_initial_handshake};
   uint32_t            m_peer_request_queue{default_peer_request_queue_size};
   PeerInfo*           m_peerInfo{};
-  DownloadMain*       m_download{};
+  DownloadProtocol*   m_download{};
   PeerConnectionBase* m_connection{};
 
   uint8_t             m_readType{FIRST_INVALID};
