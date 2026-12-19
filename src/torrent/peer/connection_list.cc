@@ -111,7 +111,7 @@ ConnectionList::erase(iterator pos, int flags) {
   if (flags & disconnect_delayed) {
     m_disconnectQueue.push_back((*pos)->id());
 
-    this_thread::scheduler()->update_wait_for(&m_download->delay_disconnect_peers(), 0us);
+    main_thread::replace_callback(m_download->callback_disconnect_peers(), [this] { disconnect_queued(); });
     return pos;
   }
 

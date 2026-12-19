@@ -53,8 +53,6 @@ public:
   void                receive_initial_hash();
   void                receive_hash_done(ChunkHandle handle, const char* hash);
 
-  void                check_chunk_hash(ChunkHandle handle, bool hashing);
-
   void                receive_tick(uint32_t ticks);
 
 private:

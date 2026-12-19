@@ -7,6 +7,7 @@
 
 #include "data/chunk_handle.h"
 #include "torrent/ext/ranges.h"
+#include "torrent/system/callbacks.h"
 #include "torrent/system/scheduler.h"
 
 namespace torrent {
@@ -20,6 +21,8 @@ public:
   using Ranges = ext::ranges<uint32_t>;
 
   using slot_chunk_handle = std::function<void(ChunkHandle)>;
+  using hash_done_type    = std::function<void(ChunkHandle, const char*)>;
+  using index_type        = std::function<void(uint32_t)>;
 
   HashTorrent(ChunkList* c, HashQueue* hash_queue, download::DownloadContext* context);
   ~HashTorrent() { clear(); }
@@ -39,16 +42,21 @@ public:
   int                 error_number() const                   { return m_errno; }
   const std::string&  error_message() const                  { return m_error_message; }
 
-  slot_chunk_handle&  slot_check_chunk() { return m_slot_check_chunk; }
+  auto&               slot_hash_done()                       { return m_slot_hash_done; }
+  auto&               slot_chunk_completed()                 { return m_slot_chunk_completed; }
+  auto&               slot_checked()                         { return m_slot_checked; }
 
-  auto&               delay_checked()                        { return m_delay_checked; }
   auto&               delay_retry()                          { return m_delay_retry; }
+
+  void                check_chunk(ChunkHandle handle, bool hashing);
+  void                receive_hash_done(ChunkHandle& handle, const char* hash, bool matches);
 
   void                receive_chunkdone(uint32_t index);
   void                receive_chunk_cleared(uint32_t index);
 
 private:
   void                queue(bool quick);
+  void                queue_checked();
 
   unsigned int        m_position{0};
   int                 m_outstanding{-1};
@@ -58,9 +66,12 @@ private:
   std::string         m_error_message;
 
   ChunkList*          m_chunk_list;
+  HashQueue*          m_hash_queue;
 
-  slot_chunk_handle      m_slot_check_chunk;
-  system::SchedulerEntry m_delay_checked;
+  hash_done_type         m_slot_hash_done;
+  index_type             m_slot_chunk_completed;
+  std::function<void()>  m_slot_checked;
+  system::callback_id    m_callback_checked{system::make_callback_id()};
   system::SchedulerEntry m_delay_retry;
 };
 
