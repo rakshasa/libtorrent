@@ -13,7 +13,6 @@
 namespace torrent {
 
 class ChunkList;
-class DownloadInfo;
 class HashQueue;
 namespace download { struct DownloadContext; }
 
@@ -25,7 +24,7 @@ public:
   using hash_done_type    = std::function<void(const ChunkHandle&, bool)>;
   using index_type        = std::function<void(uint32_t)>;
 
-  HashTorrent(ChunkList* c, HashQueue* hash_queue, DownloadInfo* info, const std::string& hashes, download::DownloadContext* context);
+  HashTorrent(ChunkList* c, HashQueue* hash_queue, const std::string& hashes, download::DownloadContext* context);
   ~HashTorrent() { clear(); }
 
   bool                start(bool try_quick);
@@ -68,7 +67,6 @@ private:
 
   ChunkList*          m_chunk_list;
   HashQueue*          m_hash_queue;
-  DownloadInfo*       m_info;
   const std::string&  m_hashes;
 
   hash_done_type         m_slot_hash_done;

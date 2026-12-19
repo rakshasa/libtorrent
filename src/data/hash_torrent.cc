@@ -7,7 +7,6 @@
 #include "download/download_context.h"
 #include "torrent/exceptions.h"
 #include "torrent/data/download_data.h"
-#include "torrent/download_info.h"
 #include "torrent/system/types.h"
 #include "torrent/utils/log.h"
 
@@ -22,10 +21,9 @@
 
 namespace torrent {
 
-HashTorrent::HashTorrent(ChunkList* c, HashQueue* hash_queue, DownloadInfo* info, const std::string& hashes, download::DownloadContext* context) :
+HashTorrent::HashTorrent(ChunkList* c, HashQueue* hash_queue, const std::string& hashes, download::DownloadContext* context) :
     m_chunk_list(c),
     m_hash_queue(hash_queue),
-    m_info(info),
     m_hashes(hashes) {
   m_delay_retry.slot() = [this] { queue(false); };
   context->do_hash_check_add = [this](const ChunkHandle& handle) { check_chunk(handle, false); };
@@ -139,9 +137,6 @@ void
 HashTorrent::receive_hash_done(ChunkHandle handle, const char* hash) {
   if (!handle.is_valid())
     throw internal_error("HashTorrent::receive_hash_done() called on an invalid chunk.");
-
-  if (!m_info->is_open())
-    throw internal_error("HashTorrent::receive_hash_done() called but the download is not open.");
 
   if (is_checking()) {
     if (hash == nullptr) {

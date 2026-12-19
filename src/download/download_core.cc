@@ -64,7 +64,7 @@ DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_
   m_main->tracker_list()->set_key(tracker_key);
 
   // Hash cleanup must be registered before storage sync and protocol close.
-  m_hash_checker = std::make_unique<HashTorrent>(m_main->chunk_list(), hash_queue(), info(), m_hash, &m_context);
+  m_hash_checker = std::make_unique<HashTorrent>(m_main->chunk_list(), hash_queue(), m_hash, &m_context);
 
   // Connect various signals and slots.
   m_hash_checker->slot_hash_done()       = [main = m_main.get()](const auto& h, bool matches) { main->receive_chunk_hash_done(h, matches); };
