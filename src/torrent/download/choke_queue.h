@@ -19,7 +19,7 @@ class group_entry;
 
 class ConnectionList;
 class PeerConnectionBase;
-class DownloadMain;
+class DownloadProtocol;
 
 struct group_stats {
   unsigned int sum_min_needed;
@@ -102,7 +102,7 @@ public:
 
   void                disconnected(PeerConnectionBase* pc, choke_status* base);
 
-  static void         move_connections(choke_queue* src, choke_queue* dest, DownloadMain* download, group_entry* base);
+  static void         move_connections(choke_queue* src, choke_queue* dest, DownloadProtocol* download, group_entry* base);
 
   heuristics_enum     heuristics() const                       { return m_heuristics; }
   void                set_heuristics(heuristics_enum hs)       { m_heuristics = hs; }

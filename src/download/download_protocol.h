@@ -1,5 +1,5 @@
-#ifndef LIBTORRENT_DOWNLOAD_MAIN_H
-#define LIBTORRENT_DOWNLOAD_MAIN_H
+#ifndef LIBTORRENT_DOWNLOAD_PROTOCOL_H
+#define LIBTORRENT_DOWNLOAD_PROTOCOL_H
 
 #include <deque>
 #include <functional>
@@ -26,7 +26,7 @@ class ConnectionList;
 namespace download { class DownloadCore; }
 class HandshakeManager;
 class HashQueue;
-class HashTorrent;
+namespace data { class HashChecker; }
 class DownloadInfo;
 namespace download { struct DownloadContext; }
 class ThrottleList;
@@ -34,15 +34,15 @@ class InitialSeeding;
 class StallWatch;
 namespace download { class PeerExchange; }
 
-class DownloadMain {
+class DownloadProtocol {
 public:
   using have_queue_type = std::deque<std::pair<std::chrono::microseconds, uint32_t>>;
 
-  explicit DownloadMain(download::DownloadContext* context);
-  ~DownloadMain();
+  explicit DownloadProtocol(download::DownloadContext* context);
+  ~DownloadProtocol();
 
-  DownloadMain(const DownloadMain&) = delete;
-  DownloadMain& operator=(const DownloadMain&) = delete;
+  DownloadProtocol(const DownloadProtocol&) = delete;
+  DownloadProtocol& operator=(const DownloadProtocol&) = delete;
 
   void                post_initialize();
 
@@ -106,7 +106,7 @@ public:
   void                stop_stall_watch();
 
   void                receive_chunk_done(unsigned int index);
-  void                receive_initial_hash(HashTorrent* hash_checker, HashQueue* hash_queue);
+  void                receive_initial_hash(data::HashChecker* hash_checker, HashQueue* hash_queue);
   void                receive_chunk_hash_done(const ChunkHandle& handle, bool matches);
   void                receive_chunk_hash_succeeded(const ChunkHandle& handle);
   void                receive_corrupt_chunk(PeerInfo* peerInfo);
@@ -159,14 +159,14 @@ private:
   system::SchedulerEntry     m_task_tracker_request;
 };
 
-inline TrackerList*            DownloadMain::tracker_list()     { return m_tracker_list.get(); }
-inline DownloadInfo*           DownloadMain::info()             { return m_info.get(); }
-inline ChunkList*              DownloadMain::chunk_list()       { return m_chunk_list.get(); }
-inline ChunkSelector*          DownloadMain::chunk_selector()   { return m_chunk_selector.get(); }
-inline ChunkStatistics*        DownloadMain::chunk_statistics() { return m_chunk_statistics.get(); }
-inline ConnectionList*         DownloadMain::connection_list()  { return m_connection_list.get(); }
-inline int                     DownloadMain::connection_type() const { return m_connection_type; }
-inline auto*                   DownloadMain::peer_exchange()    { return m_peer_exchange.get(); }
+inline TrackerList*            DownloadProtocol::tracker_list()     { return m_tracker_list.get(); }
+inline DownloadInfo*           DownloadProtocol::info()             { return m_info.get(); }
+inline ChunkList*              DownloadProtocol::chunk_list()       { return m_chunk_list.get(); }
+inline ChunkSelector*          DownloadProtocol::chunk_selector()   { return m_chunk_selector.get(); }
+inline ChunkStatistics*        DownloadProtocol::chunk_statistics() { return m_chunk_statistics.get(); }
+inline ConnectionList*         DownloadProtocol::connection_list()  { return m_connection_list.get(); }
+inline int                     DownloadProtocol::connection_type() const { return m_connection_type; }
+inline auto*                   DownloadProtocol::peer_exchange()    { return m_peer_exchange.get(); }
 
 } // namespace torrent
 

@@ -5,7 +5,7 @@
 #include "data/file.h"
 #include "data/file_list.h"
 #include "data/transfer_list.h"
-#include "download/download_main.h"
+#include "download/download_protocol.h"
 #include "net/address_list.h"
 #include "peer/peer_info.h"
 #include "peer/peer_list.h"

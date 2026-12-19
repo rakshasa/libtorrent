@@ -17,7 +17,7 @@
 #include "manager.h"
 #include "data/chunk_list.h"
 #include "data/hash_queue.h"
-#include "data/hash_torrent.h"
+#include "data/hash_checker.h"
 #include "download/available_list.h"
 #include "download/download_core.h"
 #include "helpers/test_main_thread.h"
@@ -449,7 +449,7 @@ test_torrent::test_download_initial_hash_results() {
 }
 
 void
-test_torrent::test_download_main_callbacks() {
+test_torrent::test_download_protocol_callbacks() {
   char root_dir[] = "/tmp/libtorrent_partial_callbacks_XXXXXX";
   CPPUNIT_ASSERT(::mkdtemp(root_dir) != nullptr);
   const std::string data_path = std::string(root_dir) + "/main_callbacks";

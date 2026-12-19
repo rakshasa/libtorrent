@@ -52,7 +52,7 @@ class ConnectionList;
 class ConnectionManager;
 class DhtRouter;
 class DownloadInfo;
-class DownloadMain;
+class DownloadProtocol;
 class FileList;
 class FileManager;
 class File;

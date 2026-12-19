@@ -1,5 +1,5 @@
-#ifndef LIBTORRENT_DATA_HASH_TORRENT_H
-#define LIBTORRENT_DATA_HASH_TORRENT_H
+#ifndef LIBTORRENT_DATA_HASH_CHECKER_H
+#define LIBTORRENT_DATA_HASH_CHECKER_H
 
 #include <cinttypes>
 #include <functional>
@@ -16,7 +16,9 @@ class ChunkList;
 class HashQueue;
 namespace download { struct DownloadContext; }
 
-class HashTorrent {
+namespace data {
+
+class HashChecker {
 public:
   using Ranges = ext::ranges<uint32_t>;
 
@@ -24,8 +26,8 @@ public:
   using hash_done_type    = std::function<void(const ChunkHandle&, bool)>;
   using index_type        = std::function<void(uint32_t)>;
 
-  HashTorrent(ChunkList* c, HashQueue* hash_queue, const std::string& hashes, download::DownloadContext* context);
-  ~HashTorrent() { clear(); }
+  HashChecker(ChunkList* c, HashQueue* hash_queue, const std::string& hashes, download::DownloadContext* context);
+  ~HashChecker() { clear(); }
 
   bool                start(bool try_quick);
   void                clear();
@@ -76,6 +78,7 @@ private:
   system::SchedulerEntry m_delay_retry;
 };
 
+} // namespace data
 } // namespace torrent
 
 #endif

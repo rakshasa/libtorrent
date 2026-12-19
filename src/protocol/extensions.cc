@@ -7,7 +7,7 @@
 #include <limits>
 
 #include "manager.h"
-#include "download/download_main.h"
+#include "download/download_protocol.h"
 #include "download/download_core.h"
 #include "protocol/encryption_policy.h"
 #include "protocol/peer_connection_base.h"
@@ -61,7 +61,7 @@ const message_type message_keys[] = {
 ProtocolExtension::~ProtocolExtension() {
   // A teardown path that skips cleanup() must still release this
   // connection's share of the download's PEX count, or the count leaks and
-  // ~DownloadMain's size_pex assert kills the process on the next erase.
+  // ~DownloadProtocol's size_pex assert kills the process on the next erase.
   if (m_download != NULL && is_local_enabled(UT_PEX))
     unset_local_enabled(UT_PEX);
 

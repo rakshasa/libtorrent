@@ -8,7 +8,7 @@ class test_torrent : public test_fixture {
   CPPUNIT_TEST(test_download_internal_callbacks);
   CPPUNIT_TEST(test_download_close_cleanup);
   CPPUNIT_TEST(test_download_initial_hash_results);
-  CPPUNIT_TEST(test_download_main_callbacks);
+  CPPUNIT_TEST(test_download_protocol_callbacks);
   CPPUNIT_TEST(test_download_tracker_callbacks_cleanup);
   CPPUNIT_TEST(test_download_open_hash_ranges);
   CPPUNIT_TEST(test_download_open_file_flags);
@@ -44,7 +44,7 @@ public:
   void test_download_internal_callbacks();
   void test_download_close_cleanup();
   void test_download_initial_hash_results();
-  void test_download_main_callbacks();
+  void test_download_protocol_callbacks();
   void test_download_tracker_callbacks_cleanup();
   void test_download_open_hash_ranges();
   void test_download_open_file_flags();

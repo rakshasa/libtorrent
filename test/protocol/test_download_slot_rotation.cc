@@ -13,7 +13,7 @@
 
 #include "download/chunk_selector.h"
 #include "download/download_context.h"
-#include "download/download_main.h"
+#include "download/download_protocol.h"
 #include "net/throttle_list.h"
 #include "protocol/extensions.h"
 #include "protocol/peer_connection_base.h"
@@ -82,7 +82,7 @@ public:
 
 class leech_connection : public torrent::PeerConnection<torrent::download::Download::CONNECTION_LEECH> {
 public:
-  leech_connection(torrent::DownloadMain* download, int fd, bool pending_interest);
+  leech_connection(torrent::DownloadProtocol* download, int fd, bool pending_interest);
   ~leech_connection() override;
 
   torrent::protocol::StateDown& state();
@@ -91,7 +91,7 @@ private:
   torrent::ThrottleList m_throttle;
 };
 
-leech_connection::leech_connection(torrent::DownloadMain* download, int fd, bool pending_interest) {
+leech_connection::leech_connection(torrent::DownloadProtocol* download, int fd, bool pending_interest) {
   m_download   = download;
   m_extensions = new torrent::ProtocolExtension;
   m_up.protocol->set_throttle(&m_throttle);
@@ -525,7 +525,7 @@ test_download_slot_rotation::test_no_pieces_sends_not_interested() {
     CPPUNIT_ASSERT(::socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
 
     torrent::download::DownloadContext context;
-    torrent::DownloadMain download(&context);
+    torrent::DownloadProtocol download(&context);
     torrent::choke_group group;
     slot_entry entry;
     auto* queue = group.down_queue();

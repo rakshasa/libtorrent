@@ -5,7 +5,7 @@
 #include <cstring>
 #include <sstream>
 
-#include "download/download_main.h"
+#include "download/download_protocol.h"
 #include "download/peer_exchange.h"
 #include "protocol/extensions.h"
 #include "torrent/download_info.h"

@@ -66,7 +66,7 @@ public:
 
 protected:
   friend class torrent::download::Download;
-  friend class torrent::DownloadMain;
+  friend class torrent::DownloadProtocol;
   friend class torrent::download::DownloadCore;
   friend class Manager;
 
