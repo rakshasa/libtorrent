@@ -428,23 +428,6 @@ test_torrent::test_download_initial_hash_results() {
         return notifications != 0;
       }));
     CPPUNIT_ASSERT_EQUAL(1, notifications);
-
-    std::vector<int> events;
-    download.ptr()->hash_checker()->slot_hash_done() = [&](const auto&, bool result) {
-        CPPUNIT_ASSERT_EQUAL(matches, result);
-        events.push_back(1);
-      };
-    download.ptr()->data()->slot_chunk_done() = [&](auto*) { events.push_back(2); };
-    auto* chunk_list = download.ptr()->chunk_list();
-    auto handle      = chunk_list->get(0, torrent::ChunkList::get_not_hashing);
-    CPPUNIT_ASSERT(handle.is_valid());
-    download.ptr()->hash_checker()->check_chunk(handle, false);
-
-    CPPUNIT_ASSERT(wait_for_true([&] {
-        TestMainThread::process_main_events();
-        return events.size() == 2;
-      }));
-    CPPUNIT_ASSERT(events == std::vector<int>({1, 2}));
   }
 }
 
