@@ -5,6 +5,7 @@
 #include "tracker/tracker_dht.h"
 #include "tracker/tracker_worker.h"
 #include "torrent/runtime/network_manager.h"
+#include "torrent/runtime/runtime.h"
 
 namespace torrent::tracker {
 
@@ -66,6 +67,10 @@ Tracker::is_requesting_not_dht_scrape_disownable() const {
   auto lock_guard = m_worker->lock_guard();
 
   if (m_worker->type() == tracker_enum::TRACKER_DHT)
+    return false;
+
+  if (m_worker->type() == tracker_enum::TRACKER_UDP && runtime::is_quick_shutting_down() &&
+      m_worker->m_state.latest_event() != tracker::TrackerState::EVENT_STOPPED)
     return false;
 
   if (m_worker->m_state.latest_event() == tracker::TrackerState::EVENT_SCRAPE)
