@@ -1,4 +1,4 @@
-AC_INIT([[libtorrent]],[[0.16.30]],[[sundell.software@gmail.com]])
+AC_INIT([[libtorrent]],[[0.16.31]],[[sundell.software@gmail.com]])
 
 AC_CONFIG_HEADERS([config.h])
 AC_CONFIG_MACRO_DIRS([scripts])
@@ -8,10 +8,10 @@ LT_INIT([[disable-static]])
 
 # When releasing the first 1.x.y version, we need to start with 1.1.0 (or higher) as we've already
 # used 0.16.x.
-AC_DEFINE([[PEER_NAME]],    [["-lt101E-"]],   [[Identifier that is part of the default peer id.]])
-AC_DEFINE([[PEER_VERSION]], [["lt\x10\x1E"]], [[4 byte client and version identifier for DHT.]])
+AC_DEFINE([[PEER_NAME]],    [["-lt101F-"]],   [[Identifier that is part of the default peer id.]])
+AC_DEFINE([[PEER_VERSION]], [["lt\x10\x1F"]], [[4 byte client and version identifier for DHT.]])
 
-LIBTORRENT_CURRENT=60
+LIBTORRENT_CURRENT=61
 LIBTORRENT_REVISION=0
 LIBTORRENT_AGE=0
 
