@@ -70,9 +70,10 @@ ChunkList::clear() {
     clear_chunk(chunk, release_default);
   }
 
-  runtime::memory_manager()->release_sync_queue(m_queue.size(), m_chunk_size);
-
-  m_queue.clear();
+  if (!m_queue.empty()) {
+    runtime::memory_manager()->release_sync_queue(m_queue.size(), m_chunk_size);
+    m_queue.clear();
+  }
 
   if (std::any_of(begin(), end(), std::mem_fn(&ChunkListNode::chunk)))
     throw internal_error("ChunkList::clear() called but a node with a valid chunk was found.");
