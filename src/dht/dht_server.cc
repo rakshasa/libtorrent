@@ -103,6 +103,7 @@ DhtServer::reset_statistics() {
   m_queries_received = 0;
   m_queries_sent     = 0;
   m_queries_retried  = 0;
+  m_replies_sent     = 0;
   m_replies_received = 0;
   m_errors_received  = 0;
   m_errors_caught    = 0;
@@ -753,7 +754,7 @@ DhtServer::send_reply(const sockaddr* sa, DhtMessage& reply, unsigned int priori
       nullptr,
       [](auto, int, int) {},
       nullptr,
-      nullptr,
+      [this](auto, auto) { ++m_replies_sent; },
       priority
     });
 }

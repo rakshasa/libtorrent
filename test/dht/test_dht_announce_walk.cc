@@ -332,6 +332,7 @@ public:
   void cancel() { m_router->cancel_announce(walk_target(), std::weak_ptr<torrent::TrackerDht>()); }
   unsigned int queries_sent() const { return m_router->get_statistics().queries_sent; }
   unsigned int queries_retried() const { return m_router->get_statistics().queries_retried; }
+  unsigned int replies_sent() const { return m_router->get_statistics().replies_sent; }
   unsigned int replies_received() const { return m_router->get_statistics().replies_received; }
   void reset_statistics() { m_router->reset_statistics(); }
 
@@ -616,6 +617,7 @@ TestDhtAnnounceWalk::test_incoming_ping_after_invalid_datagram() {
   CPPUNIT_ASSERT_EQUAL(std::string("xy"), reply.get_key_string("t"));
   CPPUNIT_ASSERT_EQUAL(0u, walk.queries_sent());
   CPPUNIT_ASSERT_EQUAL(0u, walk.queries_retried());
+  CPPUNIT_ASSERT_EQUAL(1u, walk.replies_sent());
 
   for (auto seconds : {16, 31, 46}) {
     m_main_thread->test_add_cached_time(std::chrono::seconds(seconds));
@@ -632,6 +634,10 @@ TestDhtAnnounceWalk::test_incoming_ping_after_invalid_datagram() {
     torrent::object_read_bencode_c(buffer, buffer + size, &packet);
     CPPUNIT_ASSERT(packet.get_key_string("y") != "r" || packet.get_key_string("t") != "xy");
   }
+
+  CPPUNIT_ASSERT_EQUAL(1u, walk.replies_sent());
+  walk.reset_statistics();
+  CPPUNIT_ASSERT_EQUAL(0u, walk.replies_sent());
 }
 
 void
@@ -669,6 +675,7 @@ TestDhtAnnounceWalk::test_incoming_get_peers_without_nodes() {
   CPPUNIT_ASSERT_EQUAL(std::string("No peers nor nodes"), error.back().as_string());
   CPPUNIT_ASSERT_EQUAL(0u, walk.queries_sent());
   CPPUNIT_ASSERT_EQUAL(0u, walk.queries_retried());
+  CPPUNIT_ASSERT_EQUAL(1u, walk.replies_sent());
 
   Walk::pump({}, [] { return false; }, std::chrono::milliseconds(100));
   CPPUNIT_ASSERT_EQUAL(ssize_t{-1}, node.receive(buffer, sizeof(buffer)));
