@@ -39,6 +39,7 @@ public:
 
   unsigned int        queries_received() const           { return m_queries_received; }
   unsigned int        queries_sent() const               { return m_queries_sent; }
+  unsigned int        queries_retried() const            { return m_queries_retried; }
   unsigned int        replies_received() const           { return m_replies_received; }
   unsigned int        errors_received() const            { return m_errors_received; }
   unsigned int        errors_caught() const              { return m_errors_caught; }
@@ -145,6 +146,7 @@ private:
 
   unsigned int        m_queries_received{};
   unsigned int        m_queries_sent{};
+  unsigned int        m_queries_retried{};
   unsigned int        m_replies_received{};
   unsigned int        m_errors_received{};
   unsigned int        m_errors_caught{};

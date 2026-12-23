@@ -239,6 +239,7 @@ DhtController::get_statistics() {
     stats.cycle6            = stats6.cycle;
     stats.queries_received6 = stats6.queries_received;
     stats.queries_sent6     = stats6.queries_sent;
+    stats.queries_retried6  = stats6.queries_retried;
     stats.replies_received6 = stats6.replies_received;
     stats.num_nodes6        = stats6.num_nodes;
     stats.num_buckets6      = stats6.num_buckets;

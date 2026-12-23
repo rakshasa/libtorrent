@@ -102,6 +102,7 @@ void
 DhtServer::reset_statistics() {
   m_queries_received = 0;
   m_queries_sent     = 0;
+  m_queries_retried  = 0;
   m_replies_received = 0;
   m_errors_received  = 0;
   m_errors_caught    = 0;
@@ -722,8 +723,6 @@ DhtServer::create_error(const DhtMessage& req, const sockaddr* sa, int num, cons
   send_reply(sa, error, packet_prio_reply);
 }
 
-// TODO: Replies go through UdpRouter::connect() and are retried at 15s/30s as unsolicited
-// duplicates; master sent them once.
 void
 DhtServer::send_reply(const sockaddr* sa, DhtMessage& reply, unsigned int priority) {
   auto start_id = m_next_reply_id;
@@ -747,14 +746,14 @@ DhtServer::send_reply(const sockaddr* sa, DhtMessage& reply, unsigned int priori
 
   message->set_end_ptr(result.second);
 
-  m_udp_router.connect(m_next_reply_id, sa_copy(sa), dht::UdpRouter::connection_params{
+  m_udp_router.reply(m_next_reply_id, sa_copy(sa), dht::UdpRouter::connection_params{
       [message = std::move(message)](auto, auto& buffer) {
         buffer.write_range(message->begin(), message->end());
       },
       nullptr,
       [](auto, int, int) {},
       nullptr,
-      [this](auto) { m_queries_sent++; },
+      nullptr,
       priority
     });
 }
@@ -824,8 +823,11 @@ DhtServer::add_transaction(std::shared_ptr<DhtTransaction> transaction, unsigned
 
         return true;
       },
-      [this, itr](auto) {
-        ++m_queries_sent;
+      [this, itr](auto, unsigned int retry_count) {
+        if (retry_count == 0)
+          ++m_queries_sent;
+        else
+          ++m_queries_retried;
 
         itr->second->set_packet_sent();
       },

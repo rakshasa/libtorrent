@@ -46,6 +46,9 @@ public:
     unsigned int       num_buckets6{};
     unsigned int       num_peers6{};
     unsigned int       num_trackers6{};
+
+    unsigned int       queries_retried{};  // Retransmissions, excluded from queries_sent.
+    unsigned int       queries_retried6{}; // Retransmissions, excluded from queries_sent6.
   };
 
   DhtController();

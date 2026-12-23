@@ -385,6 +385,7 @@ DhtRouter::get_statistics() const {
 
   stats.queries_received = m_server.queries_received();
   stats.queries_sent     = m_server.queries_sent();
+  stats.queries_retried  = m_server.queries_retried();
   stats.replies_received = m_server.replies_received();
   stats.errors_received  = m_server.errors_received();
   stats.errors_caught    = m_server.errors_caught();
