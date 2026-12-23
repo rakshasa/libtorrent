@@ -64,6 +64,7 @@ public:
 
   void                clear();
   void                clear_stats();
+  void                cancel_pending_udp_requests();
 
   iterator            insert(const tracker::Tracker& tracker);
   bool                insert_url(unsigned int group, const std::string& url, bool extra_tracker = false);

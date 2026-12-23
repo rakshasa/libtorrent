@@ -37,6 +37,7 @@ protected:
 
   void                send_event(tracker::Tracker& tracker, TrackerParams params, tracker::TrackerState::event_enum new_event);
   void                send_scrape(tracker::Tracker& tracker, TrackerParams params);
+  void                cancel_pending_udp_request(tracker::Tracker& tracker);
 
   // Any thread:
 

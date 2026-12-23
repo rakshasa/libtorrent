@@ -108,6 +108,35 @@ Manager::send_scrape(tracker::Tracker& tracker, TrackerParams params) {
 }
 
 void
+Manager::cancel_pending_udp_request(tracker::Tracker& tracker) {
+  assert(std::this_thread::get_id() == main_thread::thread_id());
+
+  auto weak_ptr = tracker.get_weak_ptr();
+
+  tracker_thread::thread()->callback(
+    tracker.get_worker()->callback_id(),
+    [weak_ptr]() {
+      auto worker = weak_ptr.lock();
+
+      if (worker == nullptr || worker->type() != TRACKER_UDP)
+        return;
+
+      {
+        auto guard = worker->lock_guard();
+        const auto& state = worker->state();
+
+        if (state.latest_event() == tracker::TrackerState::EVENT_STOPPED || state.is_in_use())
+          return;
+
+        if (!state.is_requesting() && !state.is_starting_request())
+          return;
+      }
+
+      worker->close();
+    });
+}
+
+void
 Manager::add_event(std::weak_ptr<TrackerWorker> weak_ptr, std::weak_ptr<void> tl_keeper, std::function<void (Tracker&)>&& event) {
   auto tracker = tracker::Tracker::from_weak_ptr(weak_ptr);
 

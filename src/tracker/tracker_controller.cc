@@ -298,6 +298,9 @@ TrackerController::close() {
   m_flags &= ~(flag_requesting | flag_promiscuous_mode);
 
   this_thread::scheduler()->erase(&m_task_timeout);
+
+  if (runtime::is_quick_shutting_down())
+    m_tracker_list->cancel_pending_udp_requests();
 }
 
 void

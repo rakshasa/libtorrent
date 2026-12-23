@@ -8,6 +8,7 @@ class TestTrackerList : public TestFixtureWithMainNetTrackerThread {
   CPPUNIT_TEST(test_basic);
   CPPUNIT_TEST(test_enable);
   CPPUNIT_TEST(test_close);
+  CPPUNIT_TEST(test_cancel_pending_udp_requests);
 
   CPPUNIT_TEST(test_tracker_flags);
   CPPUNIT_TEST(test_find_url);
@@ -36,6 +37,7 @@ public:
   void test_basic();
   void test_enable();
   void test_close();
+  void test_cancel_pending_udp_requests();
 
   void test_tracker_flags();
   void test_find_url();
@@ -67,6 +69,7 @@ struct TestTrackerListWrapper {
   TestTrackerListWrapper(torrent::TrackerList* tracker_list) : m_tracker_list(tracker_list) {}
 
   void set_info(torrent::DownloadInfo* info) { m_tracker_list->set_info(info); }
+  void set_key(uint32_t key) { m_tracker_list->set_key(key); }
 
   torrent::TrackerList* m_tracker_list;
 };

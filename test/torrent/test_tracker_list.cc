@@ -3,7 +3,10 @@
 #include "test/torrent/test_tracker_list.h"
 
 #include <algorithm>
+#include <netinet/in.h>
 #include <string>
+#include <sys/socket.h>
+#include <unistd.h>
 
 #include "net/address_list.h"
 #include "torrent/utils/uri_parser.h"
@@ -103,6 +106,42 @@ TestTrackerList::test_close() {
   // CPPUNIT_ASSERT(!tracker_1.is_requesting());
   // CPPUNIT_ASSERT(!tracker_2.is_requesting());
   // CPPUNIT_ASSERT(tracker_3.is_requesting());
+}
+
+void
+TestTrackerList::test_cancel_pending_udp_requests() {
+  TRACKER_LIST_SETUP();
+
+  auto fd = ::socket(AF_INET, SOCK_DGRAM, 0);
+  CPPUNIT_ASSERT(fd != -1);
+
+  sockaddr_in address{};
+  address.sin_family      = AF_INET;
+  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+
+  CPPUNIT_ASSERT(::bind(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0);
+
+  socklen_t address_size = sizeof(address);
+  CPPUNIT_ASSERT(::getsockname(fd, reinterpret_cast<sockaddr*>(&address), &address_size) == 0);
+
+  TestTrackerListWrapper(&tracker_list).set_key(1);
+  auto url = "udp://127.0.0.1:" + std::to_string(ntohs(address.sin_port));
+
+  CPPUNIT_ASSERT(tracker_list.insert_url(0, url));
+
+  tracker_list.send_event(tracker_list.back(), torrent::tracker::TrackerState::EVENT_STARTED);
+  process_main_and_tracker(this);
+
+  CPPUNIT_ASSERT(tracker_list.back().is_requesting());
+
+  tracker_list.cancel_pending_udp_requests();
+  process_main_and_tracker(this);
+
+  CPPUNIT_ASSERT(!tracker_list.back().is_requesting());
+
+  tracker_list.clear();
+  std::this_thread::sleep_for(100ms);
+  ::close(fd);
 }
 
 // Test clear.

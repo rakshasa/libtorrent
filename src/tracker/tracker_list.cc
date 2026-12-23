@@ -102,6 +102,14 @@ TrackerList::clear_stats() {
 }
 
 void
+TrackerList::cancel_pending_udp_requests() {
+  for (auto& tracker : *this) {
+    if (tracker.type() == TRACKER_UDP)
+      tracker_thread::manager()->cancel_pending_udp_request(tracker);
+  }
+}
+
+void
 TrackerList::send_event(tracker::Tracker& tracker, tracker::TrackerState::event_enum event) {
   if (!tracker.is_valid())
     throw internal_error("TrackerList::send_event(...) tracker is invalid.");
