@@ -11,7 +11,7 @@ LT_INIT([[disable-static]])
 AC_DEFINE([[PEER_NAME]],    [["-lt101F-"]],   [[Identifier that is part of the default peer id.]])
 AC_DEFINE([[PEER_VERSION]], [["lt\x10\x1F"]], [[4 byte client and version identifier for DHT.]])
 
-LIBTORRENT_CURRENT=63
+LIBTORRENT_CURRENT=61
 LIBTORRENT_REVISION=0
 LIBTORRENT_AGE=0
 
