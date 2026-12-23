@@ -24,6 +24,7 @@ public:
     unsigned int       queries_received{};
     unsigned int       queries_sent{};
     unsigned int       queries_retried{}; // Excluded from queries_sent.
+    unsigned int       replies_sent{};    // Includes DHT error responses.
     unsigned int       replies_received{};
     unsigned int       errors_received{};
     unsigned int       errors_caught{};
