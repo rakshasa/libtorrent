@@ -152,6 +152,11 @@ TrackerHttp::update_requesting_state() {
     state().m_flags |= tracker::TrackerState::flag_requesting;
   else
     state().m_flags &= ~tracker::TrackerState::flag_requesting;
+
+  if (state().latest_event() == tracker::TrackerState::EVENT_STOPPED && m_data == nullptr)
+    state().m_flags |= tracker::TrackerState::flag_disownable;
+  else
+    state().m_flags &= ~tracker::TrackerState::flag_disownable;
 }
 
 void

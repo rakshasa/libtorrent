@@ -231,8 +231,10 @@ TrackerController::send_stop_event() {
   close();
 
   for (auto tracker : *m_tracker_list) {
-    if (!tracker.is_in_use())
+    if (!tracker.is_in_use()) {
+      tracker.set_disownable();
       continue;
+    }
 
     m_tracker_list->send_event(tracker, tracker::TrackerState::EVENT_STOPPED);
   }
