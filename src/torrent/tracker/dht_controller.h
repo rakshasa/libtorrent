@@ -16,13 +16,14 @@ namespace torrent::tracker {
 
 class LIBTORRENT_EXPORT DhtController {
 public:
-  struct statistics_type {
+  struct protocol_statistics_type {
     // Cycle; 0=inactive, 1=initial bootstrapping, 2 and up=normal operation
     unsigned int       cycle{};
 
     // DHT query statistics.
     unsigned int       queries_received{};
     unsigned int       queries_sent{};
+    unsigned int       queries_retried{}; // Excluded from queries_sent.
     unsigned int       replies_received{};
     unsigned int       errors_received{};
     unsigned int       errors_caught{};
@@ -35,20 +36,11 @@ public:
     unsigned int       num_peers{};
     unsigned int       max_peers{};
     unsigned int       num_trackers{};
+  };
 
-    // The IPv6 DHT (BEP 32); the fields above are the IPv4 DHT's, or the IPv6 one's when IPv4 is not running.
-    bool               active6{};
-    unsigned int       cycle6{};
-    unsigned int       queries_received6{};
-    unsigned int       queries_sent6{};
-    unsigned int       replies_received6{};
-    unsigned int       num_nodes6{};
-    unsigned int       num_buckets6{};
-    unsigned int       num_peers6{};
-    unsigned int       num_trackers6{};
-
-    unsigned int       queries_retried{};  // Retransmissions, excluded from queries_sent.
-    unsigned int       queries_retried6{}; // Retransmissions, excluded from queries_sent6.
+  struct statistics_type {
+    protocol_statistics_type v4{};
+    protocol_statistics_type v6{};
   };
 
   DhtController();

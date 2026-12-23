@@ -79,31 +79,31 @@ add_peer_node_and_count_queries_both(const sockaddr* sa, unsigned int expected_q
   if (expected_queries > 0) {
     wait_for_true([&] {
       auto current = dht->get_statistics();
-      return current.queries_sent + current.queries_sent6 >=
-             before.queries_sent + before.queries_sent6 + expected_queries;
+      return current.v4.queries_sent + current.v6.queries_sent >=
+             before.v4.queries_sent + before.v6.queries_sent + expected_queries;
     });
   }
 
   auto after = dht->get_statistics();
-  return {after.queries_sent - before.queries_sent, after.queries_sent6 - before.queries_sent6};
+  return {after.v4.queries_sent - before.v4.queries_sent, after.v6.queries_sent - before.v6.queries_sent};
 }
 
 unsigned int
 add_peer_node_and_count_queries(unsigned int expected_queries) {
   auto dht = torrent::runtime::network_manager()->dht_controller();
 
-  auto queries_sent = dht->get_statistics().queries_sent;
+  auto queries_sent = dht->get_statistics().v4.queries_sent;
   auto sa = torrent::sa_make_inet_h(INADDR_LOOPBACK, 0);
 
   torrent::runtime::network_manager()->dht_add_peer_node(sa.get(), 6881);
 
   if (expected_queries > 0) {
     wait_for_true([&] {
-      return dht->get_statistics().queries_sent >= queries_sent + expected_queries;
+      return dht->get_statistics().v4.queries_sent >= queries_sent + expected_queries;
     });
   }
 
-  return dht->get_statistics().queries_sent - queries_sent;
+  return dht->get_statistics().v4.queries_sent - queries_sent;
 }
 
 } // namespace
@@ -132,7 +132,7 @@ test_dht_controller::test_add_peer_node_while_bootstrapping() {
   dht->initialize(create_dht_cache(0));
 
   CPPUNIT_ASSERT(dht->start());
-  CPPUNIT_ASSERT_EQUAL(0u, dht->get_statistics().num_nodes);
+  CPPUNIT_ASSERT_EQUAL(0u, dht->get_statistics().v4.num_nodes);
   CPPUNIT_ASSERT(!dht->is_nodes_populated());
 
   CPPUNIT_ASSERT_EQUAL(1u, add_peer_node_and_count_queries(1));
@@ -145,7 +145,7 @@ test_dht_controller::test_add_peer_node_after_bootstrap() {
   dht->initialize(create_dht_cache(bootstrap_complete_nodes));
 
   CPPUNIT_ASSERT(dht->start());
-  CPPUNIT_ASSERT_EQUAL(bootstrap_complete_nodes, dht->get_statistics().num_nodes);
+  CPPUNIT_ASSERT_EQUAL(bootstrap_complete_nodes, dht->get_statistics().v4.num_nodes);
   CPPUNIT_ASSERT(dht->is_nodes_populated());
 
   CPPUNIT_ASSERT_EQUAL(0u, add_peer_node_and_count_queries(0));
@@ -187,9 +187,9 @@ test_dht_controller::test_inet6_router_starts_beside_inet() {
   CPPUNIT_ASSERT(dht->is_active());
 
   auto stats = dht->get_statistics();
-  CPPUNIT_ASSERT(stats.cycle >= 1);
-  CPPUNIT_ASSERT(stats.active6);
-  CPPUNIT_ASSERT_EQUAL(0u, stats.num_nodes6);
+  CPPUNIT_ASSERT(stats.v4.cycle >= 1);
+  CPPUNIT_ASSERT(stats.v6.cycle >= 1);
+  CPPUNIT_ASSERT_EQUAL(0u, stats.v6.num_nodes);
 }
 
 void
@@ -220,17 +220,18 @@ test_dht_controller::test_inet6_only_start_and_restart() {
   dht->initialize(create_dht_cache(0));
   CPPUNIT_ASSERT(dht->start());
   CPPUNIT_ASSERT(dht->is_active());
-  CPPUNIT_ASSERT(dht->get_statistics().active6);
+  CPPUNIT_ASSERT(dht->get_statistics().v6.cycle >= 1);
+  CPPUNIT_ASSERT_EQUAL(0u, dht->get_statistics().v4.cycle);
   CPPUNIT_ASSERT_EQUAL(dht_port, dht->port());
   CPPUNIT_ASSERT(dht->start());
-  CPPUNIT_ASSERT(dht->get_statistics().active6);
+  CPPUNIT_ASSERT(dht->get_statistics().v6.cycle >= 1);
 
   dht->stop();
   CPPUNIT_ASSERT(!dht->is_active());
   CPPUNIT_ASSERT_EQUAL(uint16_t{0}, dht->port());
   CPPUNIT_ASSERT(dht->start());
   CPPUNIT_ASSERT(dht->is_active());
-  CPPUNIT_ASSERT(dht->get_statistics().active6);
+  CPPUNIT_ASSERT(dht->get_statistics().v6.cycle >= 1);
 
   dht->stop();
   config->set_block_ipv4(false);
@@ -269,8 +270,8 @@ test_dht_controller::test_repeated_start() {
 
   CPPUNIT_ASSERT(dht->is_active());
   CPPUNIT_ASSERT_EQUAL(dht_port, dht->port());
-  CPPUNIT_ASSERT_EQUAL(before.cycle, after.cycle);
-  CPPUNIT_ASSERT_EQUAL(before.active6, after.active6);
+  CPPUNIT_ASSERT_EQUAL(before.v4.cycle, after.v4.cycle);
+  CPPUNIT_ASSERT_EQUAL(before.v6.cycle, after.v6.cycle);
 }
 
 void
@@ -333,8 +334,8 @@ test_dht_controller::test_inet6_blocked_keeps_inet6_router_stopped() {
   auto stats = dht->get_statistics();
   torrent::runtime::network_config()->set_block_ipv6(false);
 
-  CPPUNIT_ASSERT(!stats.active6);
-  CPPUNIT_ASSERT(stats.cycle >= 1);
+  CPPUNIT_ASSERT_EQUAL(0u, stats.v6.cycle);
+  CPPUNIT_ASSERT(stats.v4.cycle >= 1);
 }
 
 void
@@ -364,8 +365,8 @@ test_dht_controller::test_cache_keeps_inet6_nodes() {
   dht->initialize(cache);
 
   auto stats = dht->get_statistics();
-  CPPUNIT_ASSERT_EQUAL(2u, stats.num_nodes);
-  CPPUNIT_ASSERT_EQUAL(3u, stats.num_nodes6);
+  CPPUNIT_ASSERT_EQUAL(2u, stats.v4.num_nodes);
+  CPPUNIT_ASSERT_EQUAL(3u, stats.v6.num_nodes);
 
   auto out = torrent::Object::create_map();
   dht->store_cache(&out);
