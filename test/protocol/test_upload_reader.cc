@@ -35,6 +35,20 @@ create_chunk_not_in_memory([[maybe_unused]] uint32_t index, [[maybe_unused]] int
   return chunk;
 }
 
+// Some systems can't tell which pages are in memory, or have no way to wait for them. The reader has
+// blocks sent at once there, which leaves nothing to test.
+bool
+can_wait_for_memory() {
+  auto chunk = std::unique_ptr<torrent::Chunk>(create_chunk_not_in_memory(0, 0));
+
+  if (chunk->is_incore(0, chunk_size))
+    return false;
+
+  torrent::MemoryChunk::read_into_memory(chunk->front().chunk().begin(), chunk_size);
+
+  return chunk->is_incore(0, chunk_size);
+}
+
 } // namespace
 
 void
@@ -116,6 +130,9 @@ TestUploadReader::is_chunk_mapped(uint32_t chunk_index) {
 
 void
 TestUploadReader::test_waits_for_block_not_in_memory() {
+  if (!can_wait_for_memory())
+    return;
+
   request_blocks(3, 5, 4);
 
   CPPUNIT_ASSERT(!is_next_block_ready());
@@ -151,6 +168,9 @@ TestUploadReader::test_block_in_memory_is_ready_at_once() {
 
 void
 TestUploadReader::test_asking_again_does_not_read_again() {
+  if (!can_wait_for_memory())
+    return;
+
   request_blocks(3, 0, 4);
 
   CPPUNIT_ASSERT(!is_next_block_ready());
@@ -167,6 +187,9 @@ TestUploadReader::test_asking_again_does_not_read_again() {
 
 void
 TestUploadReader::test_reads_more_than_requested() {
+  if (!can_wait_for_memory())
+    return;
+
   auto max_read_length = torrent::UploadReader::max_read_length;
 
   request_blocks(3, 0, 1);
@@ -193,6 +216,9 @@ TestUploadReader::test_reads_more_than_requested() {
 
 void
 TestUploadReader::test_clear_while_reading() {
+  if (!can_wait_for_memory())
+    return;
+
   request_blocks(3, 0, 200);
   request_blocks(4, 0, 200);
 
@@ -211,6 +237,9 @@ TestUploadReader::test_clear_while_reading() {
 
 void
 TestUploadReader::test_cancelled_block_makes_way_for_next() {
+  if (!can_wait_for_memory())
+    return;
+
   request_blocks(3, 0, 1);
   request_blocks(7, 0, 1);
 
@@ -225,6 +254,9 @@ TestUploadReader::test_cancelled_block_makes_way_for_next() {
 
 void
 TestUploadReader::test_next_read_starts_before_it_is_needed() {
+  if (!can_wait_for_memory())
+    return;
+
   request_blocks(3, 0, 3 * blocks_per_read);
 
   for (uint32_t i = 0; i < blocks_per_read; i++)
@@ -241,6 +273,9 @@ TestUploadReader::test_next_read_starts_before_it_is_needed() {
 
 void
 TestUploadReader::test_requests_alternating_between_chunks() {
+  if (!can_wait_for_memory())
+    return;
+
   for (uint32_t i = 0; i < 32; i++) {
     request_blocks(3, i, 1);
     request_blocks(4, i, 1);
@@ -255,6 +290,9 @@ TestUploadReader::test_requests_alternating_between_chunks() {
 
 void
 TestUploadReader::test_limits_what_is_read_ahead() {
+  if (!can_wait_for_memory())
+    return;
+
   auto max_bytes = torrent::UploadReader::max_requested_bytes_ahead;
 
   request_blocks(3, 0, blocks_per_chunk);
@@ -304,6 +342,9 @@ TestUploadReader::test_keeps_memory_for_downloads() {
 
 void
 TestUploadReader::test_reads_dropped_block_again() {
+  if (!can_wait_for_memory())
+    return;
+
   request_blocks(3, 0, 4);
   send_next_block();
 
