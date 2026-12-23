@@ -553,6 +553,7 @@ PeerConnection<type>::fill_write_buffer() {
 
     if (m_up.is_choked()) {
       m_up.protocol->throttle()->erase(m_peer_chunks.upload_throttle());
+      m_upload_reader.clear();
       up_chunk_release();
 
       m_peer_chunks.upload_queue()->clear();
@@ -616,7 +617,8 @@ PeerConnection<type>::fill_write_buffer() {
       !m_up.is_choked() &&
       !m_peer_chunks.upload_queue()->empty() &&
       m_up.protocol->can_write_piece() &&
-      (type != download::Download::CONNECTION_INITIAL_SEED || should_upload())) {
+      (type != download::Download::CONNECTION_INITIAL_SEED || should_upload()) &&
+      m_upload_reader.is_next_block_ready(*m_peer_chunks.upload_queue())) {
     write_prepare_piece();
   }
 
