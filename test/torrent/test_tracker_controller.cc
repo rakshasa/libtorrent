@@ -169,6 +169,60 @@ TestTrackerController::test_download_lifecycle() {
 }
 
 void
+TestTrackerController::test_send_stop_disowns_unused() {
+  TRACKER_CONTROLLER_SETUP();
+  TRACKER_INSERT(0, unused);
+  TRACKER_INSERT(1, used);
+
+  tracker_controller.enable();
+  TrackerTest::test_worker(used)->set_success(1);
+  tracker_list.send_event(unused, torrent::tracker::TrackerState::EVENT_STARTED);
+  tracker_list.send_event(used, torrent::tracker::TrackerState::EVENT_STARTED);
+  process_main_and_tracker(this);
+
+  tracker_controller.send_stop_event();
+  process_main_and_tracker(this);
+
+  CPPUNIT_ASSERT(unused.is_requesting());
+  CPPUNIT_ASSERT(unused.is_disownable());
+  CPPUNIT_ASSERT(!unused.is_requesting_not_dht_scrape_disownable());
+  CPPUNIT_ASSERT(used.is_requesting());
+  CPPUNIT_ASSERT(!used.is_disownable());
+  CPPUNIT_ASSERT(used.state().latest_event() == torrent::tracker::TrackerState::EVENT_STOPPED);
+
+  tracker_list.send_event(unused, torrent::tracker::TrackerState::EVENT_COMPLETED);
+  CPPUNIT_ASSERT(!unused.is_disownable());
+  process_main_and_tracker(this);
+  CPPUNIT_ASSERT(!unused.is_disownable());
+
+  TrackerTest::test_worker(unused)->trigger_success();
+  TrackerTest::test_worker(used)->trigger_success();
+  tracker_controller.disable();
+  tracker_list.clear();
+}
+
+void
+TestTrackerController::test_send_stop_disowns_disabled() {
+  TRACKER_CONTROLLER_SETUP();
+  TRACKER_INSERT(0, tracker);
+
+  tracker_controller.enable();
+  tracker_list.send_event(tracker, torrent::tracker::TrackerState::EVENT_STARTED);
+  process_main_and_tracker(this);
+  tracker.disable();
+
+  tracker_controller.send_stop_event();
+
+  CPPUNIT_ASSERT(tracker.is_requesting());
+  CPPUNIT_ASSERT(tracker.is_disownable());
+  CPPUNIT_ASSERT(!tracker_list.has_active_not_dht_scrape_disownable());
+
+  TrackerTest::test_worker(tracker)->trigger_success();
+  tracker_controller.disable();
+  tracker_list.clear();
+}
+
+void
 TestTrackerController::test_enable() {
   TRACKER_CONTROLLER_SETUP();
 

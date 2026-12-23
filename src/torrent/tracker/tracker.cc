@@ -115,6 +115,13 @@ Tracker::is_disownable() const {
   return m_worker->m_state.is_disownable();
 }
 
+void
+Tracker::set_disownable() {
+  auto lock_guard = m_worker->lock_guard();
+
+  m_worker->m_state.m_flags |= TrackerState::flag_disownable;
+}
+
 bool
 Tracker::can_request_state() const {
   auto lock_guard = m_worker->lock_guard();

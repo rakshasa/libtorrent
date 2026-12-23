@@ -31,6 +31,7 @@ public:
   bool                is_usable() const;
   bool                is_scrapable() const;
   bool                is_disownable() const;
+  void                set_disownable();
 
   bool                can_request_state() const;
 

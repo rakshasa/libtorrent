@@ -17,6 +17,7 @@ namespace tracker {
 
 class TrackerState;
 class TrackerUdp;
+class Manager;
 
 struct TrackerParams {
   int32_t  numwant{-1};
@@ -104,6 +105,7 @@ public:
 
 protected:
   friend class TrackerUdp;
+  friend class Manager;
   friend class torrent::TrackerDht;
   friend class torrent::TrackerHttp;
   friend class torrent::TrackerList;

@@ -159,8 +159,6 @@ TrackerUdp::update_requesting_state() {
 
   if (state().latest_event() == tracker::TrackerState::EVENT_STOPPED && (m_disownable || m_inet_state.packet_sent || m_inet6_state.packet_sent))
     state().m_flags |= tracker::TrackerState::flag_disownable;
-  else
-    state().m_flags &= ~tracker::TrackerState::flag_disownable;
 }
 
 tracker::UdpRouter*

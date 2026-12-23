@@ -219,6 +219,11 @@ TrackerController::send_stop_event() {
 
   m_flags &= ~mask_send;
 
+  for (auto tracker : *m_tracker_list) {
+    if (!tracker.is_in_use())
+      tracker.set_disownable();
+  }
+
   if (!(m_flags & flag_active) || !m_tracker_list->has_usable()) {
     LT_LOG_TRACKER_EVENTS("sending stop event : skipped stopped event as no tracker needs it", 0);
     return;
@@ -298,9 +303,6 @@ TrackerController::close() {
   m_flags &= ~(flag_requesting | flag_promiscuous_mode);
 
   this_thread::scheduler()->erase(&m_task_timeout);
-
-  if (runtime::is_quick_shutting_down())
-    m_tracker_list->cancel_pending_udp_requests();
 }
 
 void

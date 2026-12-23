@@ -17,6 +17,8 @@ class TestTrackerController : public TestFixtureWithMainAndTrackerThread {
 
   CPPUNIT_TEST(test_send_start);
   CPPUNIT_TEST(test_send_stop_normal);
+  CPPUNIT_TEST(test_send_stop_disowns_unused);
+  CPPUNIT_TEST(test_send_stop_disowns_disabled);
   CPPUNIT_TEST(test_send_completed_normal);
   CPPUNIT_TEST(test_send_completed_no_success);
   CPPUNIT_TEST(test_send_completed_queued);
@@ -52,6 +54,8 @@ public:
 
   void test_send_start();
   void test_send_stop_normal();
+  void test_send_stop_disowns_unused();
+  void test_send_stop_disowns_disabled();
   void test_send_completed_normal();
   void test_send_completed_no_success();
   void test_send_completed_queued();
