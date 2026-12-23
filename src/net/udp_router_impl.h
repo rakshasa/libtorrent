@@ -150,7 +150,7 @@ UdpRouterBase<Info>::updated_network_config(int family) {
 
 template <typename Info>
 void
-UdpRouterBase<Info>::connect_address(key_type id, c_sa_shared_ptr address, connection_params params) {
+UdpRouterBase<Info>::connect_address(key_type id, c_sa_shared_ptr address, connection_params params, bool one_shot) {
   if (!is_open())
     return;
 
@@ -159,6 +159,7 @@ UdpRouterBase<Info>::connect_address(key_type id, c_sa_shared_ptr address, conne
 
   auto itr = connect_unsafe(id, std::move(address), params);
 
+  itr->second.one_shot = one_shot;
   try_write_with_queues(itr->first, &itr->second);
 }
 
@@ -495,7 +496,10 @@ UdpRouterBase<Info>::try_write_with_queues(key_type id, connection_info* info) {
   if (err != 0)
     return false;
 
-  queue_timeout(id, info);
+  if (info->one_shot)
+    disconnect_unsafe(m_connections.find(id));
+  else
+    queue_timeout(id, info);
 
   return true;
 }
@@ -546,7 +550,7 @@ UdpRouterBase<Info>::try_write(key_type id, connection_info* info) {
   }
 
   if (info->packet_sent)
-    info->packet_sent(id);
+    info->packet_sent(id, info->retry_count);
 
   return 0;
 }
@@ -777,7 +781,11 @@ UdpRouterBase<Info>::event_write() {
     m_write_queue.pop_front(bucket);
 
     info->queue_ptr = nullptr;
-    queue_timeout(id, info);
+
+    if (info->one_shot)
+      disconnect_unsafe(m_connections.find(id));
+    else
+      queue_timeout(id, info);
   }
 
   if (m_write_queue.empty())
