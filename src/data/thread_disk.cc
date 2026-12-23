@@ -5,6 +5,7 @@
 #include <cassert>
 
 #include "thread_main.h"
+#include "data/chunk_read_queue.h"
 #include "data/hash_check_queue.h"
 #include "data/hash_queue.h"
 #include "torrent/exceptions.h"
@@ -44,6 +45,7 @@ ThreadDisk::create_thread() {
   m_thread_disk = new ThreadDisk;
 
   m_thread_disk->m_hash_check_queue = std::make_unique<HashCheckQueue>();
+  m_thread_disk->m_chunk_read_queue = std::make_unique<ChunkReadQueue>();
 }
 
 void

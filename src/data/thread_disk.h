@@ -8,6 +8,7 @@
 
 namespace torrent {
 
+class ChunkReadQueue;
 class HashCheckQueue;
 
 class LIBTORRENT_EXPORT ThreadDisk : public system::Thread {
@@ -25,6 +26,9 @@ public:
 
   HashCheckQueue*    hash_check_queue()    { return m_hash_check_queue.get(); }
 
+  // Runs on threads of its own, a hash check of a large chunk would keep peers waiting.
+  ChunkReadQueue*    chunk_read_queue()    { return m_chunk_read_queue.get(); }
+
 private:
   ThreadDisk() = default;
 
@@ -34,6 +38,7 @@ private:
   static ThreadDisk*              m_thread_disk;
 
   std::unique_ptr<HashCheckQueue> m_hash_check_queue;
+  std::unique_ptr<ChunkReadQueue> m_chunk_read_queue;
 };
 
 } // namespace torrent
