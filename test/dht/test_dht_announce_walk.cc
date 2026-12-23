@@ -21,6 +21,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "dht/dht_bucket.h"
@@ -41,6 +42,7 @@
 #include "torrent/utils/functional.h"
 #include "tracker/tracker_dht.h"
 #include "tracker/udp_router.h"
+#include "test/helpers/mock_function.h"
 
 CPPUNIT_TEST_SUITE_REGISTRATION(TestDhtAnnounceWalk);
 
@@ -49,7 +51,40 @@ CPPUNIT_TEST_SUITE_REGISTRATION(TestDhtAnnounceWalk);
 
 namespace {
 
-constexpr uint16_t dht_port = 43841;
+uint16_t dht_port{};
+
+void
+start_with_ephemeral_port(const std::function<void()>& start) {
+  uint16_t port{};
+  auto thread_id = std::this_thread::get_id();
+
+  mock_redirect(torrent::fd__bind, std::function<int(int, const sockaddr*, socklen_t)>(
+    [&](int fd, const sockaddr* address, socklen_t length) {
+      int result = ::bind(fd, address, length);
+
+      if (result == 0 && std::this_thread::get_id() == thread_id &&
+          address->sa_family == AF_INET && torrent::sa_port(address) == 0) {
+        sockaddr_in bound{};
+        socklen_t bound_length = sizeof(bound);
+
+        if (::getsockname(fd, reinterpret_cast<sockaddr*>(&bound), &bound_length) != 0)
+          throw std::runtime_error("Could not read the DHT socket port");
+
+        port = ntohs(bound.sin_port);
+      }
+
+      return result;
+    }));
+
+  torrent::utils::scope_guard restore_bind([] {
+    mock_redirect(torrent::fd__bind, std::function<int(int, const sockaddr*, socklen_t)>(
+      [](int fd, const sockaddr* address, socklen_t length) { return ::bind(fd, address, length); }));
+  });
+
+  start();
+  CPPUNIT_ASSERT(port != 0);
+  dht_port = port;
+}
 
 class TestTrackerUdpRouter : public torrent::tracker::UdpRouter {
 public:
@@ -64,6 +99,7 @@ public:
 
   void enqueue(key_type key, torrent::c_sa_shared_ptr address, connection_params params);
   void write_queued();
+  bool refresh_socket_address();
 };
 
 void
@@ -75,6 +111,11 @@ TestDhtUdpRouter::enqueue(key_type key, torrent::c_sa_shared_ptr address, connec
 void
 TestDhtUdpRouter::write_queued() {
   event_write();
+}
+
+bool
+TestDhtUdpRouter::refresh_socket_address() {
+  return update_socket_address();
 }
 
 torrent::HashString
@@ -281,7 +322,7 @@ public:
     }
 
     m_router = std::make_unique<torrent::DhtRouter>(torrent::runtime::network_manager()->dht_controller(), cache);
-    m_router->start(dht_port);
+    start_with_ephemeral_port([&] { m_router->start(0); });
   }
 
   ~Walk() { m_router->stop(); }
@@ -408,6 +449,22 @@ TestDhtAnnounceWalk::test_empty_announce_reports_primary_failure() {
   auto failures = empty_announce_failures(true);
   CPPUNIT_ASSERT_EQUAL(size_t{1}, failures.size());
   CPPUNIT_ASSERT_EQUAL(std::string("No DHT nodes available for peer search."), failures.front());
+}
+
+void
+TestDhtAnnounceWalk::test_walk_avoids_fixed_port() {
+  int fd = ::socket(AF_INET, SOCK_DGRAM, 0);
+  CPPUNIT_ASSERT(fd != -1);
+  torrent::utils::scope_guard close_socket([&] { ::close(fd); });
+  sockaddr_in address{};
+  address.sin_family = AF_INET;
+  address.sin_addr.s_addr = htonl(INADDR_ANY);
+  address.sin_port = htons(43841);
+
+  int result = ::bind(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address));
+  CPPUNIT_ASSERT(result == 0 || errno == EADDRINUSE);
+  Walk walk({});
+  CPPUNIT_ASSERT(dht_port != 43841);
 }
 
 void
@@ -1056,14 +1113,17 @@ TestDhtAnnounceWalk::test_udp_router_network_config() {
 
   unsigned int dht_cancellations = 0;
   unsigned int tracker_failures = 0;
-  torrent::dht::UdpRouter dht_router;
+  TestDhtUdpRouter dht_router;
   torrent::tracker::UdpRouter tracker_router;
   torrent::utils::scope_guard close_routers([&] { dht_router.close(); tracker_router.close(); });
 
-  dht_router.open(AF_INET, dht_port);
+  dht_router.open(AF_INET, 0);
   tracker_router.open(AF_INET);
   CPPUNIT_ASSERT(dht_router.is_open());
   CPPUNIT_ASSERT(tracker_router.is_open());
+  CPPUNIT_ASSERT(dht_router.refresh_socket_address());
+  auto port = torrent::sa_port(dht_router.socket_address());
+  CPPUNIT_ASSERT(port != 0);
 
   auto address = torrent::sa_make_inet_h(INADDR_LOOPBACK, node.port());
   auto key = torrent::DhtTransaction::key(address.get(), 1);
@@ -1088,7 +1148,7 @@ TestDhtAnnounceWalk::test_udp_router_network_config() {
 
   CPPUNIT_ASSERT(dht_router.is_open());
   CPPUNIT_ASSERT(tracker_router.is_open());
-  CPPUNIT_ASSERT_EQUAL(dht_port, torrent::sa_port(dht_router.socket_address()));
+  CPPUNIT_ASSERT_EQUAL(port, torrent::sa_port(dht_router.socket_address()));
   CPPUNIT_ASSERT_EQUAL(std::string("127.0.0.1"), torrent::sa_addr_str(dht_router.socket_address()));
   CPPUNIT_ASSERT_EQUAL(std::string("127.0.0.1"), torrent::sa_addr_str(tracker_router.socket_address()));
   CPPUNIT_ASSERT_EQUAL(1u, dht_cancellations);
@@ -1291,7 +1351,7 @@ TestDhtAnnounceWalk::test_sent_transaction_timeout_marks_node_inactive() {
 
   torrent::DhtRouter router(torrent::runtime::network_manager()->dht_controller(), cache);
   torrent::DhtServer server(&router);
-  server.start(dht_port);
+  start_with_ephemeral_port([&] { server.start(0); });
   auto address = torrent::sa_make_inet_h(INADDR_LOOPBACK, node.port());
 
   server.ping(node.id(), address.get());
