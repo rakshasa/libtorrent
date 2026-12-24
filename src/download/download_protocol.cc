@@ -16,6 +16,7 @@
 #include "download/download_context.h"
 #include "download/download_core.h"
 #include "download/peer_exchange.h"
+#include "download/piece_layers.h"
 #include "download/stall_watch.h"
 #include "protocol/handshake_manager.h"
 #include "protocol/initial_seed.h"
@@ -587,6 +588,11 @@ DownloadProtocol::receive_tracker_request() {
   }
 
   m_tracker_controller.start_requesting();
+}
+
+void
+DownloadProtocol::set_piece_layers(std::unique_ptr<PieceLayers> layers) {
+  m_piece_layers = std::move(layers);
 }
 
 void

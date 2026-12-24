@@ -161,6 +161,7 @@ private:
 
   bool                m_is_open{};
   bool                m_is_multi_file{};
+  bool                m_has_gaps{};
 
   uint64_t            m_torrent_size{0};
   uint32_t            m_chunk_size{0};

@@ -11,6 +11,8 @@ class test_file_list : public test_fixture {
   CPPUNIT_TEST(test_chunk_request_size_skips_padding_blocks);
   CPPUNIT_TEST(test_chunk_request_size_only_padding);
 
+  CPPUNIT_TEST(test_split_chunk_aligned);
+
   CPPUNIT_TEST_SUITE_END();
 
 public:
@@ -21,4 +23,6 @@ public:
   void test_chunk_request_size_without_padding();
   void test_chunk_request_size_skips_padding_blocks();
   void test_chunk_request_size_only_padding();
+
+  void test_split_chunk_aligned();
 };

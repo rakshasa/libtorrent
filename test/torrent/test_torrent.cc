@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <functional>
+#include <limits>
 #include <memory>
 #include <set>
 #include <utility>
@@ -12,6 +14,7 @@
 #include <netinet/in.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "manager.h"
@@ -41,6 +44,7 @@
 #include "torrent/tracker/tracker.h"
 #include "torrent/utils/functional.h"
 #include "torrent/utils/resume.h"
+#include "torrent/utils/string_manip.h"
 #include "tracker/tracker_list.h"
 
 CPPUNIT_TEST_SUITE_NAMED_REGISTRATION(test_torrent, "torrent");
@@ -77,6 +81,56 @@ create_meta_download(const std::string& name, const std::string& hash) {
   info.insert_key("meta_download", int64_t{1});
   info.insert_key("name", name);
   info.insert_key("pieces", hash);
+  return object;
+}
+
+std::string
+from_hex(const std::string& hex) {
+  std::string result;
+
+  for (size_t i = 0; i < hex.size(); i += 2)
+    result.push_back(static_cast<char>(std::stoi(hex.substr(i, 2), nullptr, 16)));
+
+  return result;
+}
+
+// The hashes are from the reference creator of BEP 52. The files are filled with their own name:
+//
+// v2/a    empty
+// v2/b/c  20000 bytes, a part of one piece
+// v2/b/d  70000 bytes, three pieces
+std::unique_ptr<torrent::Object>
+create_v2_metafile() {
+  auto create_file = [](int64_t length, const std::string& pieces_root) {
+      auto  node       = torrent::Object::create_map();
+      auto& properties = node.insert_key("", torrent::Object::create_map());
+      properties.insert_key("length", length);
+
+      if (length != 0)
+        properties.insert_key("pieces root", from_hex(pieces_root));
+
+      return node;
+    };
+
+  const std::string root_d = "3fd62380e0d374c1b4b391984eb6f539be020422a74991bc11ef51db1439e275";
+
+  auto  object    = std::make_unique<torrent::Object>(torrent::Object::create_map());
+  auto& info      = object->insert_key("info", torrent::Object::create_map());
+  auto& file_tree = info.insert_key("file tree", torrent::Object::create_map());
+  file_tree.insert_key("a", create_file(0, ""));
+
+  auto& directory = file_tree.insert_key("b", torrent::Object::create_map());
+  directory.insert_key("c", create_file(20000, "fab9886f2a960f8c0d5b00b0f5511dcd3ab91684e2e81d30eba845b00e9f4059"));
+  directory.insert_key("d", create_file(70000, root_d));
+
+  info.insert_key("meta version", int64_t{2});
+  info.insert_key("name", std::string("v2"));
+  info.insert_key("piece length", int64_t{32768});
+
+  object->insert_key("piece layers", torrent::Object::create_map())
+    .insert_key(from_hex(root_d), from_hex("ff415fe762d3aa88f9a7dc2552b9d33f13cc09cefaec182b5a8aad679f75f846"
+                                           "ff415fe762d3aa88f9a7dc2552b9d33f13cc09cefaec182b5a8aad679f75f846"
+                                           "efd18e38bffd74becadda84a04abe16d64ced8884f24214282a11ce0faf42c6b"));
   return object;
 }
 
@@ -1186,4 +1240,106 @@ test_torrent::test_padding_files_with_same_path() {
   // Those of other files are still refused.
   CPPUNIT_ASSERT_THROW(downloads()->add_new(create_padded("data", "a"), 0), torrent::input_error);
   CPPUNIT_ASSERT_THROW(downloads()->add_new(create_padded(".pad", "1"), 0), torrent::input_error);
+}
+
+void
+test_torrent::test_v2_download_files() {
+  scoped_download added{downloads()->add_new(create_v2_metafile(), 0)};
+  const auto* file_list = added.download.file_list();
+
+  // The SHA-256 info hash, truncated to 20 bytes.
+  CPPUNIT_ASSERT_EQUAL(std::string("B9332536455F59C7B7DF78433FFD234FD81CA6C9"),
+                       torrent::utils::transform_to_hex_str(added.download.info()->hash().str()));
+
+  CPPUNIT_ASSERT(file_list->is_multi_file());
+  CPPUNIT_ASSERT_EQUAL(std::string("./v2"), file_list->root_dir());
+  CPPUNIT_ASSERT_EQUAL(size_t{3}, file_list->size_files());
+  CPPUNIT_ASSERT_EQUAL(uint32_t{4}, file_list->size_chunks());
+
+  CPPUNIT_ASSERT_EQUAL(std::string("/a"), file_list->at(0)->path()->as_string());
+  CPPUNIT_ASSERT_EQUAL(std::string("/b/c"), file_list->at(1)->path()->as_string());
+  CPPUNIT_ASSERT_EQUAL(std::string("/b/d"), file_list->at(2)->path()->as_string());
+
+  // Each file starts at a chunk boundary.
+  CPPUNIT_ASSERT_EQUAL(uint64_t{0}, file_list->at(1)->offset());
+  CPPUNIT_ASSERT_EQUAL(uint64_t{32768}, file_list->at(2)->offset());
+
+  CPPUNIT_ASSERT_EQUAL(uint32_t{20000}, file_list->chunk_index_size(0));
+  CPPUNIT_ASSERT_EQUAL(uint32_t{32768}, file_list->chunk_index_size(1));
+  CPPUNIT_ASSERT_EQUAL(uint32_t{32768}, file_list->chunk_index_size(2));
+  CPPUNIT_ASSERT_EQUAL(uint32_t{4464}, file_list->chunk_index_size(3));
+}
+
+void
+test_torrent::test_v2_download_invalid() {
+  using torrent::Object;
+
+  auto file_d = [](Object& object) -> Object& {
+      return object.get_key("info").get_key("file tree").get_key("b").get_key("d").get_key("");
+    };
+
+  std::vector<std::function<void(Object&)>> changes{
+    [](Object& object) { object.get_key("info").get_key("meta version") = int64_t{3}; },
+    [](Object& object) { object.get_key("info").get_key("piece length") = int64_t{8192}; },
+    [](Object& object) { object.get_key("info").get_key("piece length") = int64_t{40000}; },
+    [](Object& object) { object.get_key("info").get_key("file tree") = Object::create_map(); },
+    [](Object& object) { object.get_key("info").get_key("file tree").insert_key("..", Object::create_map()).insert_key("", Object::create_map()).insert_key("length", int64_t{0}); },
+    [](Object& object) { object.get_key("info").get_key("file tree").get_key("a").insert_key("e", Object::create_map()); },
+    [&](Object& object) { file_d(object).get_key("length") = int64_t{-1}; },
+    [&](Object& object) { file_d(object).get_key("length") = std::numeric_limits<int64_t>::max(); },
+    [&](Object& object) { file_d(object).get_key("length") = int64_t{70000 + 32768}; },
+    [&](Object& object) { file_d(object).get_key("length") = int64_t{32768} << 21; object.erase_key("piece layers"); },
+    [&](Object& object) { file_d(object).get_key("pieces root") = std::string(20, '\x01'); },
+    [&](Object& object) { file_d(object).get_key("pieces root") = std::string(32, '\x01'); },
+    [&](Object& object) { file_d(object).insert_key("attr", std::string("p")); },
+    [](Object& object) { object.erase_key("piece layers"); },
+    [](Object& object) { object.get_key("piece layers").as_map().begin()->second.as_string().back() ^= 1; },
+  };
+
+  for (size_t i = 0; i < changes.size(); i++) {
+    auto object = create_v2_metafile();
+    changes[i](*object);
+    CPPUNIT_ASSERT_THROW_MESSAGE("change " + std::to_string(i), downloads()->add_new(std::move(object), 0), torrent::input_error);
+  }
+}
+
+void
+test_torrent::test_v2_download_initial_hash_results() {
+  char root_dir[] = "/tmp/libtorrent_v2_hash_results_XXXXXX";
+  CPPUNIT_ASSERT(::mkdtemp(root_dir) != nullptr);
+  const std::string root = root_dir;
+  auto cleanup = torrent::utils::scope_guard([&] {
+      for (const auto* name : {"/a", "/b/c", "/b/d"})
+        std::remove((root + name).c_str());
+
+      ::rmdir((root + "/b").c_str());
+      ::rmdir(root_dir);
+    });
+
+  CPPUNIT_ASSERT(::mkdir((root + "/b").c_str(), 0700) == 0);
+  std::ofstream(root + "/a");
+
+  for (bool matches : {true, false}) {
+    std::ofstream(root + "/b/c") << std::string(20000, 'c');
+    std::ofstream(root + "/b/d") << std::string(69999, 'd') << (matches ? 'd' : 'x');
+
+    scoped_download added{downloads()->add_new(create_v2_metafile(), 0)};
+    auto& download = added.download;
+    bool  is_checked{};
+
+    download.ptr()->data()->slot_initial_hash() = [&] { is_checked = true; };
+    download.file_list()->set_root_dir(root);
+    download.open();
+    download.hash_check(false);
+
+    CPPUNIT_ASSERT(wait_for_true([&] {
+        TestMainThread::process_main_events();
+        return is_checked;
+      }));
+
+    const auto* bitfield = download.file_list()->bitfield();
+    CPPUNIT_ASSERT_EQUAL(uint32_t(matches ? 4 : 3), download.file_list()->completed_chunks());
+    CPPUNIT_ASSERT_EQUAL(matches, bitfield->get(3));
+    CPPUNIT_ASSERT_EQUAL(matches, download.file_list()->is_done());
+  }
 }

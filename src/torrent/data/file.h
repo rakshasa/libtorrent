@@ -23,6 +23,7 @@ public:
   static constexpr int flag_prioritize_last    = (1 << 6);
 
   static constexpr int flag_attr_padding       = (1 << 7);
+  static constexpr int flag_chunk_aligned      = (1 << 8); // Starts at a chunk boundary, with a gap after the previous file.
 
   File() =default;
   ~File();
@@ -142,7 +143,7 @@ File::is_valid_position(uint64_t p) const {
 
 inline void
 File::set_flags(int flags) {
-  set_flags_protected(flags & (flag_create_queued | flag_resize_queued | flag_fallocate | flag_prioritize_first | flag_prioritize_last | flag_attr_padding));
+  set_flags_protected(flags & (flag_create_queued | flag_resize_queued | flag_fallocate | flag_prioritize_first | flag_prioritize_last | flag_attr_padding | flag_chunk_aligned));
 }
 
 inline void

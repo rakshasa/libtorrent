@@ -146,6 +146,18 @@ FileList::left_bytes() const {
 
 uint32_t
 FileList::chunk_index_size(uint32_t index) const {
+  if (m_has_gaps) {
+    // The chunk ends with the last file that starts in it, or fills it.
+    uint64_t position = chunk_index_position(index);
+    auto     itr      = std::partition_point(begin(), end(), [end = position + chunk_size()](const auto& file) { return file->offset() < end; });
+
+    if (itr == begin())
+      throw internal_error("FileList::chunk_index_size() could not find a file for the chunk.", data()->hash());
+
+    const auto& file = *std::prev(itr);
+    return std::min<uint64_t>(file->offset() + file->size_bytes() - position, chunk_size());
+  }
+
   if (index + 1 != size_chunks() || size_bytes() % chunk_size() == 0)
     return chunk_size();
   else
@@ -269,6 +281,11 @@ FileList::split(iterator position, split_type* first, split_type* last) {
 
   while (first != last) {
     auto new_file = std::make_unique<File>();
+
+    if ((std::get<2>(*first) & File::flag_chunk_aligned) && offset % m_chunk_size != 0) {
+      offset    += m_chunk_size - offset % m_chunk_size;
+      m_has_gaps = true;
+    }
 
     new_file->set_offset(offset);
     new_file->set_size_bytes(std::get<0>(*first));

@@ -8,6 +8,7 @@
 #include "data/socket_file.h"
 #include "torrent/data/file.h"
 #include "torrent/data/file_list.h"
+#include "torrent/data/piece.h"
 #include "torrent/exceptions.h"
 #include "torrent/path.h"
 #include "manager.h"
@@ -130,4 +131,41 @@ test_file_list::test_chunk_request_size_only_padding() {
 
   CPPUNIT_ASSERT_EQUAL(chunk_size, file_list.chunk_request_size(1, block_size));
   CPPUNIT_ASSERT_EQUAL(chunk_size, file_list.chunk_request_size(2, block_size));
+}
+
+// The layout of a BEP 52 torrent without padding files.
+void
+test_file_list::test_split_chunk_aligned() {
+  constexpr int aligned = torrent::File::flag_chunk_aligned;
+
+  std::vector<torrent::FileList::split_type> split_list{
+    {chunk_size + 100, torrent::Path(), aligned},
+    {0, torrent::Path(), 0},
+    {500, torrent::Path(), aligned},
+    {chunk_size, torrent::Path(), aligned},
+    {0, torrent::Path(), 0},
+    {block_size + 1, torrent::Path(), aligned},
+    {0, torrent::Path(), 0},
+  };
+
+  accessible_file_list file_list;
+  file_list.initialize(uint64_t{4} * chunk_size + block_size + 1, chunk_size);
+  file_list.split(file_list.begin(), &*split_list.begin(), &*split_list.end());
+
+  std::vector<uint64_t> offsets;
+  std::vector<uint32_t> sizes;
+
+  for (const auto& file : file_list)
+    offsets.push_back(file->offset());
+
+  for (uint32_t index = 0; index < file_list.size_chunks(); index++) {
+    sizes.push_back(file_list.chunk_index_size(index));
+    CPPUNIT_ASSERT_EQUAL(sizes.back(), file_list.chunk_request_size(index, block_size));
+  }
+
+  CPPUNIT_ASSERT((offsets == std::vector<uint64_t>{0, chunk_size + 100, 2 * chunk_size, 3 * chunk_size, 4 * chunk_size, 4 * chunk_size, 4 * chunk_size + block_size + 1}));
+  CPPUNIT_ASSERT((sizes == std::vector<uint32_t>{chunk_size, 100, 500, chunk_size, block_size + 1}));
+
+  CPPUNIT_ASSERT(file_list.is_valid_piece(torrent::Piece(1, 0, 100)));
+  CPPUNIT_ASSERT(!file_list.is_valid_piece(torrent::Piece(1, 0, 101)));
 }

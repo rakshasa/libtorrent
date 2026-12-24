@@ -3,6 +3,7 @@
 #include "download/download_constructor.h"
 
 #include <algorithm>
+#include <bit>
 #include <cstring>
 #include <limits>
 #include <map>
@@ -10,6 +11,7 @@
 
 #include "manager.h"
 #include "download/download_core.h"
+#include "download/piece_layers.h"
 #include "torrent/download_info.h"
 #include "torrent/exceptions.h"
 #include "torrent/data/file.h"
@@ -21,6 +23,8 @@
 namespace torrent {
 
 namespace {
+
+constexpr uint64_t max_chunks_v2 = 1 << 21;
 
 std::string
 sanitize_file_name(std::string name, const char* context) {
@@ -60,6 +64,67 @@ any_of_shared_prefix(const std::vector<FileList::split_type>& split_list) {
   return std::adjacent_find(sorted_paths.begin(), sorted_paths.end(), &Path::is_prefix) != sorted_paths.end();
 }
 
+// A torrent with only the BEP 52 keys. A hybrid torrent also has the SHA-1 pieces, and is loaded using them.
+bool
+is_v2_only(const Object& info) {
+  return info.has_key("file tree") && !info.has_key("pieces");
+}
+
+struct file_tree_entry {
+  Path         path;
+  uint64_t     length;
+  Sha256Digest pieces_root;
+};
+
+file_tree_entry
+read_file_tree_entry(const Object& file, const Path& path) {
+  file_tree_entry entry{path, 0, {}};
+  int64_t length = file.get_key_value("length");
+
+  if (length < 0)
+    throw input_error("Bad torrent file, invalid length for file.");
+
+  if (file.has_key_string("attr") && file.get_key_string("attr").find('p') != std::string::npos)
+    throw input_error("Bad torrent file, dict-key \"file tree\" contains a padding file.");
+
+  if (length != 0) {
+    const auto& pieces_root = file.get_key_string("pieces root");
+
+    if (pieces_root.size() != entry.pieces_root.size())
+      throw input_error("Bad torrent file, invalid \"pieces root\" for file.");
+
+    std::copy(pieces_root.begin(), pieces_root.end(), entry.pieces_root.begin());
+  }
+
+  entry.length = length;
+  return entry;
+}
+
+// The depth of the tree is limited by the bencode parser.
+void
+read_file_tree(const Object& tree, const Path& parent, std::vector<file_tree_entry>& entries) {
+  for (const auto& [name, node] : tree.as_map()) {
+    auto sanitized_name = sanitize_file_name(name, "a path in dict-key \"file tree\"");
+
+    if (!Path::is_valid_component(sanitized_name))
+      throw input_error("Bad torrent file, a path in dict-key \"file tree\" contains invalid characters or is empty.");
+
+    Path path = parent;
+    path.push_back_component(sanitized_name);
+
+    // An empty name marks the properties of a file.
+    if (!node.has_key("")) {
+      read_file_tree(node, path, entries);
+      continue;
+    }
+
+    if (node.as_map().size() != 1)
+      throw input_error("Bad torrent file, a path in dict-key \"file tree\" is both a file and a directory.");
+
+    entries.push_back(read_file_tree_entry(node.get_key(""), path));
+  }
+}
+
 } // namespace
 
 void
@@ -79,6 +144,9 @@ DownloadConstructor::initialize(Object& b, bool is_session) {
 
   parse_name(b.get_key("info"));
   parse_info(b.get_key("info"));
+
+  if (m_download->main()->piece_layers() != nullptr)
+    parse_piece_layers(b);
 }
 
 void
@@ -143,6 +211,9 @@ DownloadConstructor::parse_info(const Object& b) {
 
     chunkSize = piece_length;
   }
+
+  if (is_v2_only(b))
+    return parse_info_v2(b, chunkSize);
 
   if (b.has_key("length")) {
     parse_single_file(b, chunkSize);
@@ -296,6 +367,86 @@ DownloadConstructor::parse_multi_files(const Object& b, uint32_t chunk_size) {
   file_list->initialize(torrent_size, chunk_size);
   file_list->split(file_list->begin(), &*split_list.begin(), &*split_list.end());
   file_list->update_paths(file_list->begin(), file_list->end());
+}
+
+void
+DownloadConstructor::parse_info_v2(const Object& b, uint32_t chunk_size) {
+  if (b.get_key_value("meta version") != 2)
+    throw input_error("Torrent has an unsupported \"meta version\".");
+
+  if (chunk_size < merkle_block_size || !std::has_single_bit(chunk_size))
+    throw input_error("Torrent has an invalid \"piece length\".");
+
+  std::vector<file_tree_entry> entries;
+  read_file_tree(b.get_key("file tree"), Path(), entries);
+
+  uint64_t torrent_size{};
+
+  std::vector<FileList::split_type> split_list;
+  split_list.reserve(entries.size());
+
+  for (const auto& entry : entries) {
+    int flags{};
+
+    // No chunk has data from more than one file.
+    if (entry.length != 0) {
+      torrent_size = (torrent_size + chunk_size - 1) / chunk_size * chunk_size;
+      flags        = File::flag_chunk_aligned;
+    }
+
+    if (entry.length > std::numeric_limits<int64_t>::max() - chunk_size - torrent_size)
+      throw input_error("Bad torrent file, invalid length for file.");
+
+    torrent_size += entry.length;
+    split_list.emplace_back(entry.length, entry.path, flags);
+  }
+
+  if (torrent_size == 0)
+    throw input_error("Torrent has zero length.");
+
+  // Unlike in v1 torrents the info dictionary does not grow with the number of chunks.
+  if (torrent_size / chunk_size >= max_chunks_v2)
+    throw input_error("Torrent has too many chunks.");
+
+  if (any_of_shared_prefix(split_list))
+    throw input_error("Bad torrent file, a file path is a duplicate or the prefix of another.");
+
+  FileList* file_list = m_download->main()->file_list();
+  file_list->set_multi_file(entries.size() != 1 || entries.front().path.size() != 1);
+
+  file_list->initialize(torrent_size, chunk_size);
+  file_list->split(file_list->begin(), &*split_list.begin(), &*split_list.end());
+  file_list->update_paths(file_list->begin(), file_list->end());
+
+  if (file_list->is_multi_file())
+    file_list->set_root_dir("./" + sanitize_file_name(m_download->info()->name().str(), "dict-key \"name\" or \"name.utf-8\""));
+
+  auto piece_layers = std::make_unique<PieceLayers>(chunk_size);
+
+  for (size_t i = 0; i < entries.size(); i++) {
+    if (entries[i].length != 0)
+      piece_layers->insert(entries[i].pieces_root, file_list->at(i)->range_first(), entries[i].length);
+  }
+
+  m_download->main()->set_piece_layers(std::move(piece_layers));
+}
+
+// The layers are not a part of the info dictionary, so they are verified against the roots of the files.
+void
+DownloadConstructor::parse_piece_layers(const Object& b) {
+  auto*       piece_layers = m_download->main()->piece_layers();
+  const auto& files        = piece_layers->files();
+
+  for (size_t i = 0; i < files.size(); i++) {
+    if (files[i].has_layer())
+      continue;
+
+    const auto& layers = b.get_key("piece layers");
+    std::string root(files[i].root.data(), files[i].root.size());
+
+    if (!layers.has_key_string(root) || !piece_layers->set_layer(i, layers.get_key_string(root)))
+      throw input_error("Torrent has a missing or invalid \"piece layers\" entry.");
+  }
 }
 
 Path
