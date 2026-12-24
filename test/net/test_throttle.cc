@@ -10,12 +10,12 @@
 
 CPPUNIT_TEST_SUITE_NAMED_REGISTRATION(test_throttle, "net");
 
-// A peer that has something to send after five quiet seconds, with a limit of 4 MiB/s: each tenth of a second lets a tenth
-// of a second's worth through, the first one too. A limit that hands out its quota once a second sends 4 MiB in one
-// burst instead.
+// A peer that has something to send after five quiet seconds, with a limit of 4 MiB/s: each 20 ms lets 20 ms' worth through,
+// the first ones too. A limit that hands out its quota once a second sends 4 MiB in one burst instead.
 void
 test_throttle::test_quota_is_spread_over_the_second() {
   constexpr uint32_t max_rate = 4 << 20;
+  constexpr int      turns    = 250;
 
   m_main_thread->test_set_cached_time(0s);
 
@@ -30,8 +30,8 @@ test_throttle::test_quota_is_spread_over_the_second() {
 
   throttle->set_max_rate(max_rate);
 
-  for (int tenth = 0; tenth != 50; ++tenth) {
-    m_main_thread->test_add_cached_time(100ms);
+  for (int turn = 0; turn != turns; ++turn) {
+    m_main_thread->test_add_cached_time(20ms);
     m_main_thread->test_process_events_without_cached_time();
   }
 
@@ -40,8 +40,8 @@ test_throttle::test_quota_is_spread_over_the_second() {
   uint32_t largest_burst{};
   uint32_t total{};
 
-  for (int tenth = 0; tenth != 50; ++tenth) {
-    m_main_thread->test_add_cached_time(100ms);
+  for (int turn = 0; turn != turns; ++turn) {
+    m_main_thread->test_add_cached_time(20ms);
     m_main_thread->test_process_events_without_cached_time();
 
     uint32_t sent{};
@@ -62,7 +62,7 @@ test_throttle::test_quota_is_spread_over_the_second() {
     total += sent;
   }
 
-  CPPUNIT_ASSERT(largest_burst <= max_rate / 5);
+  CPPUNIT_ASSERT(largest_burst <= max_rate / 25);
   CPPUNIT_ASSERT(total >= max_rate / 10 * 48 && total <= max_rate / 10 * 52);
 
   list->erase(&node);
