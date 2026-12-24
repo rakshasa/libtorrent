@@ -9,6 +9,7 @@
 #include "data/chunk_list.h"
 #include "download/chunk_statistics.h"
 #include "download/download_protocol.h"
+#include "download/layer_requests.h"
 #include "download/peer_exchange.h"
 #include "download/piece_layers.h"
 #include "protocol/encryption_info.h"
@@ -145,6 +146,9 @@ PeerConnectionBase::cleanup() {
 
   // TODO: Verify that transfer counter gets modified by this...
   m_request_list.clear();
+
+  for (const auto& request : m_sent_hash_requests)
+    m_download->layer_requests()->cancel(request);
 
   up_chunk_release();
   down_chunk_release();
@@ -682,6 +686,39 @@ PeerConnectionBase::down_extension() {
   return m_extensions->is_complete();
 }
 
+// Returns true when all the hashes have been received.
+bool
+PeerConnectionBase::down_hashes() {
+  auto*        buffer = m_down.protocol->buffer();
+  char*        hashes = m_hashes.front().data();
+  const size_t size   = m_hashes.size() * sizeof(Sha256Digest);
+
+  auto buffered = std::min<size_t>(size - m_hashes_position, buffer->remaining());
+
+  std::memcpy(hashes + m_hashes_position, buffer->position(), buffered);
+  buffer->consume(buffered);
+  m_hashes_position += buffered;
+
+  if (m_hashes_position != size) {
+    auto length = read_stream_throws(hashes + m_hashes_position, size - m_hashes_position);
+    m_down.protocol->throttle()->node_used_unthrottled(length);
+
+    if (is_encrypted())
+      m_encryption.decrypt(hashes + m_hashes_position, length);
+
+    m_hashes_position += length;
+  }
+
+  if (m_hashes_position != size)
+    return false;
+
+  m_sent_hash_requests.erase(std::find(m_sent_hash_requests.begin(), m_sent_hash_requests.end(), m_hashes_request));
+  m_download->layer_requests()->received(m_hashes_request, m_hashes);
+
+  write_insert_poll_safe();
+  return true;
+}
+
 inline uint32_t
 PeerConnectionBase::up_chunk_encrypt(uint32_t quota) {
   if (m_encrypt_buffer == nullptr)
@@ -864,6 +901,49 @@ PeerConnectionBase::read_hash_request(uint32_t length) {
 
   m_hash_requests.push_back(m_down.protocol->read_hash_request());
   write_insert_poll_safe();
+  return true;
+}
+
+// The hashes don't fit in the buffer, so down_hashes() reads them once the start of the message has been received.
+bool
+PeerConnectionBase::read_hashes(uint32_t length) {
+  if (!m_down.protocol->can_read_hash_request_body())
+    return false;
+
+  m_hashes_request = m_down.protocol->read_hash_request();
+
+  if (std::find(m_sent_hash_requests.begin(), m_sent_hash_requests.end(), m_hashes_request) == m_sent_hash_requests.end())
+    throw communication_error("Received hashes that were not requested.");
+
+  auto size = LayerRequests::answer_size(m_hashes_request);
+
+  if (length != 1 + ProtocolBase::sizeof_hash_request_body + size * sizeof(Sha256Digest))
+    throw communication_error("Received a hashes message with an invalid length.");
+
+  m_hashes.resize(size);
+  m_hashes_position = 0;
+  return true;
+}
+
+bool
+PeerConnectionBase::read_hash_reject(uint32_t length) {
+  if (length != 1 + ProtocolBase::sizeof_hash_request_body)
+    throw communication_error("Received a hash reject with an invalid length.");
+
+  if (!m_down.protocol->can_read_hash_request_body())
+    return false;
+
+  auto request = m_down.protocol->read_hash_request();
+  auto itr     = std::find(m_sent_hash_requests.begin(), m_sent_hash_requests.end(), request);
+
+  if (itr == m_sent_hash_requests.end())
+    throw communication_error("Received a hash reject without a request.");
+
+  m_sent_hash_requests.erase(itr);
+  m_time_hash_reject = this_thread::cached_time();
+
+  m_download->layer_requests()->cancel(request);
+  m_download->send_layer_requests();
   return true;
 }
 
@@ -1051,6 +1131,27 @@ PeerConnectionBase::send_pending_hashes() {
   }
 
   return false;
+}
+
+void
+PeerConnectionBase::send_hash_requests() {
+  auto* layer_requests = m_download->layer_requests();
+
+  if (layer_requests == nullptr || layer_requests->empty())
+    return;
+
+  if (m_time_hash_reject != std::chrono::microseconds{} && this_thread::cached_time() - m_time_hash_reject < hash_reject_delay)
+    return;
+
+  while (m_sent_hash_requests.size() < max_sent_hash_requests && m_up.protocol->can_write_hash_message()) {
+    auto request = layer_requests->next(*m_peer_chunks.bitfield());
+
+    if (!request)
+      return;
+
+    m_up.protocol->write_hash_message(ProtocolBase::HASH_REQUEST, *request, 0);
+    m_sent_hash_requests.push_back(*request);
+  }
 }
 
 void

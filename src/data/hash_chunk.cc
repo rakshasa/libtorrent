@@ -17,15 +17,16 @@ HashChunk::set_chunk(ChunkHandle h) {
 
 std::string
 HashChunk::final() {
-  if (auto* merkle_hash = std::get_if<MerkleHash>(&m_hash)) {
-    auto root = merkle_hash->final();
-    return std::string(root.data(), root.size());
+  if (auto* sha1 = std::get_if<Sha1>(&m_hash)) {
+    std::string hash(HashString::size_data, '\0');
+    sha1->final_c(hash.data());
+    return hash;
   }
 
-  std::string hash(HashString::size_data, '\0');
-  std::get<Sha1>(m_hash).final_c(hash.data());
+  auto* sha256 = std::get_if<Sha256>(&m_hash);
+  auto  digest = sha256 != nullptr ? sha256->final() : std::get<MerkleHash>(m_hash).final();
 
-  return hash;
+  return std::string(digest.data(), digest.size());
 }
 
 bool

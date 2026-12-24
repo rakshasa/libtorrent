@@ -21,6 +21,7 @@
 #include "torrent/utils/log.h"
 #include "tracker/tracker_list.h"
 #include "utils/sha1.h"
+#include "utils/sha256.h"
 
 namespace torrent::download {
 
@@ -65,6 +66,9 @@ DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_
 
   // Hash cleanup must be registered before storage sync and protocol close.
   m_hash_checker = std::make_unique<data::HashChecker>(m_main->chunk_list(), hash_queue(), m_hash, m_main->piece_layers(), &m_context);
+
+  if (info()->is_meta_download() && m_hash.size() == sizeof(Sha256Digest))
+    m_hash_checker->set_sha256();
 
   // Connect various signals and slots.
   m_hash_checker->slot_hash_done()       = [main = m_main.get()](const auto& h, bool matches) { main->receive_chunk_hash_done(h, matches); };

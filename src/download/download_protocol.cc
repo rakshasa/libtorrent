@@ -15,6 +15,7 @@
 #include "download/chunk_statistics.h"
 #include "download/download_context.h"
 #include "download/download_core.h"
+#include "download/layer_requests.h"
 #include "download/peer_exchange.h"
 #include "download/piece_layers.h"
 #include "download/stall_watch.h"
@@ -79,6 +80,7 @@ DownloadProtocol::DownloadProtocol(download::DownloadContext* context)
         return;
 
       update_idle_peers();
+      send_layer_requests();
     });
   m_peer_exchange = std::make_unique<download::PeerExchange>(context, info(), connection_list(), peer_list());
 
@@ -358,6 +360,7 @@ DownloadProtocol::receive_initial_hash(data::HashChecker* hash_checker, HashQueu
       throw internal_error("DownloadProtocol::receive_initial_hash() found a chunk in the HashQueue.");
 
     chunk_selector()->initialize(chunk_statistics());
+    request_missing_layers();
     receive_update_priorities();
   }
 
@@ -455,6 +458,57 @@ DownloadProtocol::receive_update_priorities() {
     main_thread::replace_callback(m_callback_partial_state, [this] { file_list()->mutable_data()->call_partially_done(); });
   else
     main_thread::replace_callback(m_callback_partial_state, [this] { file_list()->mutable_data()->call_partially_restarted(); });
+}
+
+// The chunks of a file can't be verified without its piece layer, so they are kept from the chunk selector until then.
+void
+DownloadProtocol::request_missing_layers() {
+  m_layer_requests = nullptr;
+
+  if (m_piece_layers == nullptr || m_piece_layers->is_complete())
+    return;
+
+  const auto* untouched = file_list()->mutable_data()->untouched_bitfield();
+
+  for (const auto& file : m_piece_layers->files()) {
+    if (file.has_layer())
+      continue;
+
+    for (uint32_t i = file.first_chunk; i < file.first_chunk + file.size_chunks; i++) {
+      if (untouched->get(i))
+        chunk_selector()->using_index(i);
+    }
+  }
+
+  m_layer_requests = std::make_unique<LayerRequests>(m_piece_layers.get(), [this](const auto& file) {
+      receive_piece_layer(file.first_chunk, file.first_chunk + file.size_chunks);
+    });
+}
+
+// The connections take the requests that are not waiting for an answer from another peer.
+void
+DownloadProtocol::send_layer_requests() {
+  if (m_layer_requests == nullptr || m_layer_requests->empty())
+    return;
+
+  for (const auto& peer : *connection_list())
+    peer->m_ptr()->write_insert_poll_safe();
+}
+
+void
+DownloadProtocol::receive_piece_layer(uint32_t first_chunk, uint32_t last_chunk) {
+  LT_LOG_DEBUG("received piece layer : chunks:%" PRIu32 "-%" PRIu32, first_chunk, last_chunk);
+
+  for (uint32_t i = first_chunk; i < last_chunk; i++) {
+    if (!file_list()->bitfield()->get(i))
+      chunk_selector()->not_using_index(i);
+  }
+
+  // The new chunks can be of a file that is not wanted, or be the only ones left.
+  chunk_selector()->update_priorities();
+
+  for (const auto& peer : *connection_list())
+    peer->m_ptr()->update_interested();
 }
 
 void

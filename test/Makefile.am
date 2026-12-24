@@ -68,6 +68,8 @@ LibTorrent_Test_Protocol_SOURCES = $(LibTorrent_Test_Common) \
 	protocol/test_extensions.h \
 	protocol/test_hash_requests.cc \
 	protocol/test_hash_requests.h \
+	protocol/test_layer_requests.cc \
+	protocol/test_layer_requests.h \
 	protocol/test_pex_added6.cc \
 	protocol/test_pex_added6.h \
 	protocol/test_idle_peers.cc \

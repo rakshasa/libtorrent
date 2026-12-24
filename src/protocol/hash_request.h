@@ -20,6 +20,8 @@ struct HashRequest {
   uint32_t            index{};
   uint32_t            length{};
   uint32_t            proof_layers{};
+
+  bool operator==(const HashRequest&) const = default;
 };
 
 } // namespace torrent

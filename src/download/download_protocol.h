@@ -31,6 +31,7 @@ class DownloadInfo;
 namespace download { struct DownloadContext; }
 class ThrottleList;
 class InitialSeeding;
+class LayerRequests;
 class PieceLayers;
 class StallWatch;
 namespace download { class PeerExchange; }
@@ -83,6 +84,10 @@ public:
   PieceLayers*        piece_layers()                             { return m_piece_layers.get(); }
   void                set_piece_layers(std::unique_ptr<PieceLayers> layers);
 
+  // Set when some of the piece layers must be fetched from peers.
+  LayerRequests*      layer_requests()                           { return m_layer_requests.get(); }
+  void                send_layer_requests();
+
   PeerList*           peer_list()                                { return &m_peer_list; }
   auto*               peer_exchange();
 
@@ -117,6 +122,7 @@ public:
   void                receive_chunk_hash_succeeded(const ChunkHandle& handle);
   void                receive_corrupt_chunk(PeerInfo* peerInfo);
   void                receive_update_priorities();
+  void                receive_piece_layer(uint32_t first_chunk, uint32_t last_chunk);
 
   void                receive_storage_error(const std::string& str);
   void                receive_tracker_success();
@@ -127,6 +133,8 @@ public:
   auto&               callback_disconnect_peers() { return m_callback_disconnect_peers; }
 
 private:
+  void                request_missing_layers();
+
   download::DownloadContext* m_context;
 
   std::unique_ptr<DownloadInfo> m_info;
@@ -141,6 +149,7 @@ private:
 
   FileList                         m_file_list;
   std::unique_ptr<PieceLayers>     m_piece_layers;
+  std::unique_ptr<LayerRequests>   m_layer_requests;
   std::unique_ptr<ChunkList>       m_chunk_list;
   std::unique_ptr<ChunkSelector>   m_chunk_selector;
   std::unique_ptr<ChunkStatistics> m_chunk_statistics;

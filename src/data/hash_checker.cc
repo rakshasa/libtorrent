@@ -137,14 +137,19 @@ HashChecker::check_chunk(ChunkHandle handle, bool hashing) {
 
   if (m_piece_layers != nullptr)
     hash_type = MerkleHash(m_piece_layers->chunk_height(index));
+  else if (m_sha256)
+    hash_type = Sha256();
 
   m_hash_queue->push_back(new_handle, m_chunk_list->data(), [this](auto h, auto hash) { receive_hash_done(h, hash); }, std::move(hash_type));
 }
 
 bool
 HashChecker::is_matching(uint32_t index, const char* hash) const {
-  if (m_piece_layers == nullptr)
-    return std::memcmp(hash, m_hashes.data() + 20 * index, 20) == 0;
+  if (m_piece_layers == nullptr) {
+    size_t size = m_sha256 ? sizeof(Sha256Digest) : HashString::size_data;
+
+    return std::memcmp(hash, m_hashes.data() + size * index, size) == 0;
+  }
 
   const char* chunk_hash = m_piece_layers->chunk_hash(index);
 

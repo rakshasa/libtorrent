@@ -11,6 +11,7 @@
 #include "torrent/exceptions.h"
 #include "utils/merkle.h"
 #include "utils/sha1.h"
+#include "utils/sha256.h"
 
 namespace torrent {
 
@@ -20,8 +21,8 @@ namespace torrent {
 
 class ChunkListNode;
 
-// The hash used for a chunk, either SHA-1 or a BEP 52 merkle tree.
-using ChunkHash = std::variant<Sha1, MerkleHash>;
+// The hash used for a chunk. BEP 52 has a merkle tree for the files, and a plain SHA-256 hash for the metadata.
+using ChunkHash = std::variant<Sha1, Sha256, MerkleHash>;
 
 class HashChunk {
 public:
@@ -34,7 +35,7 @@ public:
 
   void                set_chunk(ChunkHandle h);
 
-  // The 20 bytes of the SHA-1 hash or the 32 bytes of the merkle root.
+  // The 20 bytes of a SHA-1 hash, or the 32 bytes of the others.
   std::string         final();
 
   // If force is true, then the return value is always true.

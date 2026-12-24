@@ -30,6 +30,9 @@ public:
   HashChecker(ChunkList* c, HashQueue* hash_queue, const std::string& hashes, const PieceLayers* piece_layers, download::DownloadContext* context);
   ~HashChecker() { clear(); }
 
+  // The metadata of a BEP 52 magnet link has a SHA-256 hash.
+  void                set_sha256()                           { m_sha256 = true; }
+
   bool                start(bool try_quick);
   void                clear();
 
@@ -76,6 +79,7 @@ private:
   // The SHA-1 hashes of the chunks, or the merkle trees of a BEP 52 torrent.
   const std::string&  m_hashes;
   const PieceLayers*  m_piece_layers;
+  bool                m_sha256{false};
 
   hash_done_type         m_slot_hash_done;
   index_type             m_slot_chunk_completed;

@@ -122,6 +122,29 @@ test_hash_check_queue::test_merkle() {
 }
 
 void
+test_hash_check_queue::test_sha256() {
+  SETUP_CHUNK_LIST();
+  torrent::HashCheckQueue hash_queue;
+
+  done_chunks_type done_chunks;
+  hash_queue.slot_chunk_done() = std::bind(&chunk_done, &done_chunks, std::placeholders::_1, std::placeholders::_2);
+
+  torrent::ChunkHandle handle = chunk_list->get(3, torrent::ChunkList::get_not_hashing | torrent::ChunkList::get_blocking);
+
+  hash_queue.push_back(new torrent::HashChunk(handle, torrent::Sha256()));
+  torrent::disk_thread::callback([&hash_queue] { hash_queue.perform(); });
+
+  std::string hash(32, '\0');
+  torrent::utils::transform_from_hex(std::string("dbda5da465810478f5f61b03c8744106cbffe08605d30b5eb695470c087897d8"), hash);
+
+  CPPUNIT_ASSERT(wait_for_true([&] { return verify_hash(&done_chunks, 3, hash); }));
+
+  chunk_list->release(&handle, torrent::ChunkList::release_default);
+
+  CLEANUP_CHUNK_LIST();
+}
+
+void
 test_hash_check_queue::test_multiple() {
   SETUP_CHUNK_LIST();
   torrent::HashCheckQueue hash_queue;

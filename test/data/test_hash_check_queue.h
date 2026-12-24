@@ -14,6 +14,7 @@ class test_hash_check_queue : public TestFixtureWithMainAndDiskThread {
 
   CPPUNIT_TEST(test_single);
   CPPUNIT_TEST(test_merkle);
+  CPPUNIT_TEST(test_sha256);
   CPPUNIT_TEST(test_multiple);
   CPPUNIT_TEST(test_erase);
 
@@ -24,6 +25,7 @@ class test_hash_check_queue : public TestFixtureWithMainAndDiskThread {
 public:
   void test_single();
   void test_merkle();
+  void test_sha256();
   void test_multiple();
   void test_erase();
 
