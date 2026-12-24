@@ -2,7 +2,6 @@
 
 #include "test/net/test_curl_get.h"
 
-#include <chrono>
 #include <functional>
 #include <memory>
 #include <mutex>

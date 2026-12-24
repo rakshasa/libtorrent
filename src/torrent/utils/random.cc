@@ -19,7 +19,9 @@ static random_uniform_template(T min, T max) {
   return std::uniform_int_distribution<T>(min, max)(mt);
 }  
 
-uint16_t random_uniform_uint16(uint16_t min, uint16_t max) { return random_uniform_template<uint16_t>(min, max); }
-uint32_t random_uniform_uint32(uint32_t min, uint32_t max) { return random_uniform_template<uint32_t>(min, max); }
+// Weak definitions, so that the test mocks can replace them. A weak declaration would leave the calls
+// unresolved when libtorrent is linked statically.
+[[gnu::weak]] uint16_t random_uniform_uint16(uint16_t min, uint16_t max) { return random_uniform_template<uint16_t>(min, max); }
+[[gnu::weak]] uint32_t random_uniform_uint32(uint32_t min, uint32_t max) { return random_uniform_template<uint32_t>(min, max); }
 
 } // namespace torrent

@@ -126,6 +126,34 @@ ChunkSelector::find(PeerChunks* pc) {
   return {entry.index, entry.high_priority};
 }
 
+std::pair<uint32_t, uint32_t>
+ChunkSelector::find_longest_gap(const Bitfield& available) const {
+  auto* untouched = m_data->untouched_bitfield();
+
+  for (auto* ranges : {m_data->high_priority(), m_data->normal_priority()}) {
+    std::pair<uint32_t, uint32_t> longest{};
+
+    for (const auto& range : *ranges) {
+      uint32_t first = range.first;
+
+      for (uint32_t index = first; index <= range.second; ++index) {
+        if (index != range.second && untouched->get(index) && available.get(index))
+          continue;
+
+        if (index - first > longest.second - longest.first)
+          longest = {first, index};
+
+        first = index + 1;
+      }
+    }
+
+    if (longest.first != longest.second)
+      return longest;
+  }
+
+  return {};
+}
+
 void
 ChunkSelector::using_index(uint32_t index) {
   if (index >= size())

@@ -52,6 +52,10 @@ public:
 
   find_result         find(PeerChunks* pc);
 
+  // The longest range of wanted and untouched chunks in the bitfield, among those of high priority
+  // if there are any. An empty range is returned if there are none.
+  std::pair<uint32_t, uint32_t> find_longest_gap(const Bitfield& available) const;
+
   // Call this to set the index as being downloaded, finished etc,
   // thus ignored. Propably should find a better name for this.
   void                using_index(uint32_t index);

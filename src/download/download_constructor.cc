@@ -9,6 +9,7 @@
 
 #include "manager.h"
 #include "download/download_core.h"
+#include "download/web_seed_list.h"
 #include "torrent/download_info.h"
 #include "torrent/exceptions.h"
 #include "torrent/data/file.h"
@@ -78,6 +79,7 @@ DownloadConstructor::initialize(Object& b, bool is_session) {
 
   parse_name(b.get_key("info"));
   parse_info(b.get_key("info"));
+  parse_web_seeds(b);
 }
 
 void
@@ -232,6 +234,56 @@ DownloadConstructor::parse_single_file(const Object& b, uint32_t chunkSize) {
 
   *fileList->front()->mutable_path() = path;
   fileList->update_paths(fileList->begin(), fileList->end());
+}
+
+void
+DownloadConstructor::parse_web_seeds(const Object& b) {
+  if (!b.has_key("url-list") || m_download->info()->is_meta_download())
+    return;
+
+  std::vector<std::string> urls;
+
+  auto add_url = [&urls](const Object& url) {
+      if (url.is_string() &&
+          download::WebSeedList::is_supported_url(url.as_string()) &&
+          std::find(urls.begin(), urls.end(), url.as_string()) == urls.end())
+        urls.push_back(url.as_string());
+    };
+
+  const Object& url_list = b.get_key("url-list");
+
+  if (url_list.is_list())
+    std::ranges::for_each(url_list.as_list(), add_url);
+  else
+    add_url(url_list);
+
+  if (urls.empty())
+    return;
+
+  // The names on the server are those in the torrent, not the sanitized ones used on disk.
+  const Object& info       = b.get_key("info");
+  const bool    allow_utf8 = runtime::client_config()->file_name_allow_legacy_utf8();
+
+  auto escape = [](const std::string& name) { return download::WebSeedList::escape_path_component(name); };
+  auto name   = escape(info.get_key_string(allow_utf8 && info.has_key_string("name.utf-8") ? "name.utf-8" : "name"));
+
+  std::vector<std::string> file_paths;
+
+  if (m_download->main()->file_list()->is_multi_file()) {
+    for (const auto& file : info.get_key_list("files")) {
+      auto& path = file_paths.emplace_back(name);
+
+      for (const auto& component : file.get_key_list(allow_utf8 && file.has_key_list("path.utf-8") ? "path.utf-8" : "path")) {
+        if (!component.as_string().empty())
+          path += "/" + escape(component.as_string());
+      }
+    }
+
+  } else {
+    file_paths.push_back(name);
+  }
+
+  m_download->main()->set_web_seeds(std::make_unique<download::WebSeedList>(m_download->main(), std::move(urls), std::move(file_paths)));
 }
 
 void

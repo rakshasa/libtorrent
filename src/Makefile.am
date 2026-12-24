@@ -86,6 +86,10 @@ libtorrent_other_la_SOURCES = \
 	download/peer_exchange.h \
 	download/stall_watch.cc \
 	download/stall_watch.h \
+	download/web_seed.cc \
+	download/web_seed.h \
+	download/web_seed_list.cc \
+	download/web_seed_list.h \
 	\
 	net/address_list.cc \
 	net/address_list.h \

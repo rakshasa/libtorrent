@@ -33,6 +33,7 @@ class ThrottleList;
 class InitialSeeding;
 class StallWatch;
 namespace download { class PeerExchange; }
+namespace download { class WebSeedList; }
 
 class DownloadProtocol {
 public:
@@ -79,6 +80,10 @@ public:
   FileList*           file_list()                                { return &m_file_list; }
   PeerList*           peer_list()                                { return &m_peer_list; }
   auto*               peer_exchange();
+
+  // Null if the torrent has no web seeds.
+  auto*               web_seeds();
+  void                set_web_seeds(std::unique_ptr<download::WebSeedList> web_seeds);
 
   ThrottleList*       upload_throttle()                          { return m_upload_throttle; }
   void                set_upload_throttle(ThrottleList* t)       { m_upload_throttle = t; }
@@ -138,6 +143,9 @@ private:
   std::unique_ptr<ChunkSelector>   m_chunk_selector;
   std::unique_ptr<ChunkStatistics> m_chunk_statistics;
 
+  // The transfer list of the delegator points to these.
+  std::unique_ptr<download::WebSeedList> m_web_seeds;
+
   Delegator           m_delegator;
   have_queue_type     m_have_queue;
   std::unique_ptr<InitialSeeding> m_initial_seeding;
@@ -167,6 +175,7 @@ inline ChunkStatistics*        DownloadProtocol::chunk_statistics() { return m_c
 inline ConnectionList*         DownloadProtocol::connection_list()  { return m_connection_list.get(); }
 inline int                     DownloadProtocol::connection_type() const { return m_connection_type; }
 inline auto*                   DownloadProtocol::peer_exchange()    { return m_peer_exchange.get(); }
+inline auto*                   DownloadProtocol::web_seeds()        { return m_web_seeds.get(); }
 
 } // namespace torrent
 
