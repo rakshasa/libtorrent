@@ -36,6 +36,12 @@ SocketFile::open(const std::string& path, int prot, int flags, mode_t mode) {
   if (fd == invalid_fd)
     return false;
 
+#ifdef O_NOATIME
+  // Every mmap() of a file that has just been written updates its access time, and that waits for
+  // the file system's journal. Only the owner of a file may turn it off, so a refusal is fine.
+  ::fcntl(fd, F_SETFL, flags | O_NOATIME);
+#endif
+
   m_fd = fd;
   return true;
 }
