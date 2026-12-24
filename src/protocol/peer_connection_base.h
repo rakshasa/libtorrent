@@ -110,6 +110,16 @@ protected:
   void                read_request_piece(const Piece& p);
   void                read_cancel_piece(const Piece& p);
 
+  // Reads the body of a fast extension message, returns false if it isn't all in the buffer yet.
+  bool                read_fast_message(ProtocolBase::Protocol command);
+  void                read_allowed_fast(uint32_t index);
+  void                read_rejected_request(const Piece& piece);
+
+  // A peer with the fast extension gets an answer to every request, the piece or a reject.
+  void                reject_request(const Piece& piece);
+  void                reject_upload_queue();
+  void                write_rejected_requests();
+
   void                write_prepare_piece();
   void                write_prepare_extension(int type, const DataBuffer& message);
 
@@ -135,6 +145,7 @@ protected:
   void                up_chunk_release();
 
   bool                should_request();
+  bool                should_request_allowed_fast();
   bool                try_request_pieces();
 
   bool                send_pex_message();

@@ -33,6 +33,8 @@ public:
 
   static constexpr uint32_t protocol_bitfield  = 5;
   static constexpr uint32_t protocol_port      = 9;
+  static constexpr uint32_t protocol_have_all  = 14;
+  static constexpr uint32_t protocol_have_none = 15;
   static constexpr uint32_t protocol_extension = 20;
 
   static constexpr uint32_t enc_negotiation_size = 8 + 4 + 2;
@@ -161,6 +163,7 @@ protected:
   bool                read_info();
   bool                read_peer();
   bool                read_bitfield();
+  void                read_have_all_or_none();
   bool                read_extension();
   bool                read_port();
 
@@ -169,6 +172,7 @@ protected:
   void                prepare_handshake();
   void                prepare_peer_info();
   void                prepare_bitfield();
+  void                prepare_have_all_or_none();
   void                prepare_post_handshake(bool must_write);
 
   void                write_done();
