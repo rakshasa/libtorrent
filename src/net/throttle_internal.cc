@@ -85,7 +85,9 @@ ThrottleInternal::receive_tick() {
 
   receive_quota(quota, fraction);
 
-  torrent::this_thread::scheduler()->wait_for_ceil_seconds(&m_task_tick, std::chrono::microseconds(calculate_interval()));
+  // Not rounded up to a whole second: the interval is a tenth of a second at normal rates, and a second's worth of quota
+  // at once leaves as one burst that fills the queue of the router.
+  torrent::this_thread::scheduler()->wait_for(&m_task_tick, std::chrono::microseconds(calculate_interval()));
   m_time_last_tick = torrent::this_thread::cached_time();
 }
 
