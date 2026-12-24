@@ -102,6 +102,13 @@ ChunkManager::try_free_memory(uint64_t size) {
   m_last_try_free_memory = this_thread::cached_seconds();
 }
 
+bool
+ChunkManager::is_memory_short() const {
+  auto memory_manager = runtime::memory_manager();
+
+  return memory_manager->memory_usage() > memory_manager->sync_queue_memory_usage() + memory_manager->max_memory_usage() / 2;
+}
+
 void
 ChunkManager::periodic_sync() {
   sync_all(ChunkList::sync_use_timeout, 0);

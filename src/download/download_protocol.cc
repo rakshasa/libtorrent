@@ -8,6 +8,7 @@
 
 #include "manager.h"
 #include "data/chunk_list.h"
+#include "data/chunk_manager.h"
 #include "data/hash_queue.h"
 #include "data/hash_checker.h"
 #include "download/available_list.h"
@@ -116,6 +117,7 @@ DownloadProtocol::DownloadProtocol(download::DownloadContext* context)
 
   m_delegator.slot_chunk_find() = [this](auto pc) { return m_chunk_selector->find(pc); };
   m_delegator.slot_chunk_size() = [this](auto i) { return file_list()->chunk_index_size(i); };
+  m_delegator.slot_memory_short() = [] { return manager->chunk_manager()->is_memory_short(); };
 
   m_delegator.transfer_list()->slot_canceled()  = [this](auto i) { m_chunk_selector->not_using_index(i); };
   m_delegator.transfer_list()->slot_queued()    = [this](auto i) { m_chunk_selector->using_index(i); };
