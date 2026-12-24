@@ -190,6 +190,8 @@ LibTorrent_Test_Net_SOURCES = $(LibTorrent_Test_Common) \
 	net/test_udns_stdrr.h \
 	net/test_curl_get.cc \
 	net/test_curl_get.h \
+	net/test_throttle.cc \
+	net/test_throttle.h \
 	net/test_udns_parse.cc \
 	net/test_udns_parse.h \
 	net/test_udns_resolver.cc \

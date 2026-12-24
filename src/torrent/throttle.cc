@@ -2,6 +2,7 @@
 
 #include "throttle.h"
 
+#include <algorithm>
 #include <climits>
 
 #include "exceptions.h"
@@ -104,13 +105,9 @@ Throttle::calculate_max_chunk_size() const {
 
 uint32_t
 Throttle::calculate_interval() const {
-  uint32_t rate = m_throttleList->rate_slow()->rate();
-
-  if (rate < 1024)
-    return 10 * 100000;
-
-  // At least two max chunks per tick.
-  uint32_t interval = (5 * m_throttleList->max_chunk_size()) / rate;
+  // Follows the limit, not the measured rate: that one is zero after a quiet time, and the first upload would then get a
+  // whole second of quota in one burst.
+  uint64_t interval = (5 * m_throttleList->max_chunk_size()) / std::max<uint64_t>(m_maxRate, 1);
 
   if (interval == 0)
     return 1 * 100000;
