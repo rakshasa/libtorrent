@@ -39,6 +39,9 @@ class test_torrent : public test_fixture {
   CPPUNIT_TEST(test_v2_magnet);
   CPPUNIT_TEST(test_v2_magnet_metadata_hash);
   CPPUNIT_TEST(test_v2_download_missing_layer);
+  CPPUNIT_TEST(test_hybrid_download);
+  CPPUNIT_TEST(test_hybrid_download_different_files);
+  CPPUNIT_TEST(test_hybrid_incoming_handshake);
   CPPUNIT_TEST_SUITE_END();
 
 public:
@@ -82,4 +85,7 @@ public:
   void test_v2_magnet();
   void test_v2_magnet_metadata_hash();
   void test_v2_download_missing_layer();
+  void test_hybrid_download();
+  void test_hybrid_download_different_files();
+  void test_hybrid_incoming_handshake();
 };

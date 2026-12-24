@@ -59,6 +59,10 @@ TrackerDht::send_event(tracker::TrackerParams params, tracker::TrackerState::eve
 
   runtime::network_manager()->dht_controller()->announce(info().info_hash, m_weak_tracker);
 
+  // The peers of a hybrid torrent that only know the BEP 52 info hash.
+  if (info().info_hash_v2 != HashString::new_zero())
+    runtime::network_manager()->dht_controller()->announce(info().info_hash_v2, m_weak_tracker, false);
+
   auto guard = lock_guard();
 
   state().set_normal_interval(20 * 60s);
@@ -80,7 +84,7 @@ TrackerDht::close() {
 
   this_thread::scheduler()->erase(&m_delay_clear_state);
 
-  runtime::network_manager()->dht_controller()->cancel_announce(info().info_hash, m_weak_tracker);
+  cancel_announce();
 
   // TODO: Moved check from send_event(), verify if this is correct.
   // if (m_dht_state != state_idle)
@@ -88,6 +92,14 @@ TrackerDht::close() {
 
   remove_events();
   update_requesting_state();
+}
+
+void
+TrackerDht::cancel_announce() {
+  runtime::network_manager()->dht_controller()->cancel_announce(info().info_hash, m_weak_tracker);
+
+  if (info().info_hash_v2 != HashString::new_zero())
+    runtime::network_manager()->dht_controller()->cancel_announce(info().info_hash_v2, m_weak_tracker);
 }
 
 void
@@ -101,7 +113,7 @@ TrackerDht::cleanup() {
   //
   // Even if we accidentally create a new TrackerDht with the same address, the cancel request will
   // not do anything harmful.
-  runtime::network_manager()->dht_controller()->cancel_announce(info().info_hash, m_weak_tracker);
+  cancel_announce();
 
   auto guard = lock_guard();
   state().m_flags |=  tracker::TrackerState::flag_deleted;

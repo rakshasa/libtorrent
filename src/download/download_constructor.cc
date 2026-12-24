@@ -126,6 +126,20 @@ read_file_tree(const Object& tree, const Path& parent, std::vector<file_tree_ent
   }
 }
 
+std::vector<file_tree_entry>
+read_info_v2(const Object& info, uint32_t chunk_size) {
+  if (info.get_key_value("meta version") != 2)
+    throw input_error("Torrent has an unsupported \"meta version\".");
+
+  if (chunk_size < merkle_block_size || !std::has_single_bit(chunk_size))
+    throw input_error("Torrent has an invalid \"piece length\".");
+
+  std::vector<file_tree_entry> entries;
+  read_file_tree(info.get_key("file tree"), Path(), entries);
+
+  return entries;
+}
+
 } // namespace
 
 void
@@ -240,6 +254,9 @@ DownloadConstructor::parse_info(const Object& b) {
 
   if (m_download->complete_hash().size() / 20 < fileList->size_chunks())
     throw bencode_error("Torrent size and 'info:pieces' length does not match.");
+
+  if (b.has_key("file tree"))
+    parse_info_hybrid(b, chunkSize);
 }
 
 void
@@ -375,14 +392,7 @@ DownloadConstructor::parse_multi_files(const Object& b, uint32_t chunk_size) {
 
 void
 DownloadConstructor::parse_info_v2(const Object& b, uint32_t chunk_size) {
-  if (b.get_key_value("meta version") != 2)
-    throw input_error("Torrent has an unsupported \"meta version\".");
-
-  if (chunk_size < merkle_block_size || !std::has_single_bit(chunk_size))
-    throw input_error("Torrent has an invalid \"piece length\".");
-
-  std::vector<file_tree_entry> entries;
-  read_file_tree(b.get_key("file tree"), Path(), entries);
+  auto entries = read_info_v2(b, chunk_size);
 
   uint64_t torrent_size{};
 
@@ -435,12 +445,51 @@ DownloadConstructor::parse_info_v2(const Object& b, uint32_t chunk_size) {
   m_download->main()->set_piece_layers(std::move(piece_layers));
 }
 
+// The files and chunks of a hybrid torrent are those of its v1 keys. The merkle trees are only used to answer peers that
+// know it by the BEP 52 info hash, so it remains a v1 torrent if they do not describe the same files.
+void
+DownloadConstructor::parse_info_hybrid(const Object& b, uint32_t chunk_size) {
+  std::vector<file_tree_entry> entries;
+
+  try {
+    entries = read_info_v2(b, chunk_size);
+  } catch (const input_error&) {
+    return;
+  }
+
+  auto piece_layers = std::make_unique<PieceLayers>(chunk_size);
+  auto entry        = entries.begin();
+
+  for (const auto& file : *m_download->main()->file_list()) {
+    if (file->is_padding())
+      continue;
+
+    if (entry == entries.end() || file->size_bytes() != entry->length || file->path()->as_string() != entry->path.as_string())
+      return;
+
+    if (entry->length != 0) {
+      if (file->offset() % chunk_size != 0 || !piece_layers->insert(entry->pieces_root, file->offset() / chunk_size, entry->length))
+        return;
+    }
+
+    entry++;
+  }
+
+  if (entry == entries.end())
+    m_download->main()->set_piece_layers(std::move(piece_layers));
+}
+
 // The layers are not a part of the info dictionary, so they are verified against the roots of the files. Those that are
 // missing, as they are for a magnet link, are requested from peers.
 void
 DownloadConstructor::parse_piece_layers(const Object& b) {
-  if (b.has_key("piece layers") && !m_download->main()->piece_layers()->load(b.get_key("piece layers")))
+  if (!b.has_key_map("piece layers") || m_download->main()->piece_layers()->load(b.get_key("piece layers")))
+    return;
+
+  if (is_v2_only(b.get_key("info")))
     throw input_error("Torrent has an invalid \"piece layers\" entry.");
+
+  m_download->main()->set_piece_layers(nullptr);
 }
 
 Path

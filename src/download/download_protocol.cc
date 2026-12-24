@@ -465,7 +465,7 @@ void
 DownloadProtocol::request_missing_layers() {
   m_layer_requests = nullptr;
 
-  if (m_piece_layers == nullptr || m_piece_layers->is_complete())
+  if (m_piece_layers == nullptr || m_piece_layers->is_complete() || info()->is_hybrid())
     return;
 
   const auto* untouched = file_list()->mutable_data()->untouched_bitfield();

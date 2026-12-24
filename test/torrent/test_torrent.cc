@@ -145,6 +145,38 @@ create_v2_metafile() {
   return object;
 }
 
+// The same files with the v1 keys, which have a padding file to align the last one.
+std::unique_ptr<torrent::Object>
+create_hybrid_metafile() {
+  auto  object = create_v2_metafile();
+  auto& info   = object->get_key("info");
+  auto& files  = info.insert_key("files", torrent::Object::create_list());
+
+  auto insert_file = [&files](int64_t length, const std::string& directory, const std::string& name) -> torrent::Object& {
+      auto& file = files.insert_back(torrent::Object::create_map());
+      file.insert_key("length", length);
+
+      auto& path = file.insert_key("path", torrent::Object::create_list());
+
+      if (!directory.empty())
+        path.insert_back(directory);
+
+      path.insert_back(name);
+      return file;
+    };
+
+  insert_file(0, "", "a");
+  insert_file(20000, "b", "c");
+  insert_file(12768, ".pad", "12768").insert_key("attr", std::string("p"));
+  insert_file(70000, "b", "d");
+
+  info.insert_key("pieces", from_hex("62125951bed0e16e3635036b72402338cd82f759"
+                                     "c7d500b3c0d249ad086541d3ab7461159a0f788e"
+                                     "c7d500b3c0d249ad086541d3ab7461159a0f788e"
+                                     "3f36b8022d909693b692c229d9f532c55fcb5b02"));
+  return object;
+}
+
 // Removes the download when the scope ends, so a failed assertion does not leave it registered.
 struct scoped_download {
   ~scoped_download() {
@@ -1594,4 +1626,154 @@ test_torrent::test_v2_download_missing_layer() {
 
   torrent::resume_load_progress(download, resume);
   CPPUNIT_ASSERT(download.ptr()->main()->piece_layers()->is_complete());
+}
+
+void
+test_torrent::test_hybrid_download() {
+  char root_dir[] = "/tmp/libtorrent_hybrid_XXXXXX";
+  CPPUNIT_ASSERT(::mkdtemp(root_dir) != nullptr);
+  const std::string root = root_dir;
+  auto cleanup = torrent::utils::scope_guard([&] {
+      for (const auto* name : {"/a", "/b/c", "/b/d"})
+        std::remove((root + name).c_str());
+
+      ::rmdir((root + "/b").c_str());
+      ::rmdir(root_dir);
+    });
+
+  CPPUNIT_ASSERT(::mkdir((root + "/b").c_str(), 0700) == 0);
+  std::ofstream(root + "/a");
+  std::ofstream(root + "/b/c") << std::string(20000, 'c');
+  std::ofstream(root + "/b/d") << std::string(70000, 'd');
+
+  // The metadata from a magnet link has no piece layers.
+  for (bool has_layers : {true, false}) {
+    auto metafile = create_hybrid_metafile();
+
+    if (!has_layers)
+      metafile->erase_key("piece layers");
+
+    scoped_download added{downloads()->add_new(std::move(metafile), 0)};
+    auto&       download     = added.download;
+    const auto* info         = download.info();
+    auto*       main         = download.ptr()->main();
+    bool        is_checked{};
+
+    CPPUNIT_ASSERT(info->is_hybrid());
+    CPPUNIT_ASSERT_EQUAL(from_hex("445114afddd805ecd285dbcdd48b036edf0ef51e"), info->hash().str());
+    CPPUNIT_ASSERT_EQUAL(from_hex("a95b2caf919bc16e3d7e10a81ffaabe205ed0398"), info->hash_v2().str());
+    CPPUNIT_ASSERT_EQUAL(from_hex("6782b6e6fa3b2d42a2ca411883eec7b971450cea"), info->hash_v2_obfuscated().str());
+
+    CPPUNIT_ASSERT_EQUAL(size_t{4}, download.file_list()->size_files());
+    CPPUNIT_ASSERT_EQUAL(size_t{2}, main->piece_layers()->files().size());
+    CPPUNIT_ASSERT_EQUAL(uint32_t{0}, main->piece_layers()->files()[0].first_chunk);
+    CPPUNIT_ASSERT_EQUAL(uint32_t{1}, main->piece_layers()->files()[1].first_chunk);
+    CPPUNIT_ASSERT_EQUAL(has_layers, main->piece_layers()->is_complete());
+
+    auto* handshake_manager = torrent::manager->handshake_manager();
+
+    for (const auto& hash : {info->hash(), info->hash_v2()})
+      CPPUNIT_ASSERT(handshake_manager->download_info(hash.c_str()) == main);
+
+    for (const auto& hash : {info->hash_obfuscated(), info->hash_v2_obfuscated()})
+      CPPUNIT_ASSERT(handshake_manager->download_info_obfuscated(hash.c_str()) == main);
+
+    // The chunks are verified with SHA-1.
+    download.ptr()->data()->slot_initial_hash() = [&] { is_checked = true; };
+    download.file_list()->set_root_dir(root);
+    download.open();
+    download.hash_check(false);
+
+    CPPUNIT_ASSERT(wait_for_true([&] {
+        TestMainThread::process_main_events();
+        return is_checked;
+      }));
+
+    CPPUNIT_ASSERT(download.file_list()->is_done());
+    CPPUNIT_ASSERT(main->layer_requests() == nullptr);
+  }
+}
+
+void
+test_torrent::test_hybrid_download_different_files() {
+  using torrent::Object;
+
+  auto file_c = [](Object& object) -> Object& {
+      return object.get_key("info").get_key("file tree").get_key("b").get_key("c").get_key("");
+    };
+
+  std::vector<std::function<void(Object&)>> changes{
+    [](Object& object) { object.get_key("info").get_key("meta version") = int64_t{3}; },
+    [](Object& object) { object.get_key("info").get_key("file tree") = std::string("a"); },
+    [](Object& object) { object.get_key("info").get_key("file tree").erase_key("a"); },
+    [&](Object& object) { object.get_key("info").get_key("file tree").insert_key("e", object.get_key("info").get_key("file tree").get_key("a")); },
+    [&](Object& object) { file_c(object).get_key("length") = int64_t{20001}; },
+    [&](Object& object) { file_c(object).get_key("pieces root") = std::string(20, '\x01'); },
+    [&](Object& object) { file_c(object).get_key("pieces root") = object.get_key("info").get_key("file tree").get_key("b").get_key("d").get_key("").get_key("pieces root"); },
+    [](Object& object) { object.get_key("info").get_key("files").as_list().begin()->get_key("length") = int64_t{32}; },
+    [](Object& object) { object.get_key("piece layers").as_map().begin()->second.as_string().back() ^= 1; },
+  };
+
+  for (const auto& change : changes) {
+    auto object = create_hybrid_metafile();
+    change(*object);
+
+    scoped_download added{downloads()->add_new(std::move(object), 0)};
+
+    CPPUNIT_ASSERT(!added.download.info()->is_hybrid());
+    CPPUNIT_ASSERT(added.download.ptr()->main()->piece_layers() == nullptr);
+    CPPUNIT_ASSERT_EQUAL(size_t{4}, added.download.file_list()->size_files());
+  }
+}
+
+void
+test_torrent::test_hybrid_incoming_handshake() {
+  mock_redirect(torrent::fd__setsockopt_int, std::function<int(int, int, int, int)>(
+      [](int, int, int, int) { return 0; }));
+
+  scoped_download added{downloads()->add_new(create_hybrid_metafile(), 0)};
+  auto* handshake_manager = torrent::manager->handshake_manager();
+  auto* info              = added.download.ptr()->info();
+  auto cleanup = torrent::utils::scope_guard([&] {
+      handshake_manager->clear();
+      info->unset_flags(torrent::DownloadInfo::flag_active);
+    });
+
+  info->set_flags(torrent::DownloadInfo::flag_active);
+  torrent::runtime::network_config()->set_encryption_modes(torrent::ENCRYPTION_MODE_DENY, torrent::ENCRYPTION_MODE_DENY);
+
+  for (const auto& hash : {info->hash(), info->hash_v2()}) {
+    int sockets[2];
+    CPPUNIT_ASSERT_EQUAL(0, ::socketpair(AF_UNIX, SOCK_STREAM, 0, sockets));
+    auto close_sockets = torrent::utils::scope_guard([&] {
+        if (sockets[0] != -1)
+          ::close(sockets[0]);
+        ::close(sockets[1]);
+      });
+
+    sockaddr_in address{};
+    address.sin_family      = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    address.sin_port        = htons(40105);
+
+    auto handshake = std::make_unique<torrent::Handshake>();
+    auto* ptr      = handshake.get();
+    bool opened = torrent::runtime::socket_manager()->open_event_or_cleanup(ptr, torrent::runtime::category_generic, [&] {
+        handshake_manager->add_incoming(handshake, sockets[0], reinterpret_cast<sockaddr*>(&address));
+      }, {});
+    CPPUNIT_ASSERT(opened);
+    sockets[0] = -1;
+
+    auto message = std::string(1, char{19}) + "BitTorrent protocol" + std::string(8, '\0') + hash.str();
+    CPPUNIT_ASSERT_EQUAL(static_cast<ssize_t>(message.size()), ::write(sockets[1], message.data(), message.size()));
+    ptr->event_read();
+    CPPUNIT_ASSERT(ptr->download() == added.download.ptr()->main());
+
+    // The reply has the info hash used by the peer.
+    std::array<char, 68> reply{};
+    CPPUNIT_ASSERT_EQUAL(static_cast<ssize_t>(reply.size()), ::read(sockets[1], reply.data(), reply.size()));
+    CPPUNIT_ASSERT_EQUAL(hash.str(), std::string(reply.data() + 28, 20));
+
+    handshake_manager->receive_failed(ptr, torrent::Handshake::handshake_failed, torrent::Handshake::e_handshake_network_read_error);
+  }
 }

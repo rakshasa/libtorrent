@@ -47,13 +47,22 @@ Manager::Manager()
     auto itr = runtime::download_manager()->find(*HashString::cast_from(hash));
 
     if (itr == runtime::download_manager()->end())
+      itr = std::find_if(runtime::download_manager()->begin(), runtime::download_manager()->end(),
+                         [hash](const auto& wrapper) { return wrapper->info()->is_hybrid() && *HashString::cast_from(hash) == wrapper->info()->hash_v2(); });
+
+    if (itr == runtime::download_manager()->end())
       return nullptr;
 
     return (*itr)->main();
   };
   m_handshake_manager->slot_download_obfuscated() = [](auto hash) -> DownloadProtocol* {
     auto itr = std::find_if(runtime::download_manager()->begin(), runtime::download_manager()->end(),
-                            [hash](const auto& wrapper) { return *HashString::cast_from(hash) == wrapper->info()->hash_obfuscated(); });
+                            [hash](const auto& wrapper) {
+                              const auto* info = wrapper->info();
+
+                              return *HashString::cast_from(hash) == info->hash_obfuscated() ||
+                                (info->is_hybrid() && *HashString::cast_from(hash) == info->hash_v2_obfuscated());
+                            });
 
     if (itr == runtime::download_manager()->end())
       return nullptr;
