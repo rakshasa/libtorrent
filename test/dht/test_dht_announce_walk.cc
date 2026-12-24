@@ -26,6 +26,7 @@
 
 #include "dht/dht_bucket.h"
 #include "dht/dht_router.h"
+#include "dht/dht_server.h"
 #include "dht/dht_transaction.h"
 #include "dht/transactions/dht_search.h"
 #include "dht/udp_router.h"
@@ -1743,4 +1744,139 @@ TestDhtAnnounceWalk::test_late_reply_after_timeout() {
   CPPUNIT_ASSERT(node.reply_to_query(node.queries.front()) > 0);
   Walk::pump({}, [] { return false; }, std::chrono::milliseconds(100));
   CPPUNIT_ASSERT_EQUAL(0u, walk.replies_received());
+}
+
+namespace {
+
+// Hands a datagram to a DhtRouter's own socket code, at the function that gets it from the socket: an ordinary
+// socket cannot send from every address these tests need.
+void deliver(torrent::DhtRouter& router, sockaddr* from, torrent::dht::UdpRouter::buffer_type& buffer);
+
+template <auto Server, auto Udp, auto Process>
+struct DatagramEntry {
+  friend void deliver(torrent::DhtRouter& router, sockaddr* from, torrent::dht::UdpRouter::buffer_type& buffer) {
+    (((router.*Server).*Udp).*Process)(from, buffer, buffer.size_end());
+  }
+};
+
+template struct DatagramEntry<&torrent::DhtRouter::m_server, &torrent::DhtServer::m_udp_router, &torrent::dht::UdpRouter::process_datagram>;
+
+// A DhtRouter of one family on the loopback address, with an empty table: it pings every node that queries it.
+class LoopbackRouter {
+public:
+  explicit LoopbackRouter(int family)
+    : m_inet(torrent::runtime::network_config()->bind_inet_address_str()),
+      m_inet6(torrent::runtime::network_config()->bind_inet6_address_str()) {
+
+    torrent::runtime::network_config()->set_bind_inet_address("127.0.0.1");
+    torrent::runtime::network_config()->set_bind_inet6_address("::1");
+
+    m_router = std::make_unique<torrent::DhtRouter>(torrent::runtime::network_manager()->dht_controller(), torrent::Object::create_map(), family);
+    m_router->start(dht_port);
+  }
+
+  ~LoopbackRouter() {
+    m_router->stop();
+    torrent::runtime::network_config()->set_bind_inet_address(m_inet);
+    torrent::runtime::network_config()->set_bind_inet6_address(m_inet6);
+  }
+
+  torrent::DhtRouter* operator->() { return m_router.get(); }
+
+  void receive_ping(const char* address, uint16_t port) {
+    auto ping = torrent::Object::create_map();
+    ping.insert_key("a", torrent::Object::create_map()).insert_key("id", node_id_at(1).str());
+    ping.insert_key("q", std::string("ping"));
+    ping.insert_key("t", std::string("xy"));
+    ping.insert_key("y", std::string("q"));
+
+    std::ostringstream stream;
+    torrent::object_write_bencode(&stream, &ping);
+    auto data = stream.str();
+
+    torrent::dht::UdpRouter::buffer_type buffer;
+    buffer.reset();
+    std::copy(data.begin(), data.end(), buffer.begin());
+    buffer.set_end(data.size());
+
+    auto from = std::get<0>(torrent::sa_lookup_numeric(address, m_router->family()));
+    CPPUNIT_ASSERT(from != nullptr);
+    torrent::sap_set_port(from, port);
+
+    deliver(*m_router, from.get(), buffer);
+  }
+
+private:
+  std::string                         m_inet;
+  std::string                         m_inet6;
+  std::unique_ptr<torrent::DhtRouter> m_router;
+};
+
+void
+check_unanswerable_query(int family, const char* address) {
+  LoopbackRouter router(family);
+  CPPUNIT_ASSERT(router->is_active());
+
+  CPPUNIT_ASSERT_NO_THROW(router.receive_ping(address, 0));
+  CPPUNIT_ASSERT_EQUAL(0u, router->get_statistics().queries_received);
+  CPPUNIT_ASSERT_EQUAL(0u, router->get_statistics().queries_sent);
+
+  // the router still takes the next query, and at least pings the new node
+  CPPUNIT_ASSERT_NO_THROW(router.receive_ping(address, dht_port));
+  CPPUNIT_ASSERT_EQUAL(1u, router->get_statistics().queries_received);
+  CPPUNIT_ASSERT(router->get_statistics().queries_sent > 0);
+}
+
+void
+check_contact_without_port(int family, const char* address) {
+  LoopbackRouter router(family);
+  CPPUNIT_ASSERT(router->is_active());
+
+  auto peer = std::get<0>(torrent::sa_lookup_numeric(address, family));
+
+  CPPUNIT_ASSERT_NO_THROW(router->contact(peer.get(), 0));
+  CPPUNIT_ASSERT_EQUAL(0u, router->get_statistics().queries_sent);
+
+  CPPUNIT_ASSERT_NO_THROW(router->contact(peer.get(), dht_port));
+  CPPUNIT_ASSERT_EQUAL(1u, router->get_statistics().queries_sent);
+}
+
+} // namespace
+
+void
+TestDhtAnnounceWalk::test_incoming_query_that_cannot_be_answered() {
+  check_unanswerable_query(AF_INET, "127.0.0.1");
+}
+
+void
+TestDhtAnnounceWalk::test_incoming_query_that_cannot_be_answered_inet6() {
+  check_unanswerable_query(AF_INET6, "::1");
+}
+
+void
+TestDhtAnnounceWalk::test_contact_without_port() {
+  check_contact_without_port(AF_INET, "127.0.0.1");
+}
+
+void
+TestDhtAnnounceWalk::test_contact_without_port_inet6() {
+  check_contact_without_port(AF_INET6, "::1");
+}
+
+void
+TestDhtAnnounceWalk::test_incoming_query_with_empty_address_hash() {
+  LoopbackRouter router(AF_INET6);
+  CPPUNIT_ASSERT(router->is_active());
+
+  auto address = std::get<0>(torrent::sa_lookup_numeric("2001:db8::2:1887:c7bd", AF_INET6));
+  auto other   = std::get<0>(torrent::sa_lookup_numeric("2001:db8::2:1887:c7be", AF_INET6));
+
+  CPPUNIT_ASSERT_NO_THROW(router.receive_ping("2001:db8::2:1887:c7bd", dht_port));
+  CPPUNIT_ASSERT_EQUAL(1u, router->get_statistics().queries_received);
+
+  auto key = torrent::DhtTransaction::key(address.get(), 7);
+  CPPUNIT_ASSERT((key >> 32) != 0);
+  CPPUNIT_ASSERT_EQUAL(uint64_t{7}, key & 0xffff);
+  CPPUNIT_ASSERT(torrent::DhtTransaction::key_match(key, address.get()));
+  CPPUNIT_ASSERT(!torrent::DhtTransaction::key_match(key, other.get()));
 }

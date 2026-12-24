@@ -682,6 +682,12 @@ UdpRouterBase<Info>::receive_timeout() {
 template <typename Info>
 void
 UdpRouterBase<Info>::process_datagram(sockaddr* address, buffer_type& buffer, [[maybe_unused]] int bytes_read) {
+  // Nothing can be sent back to port 0, and connecting to it is an internal error of the caller.
+  if (sa_port(address) == 0) {
+    LT_UR_LOG_DEBUG("dropped datagram that cannot be answered : bytes:%d address:%s", bytes_read, sa_pretty_str(address).c_str());
+    return;
+  }
+
   key_type transaction_id = Info::peek_transaction_id(address, buffer);
 
   if (transaction_id == 0) {
