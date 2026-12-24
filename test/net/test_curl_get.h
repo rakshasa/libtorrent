@@ -8,12 +8,14 @@ class test_curl_get : public TestFixtureWithMainThread {
 
   CPPUNIT_TEST(test_start_get_after_close);
   CPPUNIT_TEST(test_slots_do_not_retain_stream);
+  CPPUNIT_TEST(test_get_starts_at_once);
 
   CPPUNIT_TEST_SUITE_END();
 
 public:
   void test_start_get_after_close();
   void test_slots_do_not_retain_stream();
+  void test_get_starts_at_once();
 };
 
 #endif
