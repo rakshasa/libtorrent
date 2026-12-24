@@ -123,6 +123,7 @@ Block::erase(BlockTransfer* transfer) {
         m_leader->set_state(BlockTransfer::STATE_LEADER);
       } else {
         m_leader = NULL;
+        m_received_data.reset();
 
         // If we have no new leader, remove the erased (dissimilar)
         // transfers so they can get another shot. They cannot be
@@ -222,8 +223,15 @@ Block::completed(BlockTransfer* transfer) {
     throw internal_error("Block::completed(...) m_transfers.empty() || m_transfers.back() != transfer.");
 
   m_state = STATE_COMPLETED;
+  m_received_data.reset();
 
   return m_parent->is_all_finished();
+}
+
+void
+Block::allocate_received_data() {
+  if (m_received_data == nullptr)
+    m_received_data.reset(new char[m_piece.length()]);
 }
 
 void
