@@ -152,6 +152,36 @@ FileList::chunk_index_size(uint32_t index) const {
     return size_bytes() % chunk_size();
 }
 
+// BEP 47: padding is all zeros, so it is mapped rather than downloaded. The block shared by real data and padding is still
+// requested in full, as peers know only the size of the chunk.
+uint32_t
+FileList::chunk_request_size(uint32_t index, uint32_t block_size) const {
+  uint32_t size     = chunk_index_size(index);
+  uint64_t position = chunk_index_position(index);
+  uint64_t data_end = position + size;
+
+  auto itr = std::partition_point(begin(), end(), [data_end](const auto& file) { return file->offset() < data_end; });
+
+  while (itr != begin()) {
+    --itr;
+
+    if ((*itr)->size_bytes() == 0)
+      continue;
+
+    if (!(*itr)->is_padding())
+      break;
+
+    data_end = (*itr)->offset();
+  }
+
+  if (data_end <= position)
+    return size;
+
+  uint64_t blocks = (std::min<uint64_t>(data_end - position, size) + block_size - 1) / block_size;
+
+  return std::min<uint64_t>(blocks * block_size, size);
+}
+
 void
 FileList::set_root_dir(const std::string& path) {
   if (is_open())

@@ -3,10 +3,13 @@
 #include "test_file_list.h"
 
 #include <limits>
+#include <vector>
 
 #include "data/socket_file.h"
+#include "torrent/data/file.h"
 #include "torrent/data/file_list.h"
 #include "torrent/exceptions.h"
+#include "torrent/path.h"
 #include "manager.h"
 
 CPPUNIT_TEST_SUITE_NAMED_REGISTRATION(test_file_list, "data");
@@ -42,7 +45,24 @@ constexpr uint64_t max_u64    = std::numeric_limits<uint64_t>::max();
 class accessible_file_list : public torrent::FileList {
 public:
   using torrent::FileList::initialize;
+
+  struct entry { uint64_t size; bool padding; };
+
+  void set_files(std::vector<entry> entries, uint32_t chunk_size) {
+    uint64_t total = 0;
+    std::vector<split_type> split_list;
+
+    for (const auto& e : entries) {
+      total += e.size;
+      split_list.emplace_back(e.size, torrent::Path(), e.padding ? torrent::File::flag_attr_padding : 0);
+    }
+
+    initialize(total, chunk_size);
+    split(begin(), &*split_list.begin(), &*split_list.end());
+  }
 };
+
+constexpr uint32_t block_size = 1u << 14;
 
 } // namespace
 
@@ -70,4 +90,44 @@ void
 test_file_list::test_initialize_rejects_just_below_wrap_boundary() {
   accessible_file_list file_list;
   CPPUNIT_ASSERT_THROW(file_list.initialize(max_u64 - chunk_size + 1, chunk_size), torrent::input_error);
+}
+
+void
+test_file_list::test_chunk_request_size_without_padding() {
+  accessible_file_list file_list;
+  file_list.set_files({{chunk_size + 100, false}, {0, false}, {500, false}}, chunk_size);
+
+  CPPUNIT_ASSERT_EQUAL(chunk_size, file_list.chunk_request_size(0, block_size));
+  CPPUNIT_ASSERT_EQUAL(uint32_t{600}, file_list.chunk_request_size(1, block_size));
+}
+
+// The layout of a hybrid torrent: each file is followed by the padding that aligns the next one.
+void
+test_file_list::test_chunk_request_size_skips_padding_blocks() {
+  accessible_file_list file_list;
+  file_list.set_files({{chunk_size + 1, false},
+                       {chunk_size - 1, true},
+                       {3 * block_size, false},
+                       {chunk_size - 3 * block_size, true},
+                       {chunk_size - 100, false},
+                       {100, true},
+                       {0, false},
+                       {500, false}},
+                      chunk_size);
+
+  CPPUNIT_ASSERT_EQUAL(chunk_size, file_list.chunk_request_size(0, block_size));
+  CPPUNIT_ASSERT_EQUAL(block_size, file_list.chunk_request_size(1, block_size));
+  CPPUNIT_ASSERT_EQUAL(3 * block_size, file_list.chunk_request_size(2, block_size));
+  CPPUNIT_ASSERT_EQUAL(chunk_size, file_list.chunk_request_size(3, block_size));
+  CPPUNIT_ASSERT_EQUAL(uint32_t{500}, file_list.chunk_request_size(4, block_size));
+}
+
+// A chunk with no real data has no block to leave in the request, so it is requested as before.
+void
+test_file_list::test_chunk_request_size_only_padding() {
+  accessible_file_list file_list;
+  file_list.set_files({{chunk_size, false}, {chunk_size, true}, {chunk_size, false}}, chunk_size);
+
+  CPPUNIT_ASSERT_EQUAL(chunk_size, file_list.chunk_request_size(1, block_size));
+  CPPUNIT_ASSERT_EQUAL(chunk_size, file_list.chunk_request_size(2, block_size));
 }
