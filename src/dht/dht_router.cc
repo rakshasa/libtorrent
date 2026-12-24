@@ -258,6 +258,12 @@ DhtRouter::contact(const sockaddr* sa, int port) {
     return;
   }
 
+  // The port comes from the peer's own message.
+  if (port <= 0 || port > 65535) {
+    LT_LOG_THIS("not contacting node, invalid port : %s:%d", sa_addr_str(sa_tmp.get()).c_str(), port);
+    return;
+  }
+
   sap_set_port(sa_tmp, port);
 
   LT_LOG_THIS("contacting node : %s:%d", sa_addr_str(sa_tmp.get()).c_str(), port);
