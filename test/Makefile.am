@@ -33,6 +33,8 @@ LibTorrent_Test_Common = \
 	main.cc \
 	helpers/expect_fd.h \
 	helpers/expect_utils.h \
+	helpers/loopback_http_server.cc \
+	helpers/loopback_http_server.h \
 	helpers/mock_compare.h \
 	helpers/mock_function.cc \
 	helpers/mock_function.h \

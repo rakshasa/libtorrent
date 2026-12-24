@@ -16,4 +16,21 @@ public:
   void test_slots_do_not_retain_stream();
 };
 
+class test_curl_get_range : public TestFixtureWithMainNetTrackerThread {
+  CPPUNIT_TEST_SUITE(test_curl_get_range);
+
+  CPPUNIT_TEST(test_receives_range);
+  CPPUNIT_TEST(test_refuses_other_answers);
+  CPPUNIT_TEST(test_paused_does_not_time_out);
+
+  CPPUNIT_TEST_SUITE_END();
+
+public:
+  void setUp() override;
+
+  void test_receives_range();
+  void test_refuses_other_answers();
+  void test_paused_does_not_time_out();
+};
+
 #endif

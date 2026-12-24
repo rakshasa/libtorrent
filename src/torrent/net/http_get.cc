@@ -102,6 +102,26 @@ HttpGet::set_redirect_only_http_https() {
 }
 
 void
+HttpGet::set_range(uint64_t first, uint64_t last) {
+  m_curl_get->set_range(first, last);
+}
+
+void
+HttpGet::set_receiver(std::function<receive_result(const char*, size_t)> receiver) {
+  m_curl_get->set_receiver(std::move(receiver));
+}
+
+void
+HttpGet::resume() {
+  CurlGet::resume(m_curl_get);
+}
+
+long
+HttpGet::failed_status() const {
+  return m_curl_get->failed_status();
+}
+
+void
 HttpGet::use_ipv4() {
   m_curl_get->set_initial_resolve(CurlGet::RESOLVE_IPV4);
   m_curl_get->set_retry_resolve(CurlGet::RESOLVE_NONE);

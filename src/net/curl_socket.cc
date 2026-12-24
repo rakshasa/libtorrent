@@ -316,6 +316,9 @@ CurlSocket::handle_poll_remove(CURL* easy_handle, curl_socket_t fd, CurlStack* s
 
   this_thread::poll()->remove_read(socket);
   this_thread::poll()->remove_write(socket);
+
+  // When a paused transfer resumes, libcurl registers its socket again as a new one.
+  socket->m_easy_handle = nullptr;
   return 0;
 }
 

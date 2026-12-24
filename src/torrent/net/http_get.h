@@ -16,6 +16,12 @@ class HttpStack;
 
 class LIBTORRENT_EXPORT HttpGet {
 public:
+  enum class receive_result {
+    accepted,
+    paused, // Nothing was taken, offer it again after resume().
+    refused
+  };
+
   HttpGet();
   HttpGet(std::string url, std::shared_ptr<std::ostream> stream);
   ~HttpGet();
@@ -50,6 +56,17 @@ public:
   void                set_max_file_size(uint32_t bytes);
 
   void                set_redirect_only_http_https();
+
+  // Asks for the bytes first to last. The server must answer 206, and timeout() becomes how long it
+  // may send nothing.
+  void                set_range(uint64_t first, uint64_t last);
+
+  // The receiver gets the data in place of the stream, and is called by the net thread.
+  void                set_receiver(std::function<receive_result(const char*, size_t)> receiver);
+  void                resume();
+
+  // The HTTP status that failed the request, or 0.
+  long                failed_status() const;
 
   void                use_ipv4();
   void                use_ipv6();
