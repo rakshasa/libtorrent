@@ -37,6 +37,7 @@ void
 BlockList::do_all_failed() {
   clear_finished();
   set_attempt(0);
+  set_first_wanted(0);
 
   // Clear leaders when we want to redownload the chunk.
   std::for_each(begin(), end(), std::mem_fn(&Block::failed_leader));

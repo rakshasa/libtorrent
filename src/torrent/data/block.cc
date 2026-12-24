@@ -79,7 +79,8 @@ Block::erase(BlockTransfer* transfer) {
   if (transfer->peer_info() != NULL)
     throw internal_error("Block::erase(...) transfer has non-null peer info");
 
-  m_notStalled -= transfer->stall() == 0;
+  if (transfer->stall() == 0)
+    dec_not_stalled();
 
   if (transfer->is_queued()) {
     auto itr = std::find(m_queued.begin(), m_queued.end(), transfer);
@@ -194,10 +195,11 @@ Block::completed(BlockTransfer* transfer) {
 
   m_parent->inc_finished();
 
-  if (static_cast<Block::size_type>(std::count_if(m_parent->begin(), m_parent->end(), std::mem_fn(&Block::is_finished))) < m_parent->finished())
+  if (m_parent->finished() > m_parent->size())
     throw internal_error("Block::completed(...) Finished blocks too large.");
 
-  m_notStalled -= transfer->stall() == 0;
+  if (transfer->stall() == 0)
+    dec_not_stalled();
 
   transfer->set_block(NULL);
   transfer->set_stall(~uint32_t());
@@ -240,7 +242,8 @@ Block::transfer_dissimilar(BlockTransfer* transfer) {
   if (!transfer->is_not_leader() || m_leader == transfer)
     throw internal_error("Block::transfer_dissimilar(...) transfer is the leader.");
 
-  m_notStalled -= transfer->stall() == 0;
+  if (transfer->stall() == 0)
+    dec_not_stalled();
 
   // Why not just delete? Gets done by completed(), though when
   // erasing the leader we need to remove dissimilar unless we have
@@ -265,7 +268,7 @@ Block::stalled_transfer(BlockTransfer* transfer) {
     if (m_notStalled == 0)
       throw internal_error("Block::stalled(...) m_notStalled == 0.");
 
-    m_notStalled--;
+    dec_not_stalled();
 
     // Do magic here.
   }
@@ -328,6 +331,12 @@ Block::release(BlockTransfer* transfer) {
 //
 
 void
+Block::dec_not_stalled() {
+  if (--m_notStalled == 0 && m_state == STATE_INCOMPLETE && !is_finished())
+    m_parent->set_wanted(this);
+}
+
+void
 Block::invalidate_transfer(BlockTransfer* transfer) {
   if (transfer == m_leader)
     throw internal_error("Block::invalidate_transfer(...) transfer == m_leader.");
@@ -340,7 +349,7 @@ Block::invalidate_transfer(BlockTransfer* transfer) {
     if (m_notStalled == 0)
       throw internal_error("Block::invalidate_transfer(...) m_notStalled == 0.");
 
-    m_notStalled--;
+    dec_not_stalled();
   }
 
   if (transfer->peer_info() == NULL) {
