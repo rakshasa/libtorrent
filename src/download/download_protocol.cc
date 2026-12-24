@@ -115,7 +115,7 @@ DownloadProtocol::DownloadProtocol(download::DownloadContext* context)
   // Only set trivial values here, the rest is done in download::DownloadCore.
 
   m_delegator.slot_chunk_find() = [this](auto pc) { return m_chunk_selector->find(pc); };
-  m_delegator.slot_chunk_size() = [this](auto i) { return file_list()->chunk_index_size(i); };
+  m_delegator.slot_chunk_size() = [this](auto i) { return file_list()->chunk_request_size(i, Delegator::block_size); };
 
   m_delegator.transfer_list()->slot_canceled()  = [this](auto i) { m_chunk_selector->not_using_index(i); };
   m_delegator.transfer_list()->slot_queued()    = [this](auto i) { m_chunk_selector->using_index(i); };
