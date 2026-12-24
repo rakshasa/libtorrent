@@ -3,12 +3,14 @@
 #include "protocol/peer_connection_base.h"
 
 #include <cstdio>
+#include <cstring>
 
 #include "data/chunk_iterator.h"
 #include "data/chunk_list.h"
 #include "download/chunk_statistics.h"
 #include "download/download_protocol.h"
 #include "download/peer_exchange.h"
+#include "download/piece_layers.h"
 #include "protocol/encryption_info.h"
 #include "protocol/extensions.h"
 #include "torrent/data/block.h"
@@ -844,6 +846,27 @@ PeerConnectionBase::read_cancel_piece(const Piece& p) {
   }
 }
 
+// Returns false if the rest of the message has not been received yet.
+bool
+PeerConnectionBase::read_hash_request(uint32_t length) {
+  if (m_download->piece_layers() == nullptr)
+    throw communication_error("Received a hash request for a torrent without merkle trees.");
+
+  if (length != 1 + ProtocolBase::sizeof_hash_request_body)
+    throw communication_error("Received a hash request with an invalid length.");
+
+  if (!m_down.protocol->can_read_hash_request_body())
+    return false;
+
+  // Each request must be answered, also those of choked peers, so they can't be dropped.
+  if (m_hash_requests.size() >= max_hash_requests)
+    throw communication_error("Received too many hash requests.");
+
+  m_hash_requests.push_back(m_down.protocol->read_hash_request());
+  write_insert_poll_safe();
+  return true;
+}
+
 void
 PeerConnectionBase::write_prepare_piece() {
   m_up.piece = m_peer_chunks.upload_queue()->pop_front();
@@ -871,7 +894,23 @@ PeerConnectionBase::write_prepare_piece() {
 void
 PeerConnectionBase::write_prepare_extension(int type, const DataBuffer& message) {
   m_up.protocol->write_extension(m_extensions->id(type), message.length());
+  write_prepare_message(message);
+}
 
+void
+PeerConnectionBase::write_prepare_hashes(const HashRequest& request, const std::vector<Sha256Digest>& hashes) {
+  const size_t length = hashes.size() * sizeof(Sha256Digest);
+  auto*        buffer = new char[length];
+
+  std::memcpy(buffer, hashes.data(), length);
+
+  m_up.protocol->write_hash_message(ProtocolBase::HASHES, request, length);
+  write_prepare_message(DataBuffer(buffer, buffer + length));
+}
+
+// The body is sent by up_extension() once the header in the write buffer has been flushed.
+void
+PeerConnectionBase::write_prepare_message(const DataBuffer& message) {
   m_extension_offset = 0;
   m_extension_message = message;
 
@@ -991,6 +1030,27 @@ PeerConnectionBase::send_pending_extension() {
   write_prepare_extension(m_extensions->pending_message_type(), m_extensions->pending_message_data());
   m_extensions->clear_pending_message();
   return true;
+}
+
+// Answers the pending hash requests up to the first one that needs a hashes message, which must be sent before anything
+// else is written.
+bool
+PeerConnectionBase::send_pending_hashes() {
+  while (!m_hash_requests.empty() && m_up.protocol->can_write_hash_message()) {
+    auto request = m_hash_requests.front();
+    auto hashes  = m_download->piece_layers()->hashes(request);
+
+    m_hash_requests.erase(m_hash_requests.begin());
+
+    if (!hashes.empty()) {
+      write_prepare_hashes(request, hashes);
+      return true;
+    }
+
+    m_up.protocol->write_hash_message(ProtocolBase::HASH_REJECT, request, 0);
+  }
+
+  return false;
 }
 
 void

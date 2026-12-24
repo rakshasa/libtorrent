@@ -145,6 +145,7 @@ libtorrent_other_la_SOURCES = \
 	protocol/handshake_encryption.h \
 	protocol/handshake_manager.cc \
 	protocol/handshake_manager.h \
+	protocol/hash_request.h \
 	protocol/initial_seed.cc \
 	protocol/initial_seed.h \
 	protocol/peer_chunks.h \

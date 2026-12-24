@@ -2,12 +2,15 @@
 #define LIBTORRENT_DOWNLOAD_PIECE_LAYERS_H
 
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
 #include "utils/merkle.h"
 
 namespace torrent {
+
+struct HashRequest;
 
 // The hashes of a BEP 52 torrent. Each file has the root of its own merkle tree, and a piece layer with the hash of each
 // of its chunks. A file that fits in one chunk has no layer, as the root is also the hash of the chunk.
@@ -21,9 +24,13 @@ public:
     // The height of the merkle tree of each chunk.
     uint32_t     chunk_height;
 
-    std::string  layer;
+    // The nodes from the piece layer to the root, without padding.
+    std::vector<std::vector<Sha256Digest>> layers;
 
-    bool         has_layer() const { return !layer.empty(); }
+    bool         has_layer() const { return !layers.empty(); }
+
+    // The 'layer' is counted from the piece layer.
+    const Sha256Digest& node(uint32_t layer, uint64_t index) const;
   };
 
   explicit PieceLayers(uint32_t chunk_size) : m_chunk_size(chunk_size) {}
@@ -41,11 +48,18 @@ public:
   // The 32 byte hash of the chunk, or nullptr if the layer of its file is missing.
   const char*         chunk_hash(uint32_t index) const;
 
+  // The requested nodes followed by their proof, or empty if the request can't be answered. Only the piece layer is kept,
+  // so there is no answer for the blocks inside a chunk.
+  std::vector<Sha256Digest> hashes(const HashRequest& request) const;
+
 private:
   const File&         find(uint32_t index) const;
 
   uint32_t            m_chunk_size;
   std::vector<File>   m_files;
+
+  // Files with the same root have the same content, so any of them will do.
+  std::map<Sha256Digest, size_t> m_roots;
 };
 
 } // namespace torrent
