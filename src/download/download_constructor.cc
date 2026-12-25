@@ -278,12 +278,10 @@ DownloadConstructor::parse_multi_files(const Object& b, uint32_t chunk_size) {
     // Padding files are named by their length, so several can have the same path. They are never created, so any unused
     // name will do.
     if (attr_flags & File::flag_attr_padding) {
-      if (int count = ++padding_paths[path.as_string()]; count != 1) {
-        auto name = path.back().str() + "." + std::to_string(count);
+      int count = ++padding_paths[path.as_string()];
 
-        path.base()->pop_back();
-        path.push_back_component(name);
-      }
+      if (count != 1)
+        path.back().reset(path.back().str() + "." + std::to_string(count));
     }
 
     split_list.emplace_back(length, path, attr_flags);
