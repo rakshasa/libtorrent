@@ -59,6 +59,7 @@ constexpr uint32_t chunk_size  = 4 * block_size;
 
 const std::string have_all_message  = bytes("\0\0\0\x01\x0e");
 const std::string have_none_message = bytes("\0\0\0\x01\x0f");
+const std::string suggest_piece_message = bytes("\0\0\0\x05\x0d" "\0\0\0\x03");
 const std::string keep_alive        = bytes("\0\0\0\0");
 const std::string choke             = bytes("\0\0\0\x01\0");
 const std::string unchoke           = bytes("\0\0\0\x01\x01");
@@ -220,8 +221,18 @@ public:
     reset_file_descriptor();
   }
 
-  using PeerConnectionBase::read_fast_message;
   using PeerConnectionBase::read_request_piece;
+
+  // Closing a connection that is in no connection list throws.
+  bool is_closed_by_read() {
+    try {
+      event_read();
+      return false;
+
+    } catch (const torrent::internal_error& e) {
+      return std::string(e.what()).find("ConnectionList::erase") != std::string::npos;
+    }
+  }
 
   // What receive_upload_choke() does, without the choke queue.
   void choke_upload(bool choke) {
@@ -387,22 +398,38 @@ test_fast_extension::test_late_have_none() {
   leech_connection   connection(rig, peer);
 
   // Sent by a peer that just got the metadata of a magnet link.
-  CPPUNIT_ASSERT(connection.read_fast_message(ProtocolBase::HAVE_NONE));
+  rig.peer_sends(have_none_message);
+  CPPUNIT_ASSERT(!connection.is_closed_by_read());
+  CPPUNIT_ASSERT(connection.down_protocol()->last_command() == ProtocolBase::HAVE_NONE);
 
   connection.peer_chunks()->bitfield()->set(3);
-  CPPUNIT_ASSERT_THROW(connection.read_fast_message(ProtocolBase::HAVE_NONE), torrent::communication_error);
-  CPPUNIT_ASSERT_THROW(connection.read_fast_message(ProtocolBase::HAVE_ALL), torrent::communication_error);
+  rig.peer_sends(have_none_message);
+  CPPUNIT_ASSERT(connection.is_closed_by_read());
+}
+
+void
+test_fast_extension::test_late_have_all_closes() {
+  download_with_peer rig;
+  remote_peer        peer(true);
+  leech_connection   connection(rig, peer);
+
+  rig.peer_sends(have_all_message);
+  CPPUNIT_ASSERT(connection.is_closed_by_read());
 }
 
 void
 test_fast_extension::test_message_without_support_closes() {
-  download_with_peer rig;
-  remote_peer        peer(false);
-  leech_connection   connection(rig, peer);
+  const Piece piece(3, 0, block_size);
 
-  for (auto command : {ProtocolBase::SUGGEST_PIECE, ProtocolBase::HAVE_ALL, ProtocolBase::HAVE_NONE,
-                       ProtocolBase::REJECT_REQUEST, ProtocolBase::ALLOWED_FAST})
-    CPPUNIT_ASSERT_THROW(connection.read_fast_message(command), torrent::communication_error);
+  for (const auto& message : {suggest_piece_message, have_all_message, have_none_message,
+                              piece_message(ProtocolBase::REJECT_REQUEST, piece), allowed_fast_message(3)}) {
+    download_with_peer rig;
+    remote_peer        peer(false);
+    leech_connection   connection(rig, peer);
+
+    rig.peer_sends(message);
+    CPPUNIT_ASSERT(connection.is_closed_by_read());
+  }
 }
 
 void

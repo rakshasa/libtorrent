@@ -336,13 +336,40 @@ PeerConnection<type>::read_message() {
     return true;
 
   case ProtocolBase::SUGGEST_PIECE:
-  case ProtocolBase::HAVE_ALL:
-  case ProtocolBase::HAVE_NONE:
-  case ProtocolBase::REJECT_REQUEST:
-  case ProtocolBase::ALLOWED_FAST:
-    if (!read_fast_message(m_down.protocol->last_command()))
+    require_fast_support();
+
+    if (!m_down.protocol->can_read_suggest_piece_body())
       break;
 
+    // The chunk selector already picks the pieces the swarm needs the most.
+    buf->read_32();
+    return true;
+
+  case ProtocolBase::HAVE_NONE:
+    require_fast_support();
+
+    // A peer that got the metadata of a magnet link while connected sends this late.
+    if (!m_peer_chunks.bitfield()->is_all_unset())
+      throw communication_error("Received HAVE_NONE from a peer that has pieces.");
+
+    return true;
+
+  case ProtocolBase::REJECT_REQUEST:
+    require_fast_support();
+
+    if (!m_down.protocol->can_read_reject_request_body())
+      break;
+
+    read_rejected_request(m_down.protocol->read_request());
+    return true;
+
+  case ProtocolBase::ALLOWED_FAST:
+    require_fast_support();
+
+    if (!m_down.protocol->can_read_allowed_fast_body())
+      break;
+
+    read_allowed_fast(buf->read_32());
     return true;
 
   default:

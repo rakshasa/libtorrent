@@ -110,8 +110,9 @@ protected:
   void                read_request_piece(const Piece& p);
   void                read_cancel_piece(const Piece& p);
 
-  // Reads the body of a fast extension message, returns false if it isn't all in the buffer yet.
-  bool                read_fast_message(ProtocolBase::Protocol command);
+  // Throws if the peer sent a fast extension message without having announced the extension.
+  void                require_fast_support() const;
+
   void                read_allowed_fast(uint32_t index);
   void                read_rejected_request(const Piece& piece);
 

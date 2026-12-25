@@ -14,6 +14,7 @@ class test_fast_extension : public TestFixtureWithMainThread {
   CPPUNIT_TEST(test_rejected_request_frees_block);
   CPPUNIT_TEST(test_suggest_and_allowed_fast_are_read);
   CPPUNIT_TEST(test_late_have_none);
+  CPPUNIT_TEST(test_late_have_all_closes);
   CPPUNIT_TEST(test_message_without_support_closes);
 
   CPPUNIT_TEST(test_handshake_sets_reserved_bit);
@@ -47,6 +48,7 @@ public:
   void test_rejected_request_frees_block();
   void test_suggest_and_allowed_fast_are_read();
   void test_late_have_none();
+  void test_late_have_all_closes();
   void test_message_without_support_closes();
 
   void test_handshake_sets_reserved_bit();
