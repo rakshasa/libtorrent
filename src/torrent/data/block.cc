@@ -332,7 +332,9 @@ Block::release(BlockTransfer* transfer) {
 
 void
 Block::dec_not_stalled() {
-  if (--m_notStalled == 0 && m_state == STATE_INCOMPLETE && !is_finished())
+  m_notStalled--;
+
+  if (m_notStalled == 0 && m_state == STATE_INCOMPLETE && !is_finished())
     m_parent->set_wanted(this);
 }
 

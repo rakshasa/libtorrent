@@ -1,7 +1,6 @@
 #include "config.h"
 
 #include <algorithm>
-#include <functional>
 
 #include "torrent/bitfield.h"
 #include "torrent/data/block.h"
@@ -128,7 +127,7 @@ Delegator::delegate_new_chunks(std::vector<BlockTransfer*> &transfers, uint32_t 
 
 void
 Delegator::delegate_from_blocklist(std::vector<BlockTransfer*> &transfers, uint32_t maxPieces, BlockList* c, PeerInfo* peerInfo) {
-  auto first = std::find_if(c->begin() + c->first_wanted(), c->end(), std::mem_fn(&Block::is_wanted));
+  auto first = std::find_if(c->begin() + c->first_wanted(), c->end(), [](const auto& block) { return block.is_wanted(); });
 
   c->set_first_wanted(first - c->begin());
 
