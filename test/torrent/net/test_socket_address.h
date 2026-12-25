@@ -9,6 +9,7 @@ class test_socket_address : public CppUnit::TestFixture {
   CPPUNIT_TEST(test_sa_is_loopback);
 
   CPPUNIT_TEST(test_make);
+  CPPUNIT_TEST(test_make_bytes);
 
   CPPUNIT_TEST(test_sin_from_sa);
   CPPUNIT_TEST(test_sin6_from_sa);
@@ -30,6 +31,7 @@ public:
   void test_sa_is_loopback();
 
   void test_make();
+  void test_make_bytes();
 
   void test_sin_from_sa();
   void test_sin6_from_sa();

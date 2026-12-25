@@ -2,6 +2,8 @@
 
 #include "test_socket_address.h"
 
+#include <cstring>
+
 #include "helpers/network.h"
 #include "torrent/exceptions.h"
 #include "torrent/net/socket_address.h"
@@ -147,6 +149,23 @@ test_socket_address::test_make() {
   torrent::sa_unique_ptr sa_unix = torrent::sa_make_unix("");
   CPPUNIT_ASSERT(sa_unix != nullptr);
   CPPUNIT_ASSERT(sa_unix->sa_family == AF_UNIX);
+}
+
+void
+test_socket_address::test_make_bytes() {
+  // Compact addresses, at an odd offset.
+  const char inet_bytes[]  = "x\x01\x02\x03\x04\x13\x88";
+  const char inet6_bytes[] = "x\x20\x01\x0d\xb8\0\0\0\0\0\0\0\0\0\0\0\x01\x13\x88";
+
+  auto sin = torrent::sin_make_bytes(inet_bytes + 1);
+  CPPUNIT_ASSERT(sin->sin_family == AF_INET);
+  CPPUNIT_ASSERT(sin->sin_addr.s_addr == htonl(0x01020304));
+  CPPUNIT_ASSERT(sin->sin_port == htons(5000));
+
+  auto sin6 = torrent::sin6_make_bytes(inet6_bytes + 1);
+  CPPUNIT_ASSERT(sin6->sin6_family == AF_INET6);
+  CPPUNIT_ASSERT(std::memcmp(&sin6->sin6_addr, inet6_bytes + 1, sizeof(in6_addr)) == 0);
+  CPPUNIT_ASSERT(sin6->sin6_port == htons(5000));
 }
 
 void
