@@ -969,6 +969,9 @@ PeerConnectionBase::read_cancel_piece(const Piece& p) {
   if (!is_erased && m_writer != nullptr && m_writer->cancel_block(p)) {
     is_erased = true;
     insert_write();
+
+    // It might have been waiting for that block to be read.
+    ThreadNet::thread_net()->peer_write_pool()->wake_event(m_writer);
   }
 
   if (is_erased) {
@@ -1044,6 +1047,7 @@ PeerConnectionBase::move_piece_to_writer(PeerWriter::Input& input) {
   PeerWriter::Block block;
   block.piece = m_up.piece;
   block.data  = m_up.chunk.chunk()->memory_ranges(m_up.piece.offset(), m_up.piece.length());
+  block.read  = m_upload_reader.hand_over_block(m_up.piece);
 
   std::copy_n(buffer->position(), PeerWriter::header_size, block.header.begin());
   buffer->reset();

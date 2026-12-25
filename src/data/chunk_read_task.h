@@ -8,6 +8,7 @@
 #define LIBTORRENT_DATA_CHUNK_READ_TASK_H
 
 #include <functional>
+#include <mutex>
 #include <vector>
 
 #include "data/chunk.h"
@@ -21,6 +22,14 @@ public:
 
   ChunkReadTask(Chunk* chunk, uint32_t position, uint32_t length, slot_void slot_finished);
 
+  // These may be called by any thread, they don't depend on the thread the pool belongs to having
+  // received the finished task.
+  bool                is_read();
+
+  // Returns false if it has been read. The slot is otherwise called once, by the thread that reads,
+  // and takes the place of the one before it.
+  bool                call_when_read(slot_void slot);
+
 protected:
   // The chunk may have been unmapped if the task was cancelled.
   void                run_task() override;
@@ -29,6 +38,12 @@ protected:
 private:
   const std::vector<Chunk::data_type> m_memory_ranges;
   const slot_void                     m_slot_finished;
+
+  std::mutex                          m_mutex;
+
+  // Guarded by m_mutex.
+  bool                                m_is_read{};
+  slot_void                           m_slot_read;
 };
 
 } // namespace torrent

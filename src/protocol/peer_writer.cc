@@ -202,6 +202,10 @@ PeerWriter::write_queued() {
 
       if (m_gathered == 0) {
         consume(0);
+
+        if (!wait_for_read())
+          continue;
+
         m_crypt_buffer.reset();
         m_state = STATE_IDLE;
         break;
@@ -306,9 +310,33 @@ PeerWriter::gather() {
     return;
 
   while (itr != m_blocks.end() && quota != 0 && m_gathered < max_length && m_iovecs.size() < max_iovec_count) {
+    if (!is_block_read(*itr))
+      return;
+
     gather_block(*itr++, quota, max_length);
     m_blocks_in_write++;
   }
+}
+
+bool
+PeerWriter::is_block_read(Block& block) {
+  if (block.read != nullptr && block.read->is_read())
+    block.read = nullptr;
+
+  return block.read == nullptr;
+}
+
+// Called when there was nothing to send. Returns false if the next block has been read since.
+bool
+PeerWriter::wait_for_read() {
+  if (m_quota == 0 || m_blocks.empty() || m_blocks.front().read == nullptr)
+    return true;
+
+  auto writer = std::static_pointer_cast<PeerWriter>(shared_from_this());
+
+  return m_blocks.front().read->call_when_read([writer]() {
+      writer->wake();
+    });
 }
 
 // Returns false if there wasn't room for all of it.

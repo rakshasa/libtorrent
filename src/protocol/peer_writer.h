@@ -4,6 +4,9 @@
 // what is to be sent: protocol messages, blocks and the quota for them. Messages are sent ahead of
 // the blocks that haven't been started.
 //
+// A block may be handed over while it is being read from the disk. The thread that reads it wakes the
+// writer, so that it doesn't have to wait for the main thread.
+//
 // The writer has the socket's send side for itself, together with the encryption of it, and the
 // socket is closed in its thread. It sends until the socket is full and then waits for an edge
 // triggered event.
@@ -22,6 +25,7 @@
 
 #include "data/chunk.h"
 #include "data/chunk_handle.h"
+#include "data/chunk_read_task.h"
 #include "protocol/encryption_info.h"
 #include "torrent/data/piece.h"
 #include "torrent/system/thread_pool.h"
@@ -43,6 +47,9 @@ public:
     ChunkHandle                   chunk;
     std::array<char, header_size> header;
     std::vector<Chunk::data_type> data;
+
+    // Not set if there is nothing to wait for.
+    std::shared_ptr<ChunkReadTask> read;
 
     // Includes the header.
     uint32_t                      position{};
@@ -132,6 +139,8 @@ private:
   block_list::iterator find_unstarted_block(const Piece& piece);
 
   void                gather();
+  static bool         is_block_read(Block& block);
+  bool                wait_for_read();
   bool                gather_range(const void* data, uint32_t length, uint32_t max_length);
   void                gather_block(Block& block, uint32_t& quota, uint32_t max_length);
   void                consume(uint32_t length);

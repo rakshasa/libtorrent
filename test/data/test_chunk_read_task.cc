@@ -3,6 +3,7 @@
 #include "test_chunk_read_task.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdlib>
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -78,6 +79,39 @@ TestChunkReadTask::test_reads_file_into_memory() {
 
   CPPUNIT_ASSERT(wait_for_true([&] { m_main_thread->test_poll_events_without_cached_time(); return task->is_finished(); }));
   CPPUNIT_ASSERT(is_slot_called);
+}
+
+void
+TestChunkReadTask::test_calls_when_read_without_the_main_thread() {
+  torrent::system::ThreadPool read_pool("test-read", 1);
+
+  auto             chunk = create_chunk_of_two_files();
+  std::atomic<int> first_calls{};
+  std::atomic<int> second_calls{};
+  auto             task  = std::make_shared<torrent::ChunkReadTask>(chunk.get(), 0, 100000, [] {});
+
+  CPPUNIT_ASSERT(!task->is_read());
+  CPPUNIT_ASSERT(task->call_when_read([&]() {
+      first_calls++;
+    }));
+  CPPUNIT_ASSERT(task->call_when_read([&]() {
+      second_calls++;
+    }));
+
+  CPPUNIT_ASSERT(read_pool.add_task(task));
+  CPPUNIT_ASSERT(wait_for_true([&] { return second_calls == 1; }));
+
+  CPPUNIT_ASSERT(chunk->is_incore(0, 100000));
+  CPPUNIT_ASSERT(task->is_read());
+  CPPUNIT_ASSERT(!task->is_finished());
+
+  CPPUNIT_ASSERT(!task->call_when_read([&]() {
+      second_calls++;
+    }));
+
+  CPPUNIT_ASSERT(wait_for_true([&] { m_main_thread->test_poll_events_without_cached_time(); return task->is_finished(); }));
+  CPPUNIT_ASSERT(first_calls == 0);
+  CPPUNIT_ASSERT(second_calls == 1);
 }
 
 void

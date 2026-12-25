@@ -30,6 +30,9 @@ public:
   static constexpr uint32_t max_requested_bytes_ahead = 2 << 20;
   static constexpr size_t   max_reads_ahead           = 8;
 
+  // Enough for the sender to have the next blocks when this thread is late.
+  static constexpr int      max_reads_handed_over     = 2;
+
   // A slow peer may take minutes to be sent what was read for it. Check if the kernel has dropped
   // the block from memory when the read is older than this.
   static constexpr auto     max_unchecked_read_age    = std::chrono::seconds(10);
@@ -51,6 +54,16 @@ public:
   // errors.
   bool                is_next_block_ready(const request_queue_type& requested_blocks);
 
+  // For a sender that waits for the reads by itself, which it does without the help of this thread.
+  //
+  // Returns false if it already waits for enough of them, slot_next_block_ready is then called once
+  // one of those has arrived.
+  bool                can_hand_over_next_block(const request_queue_type& requested_blocks);
+
+  // Returns the read that the sender is to wait for, if any. It is kept until it has finished, even
+  // if the block is no longer in the queue.
+  std::shared_ptr<ChunkReadTask> hand_over_block(const Piece& block);
+
   // Drop everything that is being read and release the chunks.
   void                clear();
 
@@ -71,6 +84,8 @@ private:
     bool can_append(const Piece& block) const;
     bool is_submitted() const;
     bool is_finished() const;
+    bool is_needed() const;
+    bool is_waited_for() const;
 
     ChunkHandle                    chunk;
     uint32_t                       first;
@@ -81,9 +96,11 @@ private:
 
     std::chrono::microseconds      time_submitted{};
     bool                           is_requested{true};
+    bool                           is_handed_over{};
   };
 
   Read*               find_read(const Piece& block);
+  Read*               find_unfinished_read_of_next_block(const request_queue_type& requested_blocks);
 
   void                read_ahead(const request_queue_type& requested_blocks);
   bool                add_block(const Piece& block, bool is_next_block);

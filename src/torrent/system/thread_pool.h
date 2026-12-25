@@ -80,8 +80,11 @@ protected:
   // reports may become one call.
   virtual void        event_reported() = 0;
 
-  // Called by the thread of the pool. An event that wakes itself lets the others go first.
+  // May be called by any thread until the threads of the pool are stopped. An event that wakes itself
+  // lets the others go first.
   void                wake();
+
+  // Called by the thread of the pool.
   void                report();
 
 private:

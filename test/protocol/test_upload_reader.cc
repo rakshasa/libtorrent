@@ -2,6 +2,7 @@
 
 #include "test_upload_reader.h"
 
+#include <mutex>
 #include <sys/mman.h>
 
 #include "test/helpers/test_utils.h"
@@ -49,6 +50,18 @@ can_wait_for_memory() {
 
   return chunk->is_incore(0, chunk_size);
 }
+
+class WaitingTask : public torrent::system::PoolTask {
+public:
+  WaitingTask(std::mutex& mutex) : m_mutex(mutex) {}
+
+protected:
+  void                run_task() override       { auto lock = std::scoped_lock(m_mutex); }
+  void                event_finished() override {}
+
+private:
+  std::mutex&         m_mutex;
+};
 
 } // namespace
 
@@ -123,6 +136,13 @@ void
 TestUploadReader::send_next_block() {
   CPPUNIT_ASSERT(wait_until_next_block_is_ready());
   m_requested_blocks.pop_front();
+}
+
+std::shared_ptr<torrent::ChunkReadTask>
+TestUploadReader::hand_over_next_block() {
+  CPPUNIT_ASSERT(m_upload_reader->can_hand_over_next_block(m_requested_blocks));
+
+  return m_upload_reader->hand_over_block(m_requested_blocks.pop_front());
 }
 
 bool
@@ -267,6 +287,72 @@ TestUploadReader::test_cancelled_block_makes_way_for_next() {
   CPPUNIT_ASSERT(wait_until_next_block_is_ready());
   CPPUNIT_ASSERT(!is_chunk_mapped(3));
   CPPUNIT_ASSERT(is_chunk_mapped(7));
+}
+
+void
+TestUploadReader::test_read_of_handed_over_block_is_kept() {
+  if (!can_wait_for_memory())
+    return;
+
+  request_blocks(3, 0, 2);
+  request_blocks(7, 0, 1);
+
+  auto read = hand_over_next_block();
+
+  CPPUNIT_ASSERT(read != nullptr);
+  CPPUNIT_ASSERT(hand_over_next_block() == read);
+
+  // Nobody else has requested anything from the first chunk.
+  auto next_read = hand_over_next_block();
+
+  CPPUNIT_ASSERT(next_read != nullptr);
+  CPPUNIT_ASSERT(next_read != read);
+  CPPUNIT_ASSERT(is_chunk_mapped(3));
+
+  CPPUNIT_ASSERT(wait_for_true([&] { return read->is_read() && next_read->is_read(); }));
+  CPPUNIT_ASSERT((*m_chunk_list)[3].chunk()->is_incore(0, 2 * block_size));
+
+  CPPUNIT_ASSERT(wait_for_true([&] {
+      m_main_thread->test_poll_events_without_cached_time();
+      return read->is_finished() && next_read->is_finished();
+    }));
+
+  // The sender hasn't been told, it waits by itself.
+  CPPUNIT_ASSERT(m_next_block_ready_calls == 0);
+
+  request_blocks(7, 1, 1);
+
+  CPPUNIT_ASSERT(hand_over_next_block() == nullptr);
+  CPPUNIT_ASSERT(!is_chunk_mapped(3));
+}
+
+void
+TestUploadReader::test_limits_reads_handed_over() {
+  if (!can_wait_for_memory())
+    return;
+
+  auto max_reads = torrent::UploadReader::max_reads_handed_over;
+
+  for (int i = 0; i < max_reads + 1; i++)
+    request_blocks(i, 0, 1);
+
+  // Keep the threads from reading any of them.
+  std::mutex mutex;
+  auto       lock = std::unique_lock(mutex);
+
+  for (size_t i = 0; i < torrent::ThreadDisk::max_chunk_read_threads; i++)
+    CPPUNIT_ASSERT(m_chunk_read_pool->add_task(std::make_shared<WaitingTask>(mutex)));
+
+  for (int i = 0; i < max_reads; i++)
+    CPPUNIT_ASSERT(hand_over_next_block() != nullptr);
+
+  CPPUNIT_ASSERT(!m_upload_reader->can_hand_over_next_block(m_requested_blocks));
+  CPPUNIT_ASSERT(m_next_block_ready_calls == 0);
+
+  lock.unlock();
+
+  CPPUNIT_ASSERT(wait_for_true([&] { m_main_thread->test_poll_events_without_cached_time(); return m_next_block_ready_calls != 0; }));
+  CPPUNIT_ASSERT(m_upload_reader->can_hand_over_next_block(m_requested_blocks));
 }
 
 void

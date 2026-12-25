@@ -17,6 +17,8 @@ class TestUploadReader : public TestFixtureWithMainThread {
   CPPUNIT_TEST(test_clear_while_reading);
   CPPUNIT_TEST(test_deleted_when_next_block_is_ready);
   CPPUNIT_TEST(test_cancelled_block_makes_way_for_next);
+  CPPUNIT_TEST(test_read_of_handed_over_block_is_kept);
+  CPPUNIT_TEST(test_limits_reads_handed_over);
   CPPUNIT_TEST(test_next_read_starts_before_it_is_needed);
   CPPUNIT_TEST(test_requests_alternating_between_chunks);
   CPPUNIT_TEST(test_limits_what_is_read_ahead);
@@ -38,6 +40,8 @@ public:
   void test_clear_while_reading();
   void test_deleted_when_next_block_is_ready();
   void test_cancelled_block_makes_way_for_next();
+  void test_read_of_handed_over_block_is_kept();
+  void test_limits_reads_handed_over();
   void test_next_read_starts_before_it_is_needed();
   void test_requests_alternating_between_chunks();
   void test_limits_what_is_read_ahead();
@@ -51,6 +55,7 @@ private:
 
   bool is_next_block_ready();
   bool wait_until_next_block_is_ready();
+  std::shared_ptr<torrent::ChunkReadTask> hand_over_next_block();
   void send_next_block();
 
   bool is_chunk_mapped(uint32_t chunk_index);
