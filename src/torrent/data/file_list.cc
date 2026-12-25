@@ -156,7 +156,11 @@ FileList::chunk_index_size(uint32_t index) const {
 // requested in full, as peers know only the size of the chunk.
 uint32_t
 FileList::chunk_request_size(uint32_t index, uint32_t block_size) const {
-  uint32_t size     = chunk_index_size(index);
+  uint32_t size = chunk_index_size(index);
+
+  if (!m_padding_chunks.contains(index))
+    return size;
+
   uint64_t position = chunk_index_position(index);
   uint64_t data_end = position + size;
 
@@ -286,6 +290,8 @@ FileList::split(iterator position, split_type* first, split_type* last) {
   if (offset != old_file->offset() + old_file->size_bytes())
     throw internal_error("FileList::split(...) split size does not match the old size.", data()->hash());
 
+  update_padding_chunks();
+
   return iterator_range(position, itr);
 }
 
@@ -327,7 +333,19 @@ FileList::merge(iterator first, iterator last, const Path& path) {
   else
     File::set_match_depth(first->get(), std::next(first)->get());
 
+  update_padding_chunks();
+
   return first;
+}
+
+void
+FileList::update_padding_chunks() {
+  m_padding_chunks.clear();
+
+  for (const auto& file : *this) {
+    if (file->is_padding() && file->size_bytes() != 0)
+      m_padding_chunks.insert(m_padding_chunks.end(), file->offset() / m_chunk_size);
+  }
 }
 
 // If the user supplies an invalid range, it will bork in weird ways.
@@ -425,6 +443,8 @@ FileList::initialize(uint64_t torrentSize, uint32_t chunkSize) {
   new_file->set_range(m_chunk_size);
 
   base_type::push_back(std::move(new_file));
+
+  update_padding_chunks();
 }
 
 struct file_list_cstr_less {
@@ -806,6 +826,8 @@ FileList::reset_filesize(int64_t size) {
   m_torrent_size = size;
   (*begin())->set_size_bytes(size);
   (*begin())->set_range(m_chunk_size);
+
+  update_padding_chunks();
 
   m_data.mutable_completed_bitfield()->allocate();
   m_data.mutable_completed_bitfield()->unset_all();

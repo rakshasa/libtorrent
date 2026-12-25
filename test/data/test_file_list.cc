@@ -48,17 +48,23 @@ public:
 
   struct entry { uint64_t size; bool padding; };
 
-  void set_files(std::vector<entry> entries, uint32_t chunk_size) {
+  void set_files(const std::vector<entry>& entries, uint32_t chunk_size) {
     uint64_t total = 0;
-    std::vector<split_type> split_list;
 
-    for (const auto& e : entries) {
+    for (const auto& e : entries)
       total += e.size;
-      split_list.emplace_back(e.size, torrent::Path(), e.padding ? torrent::File::flag_attr_padding : 0);
-    }
 
     initialize(total, chunk_size);
-    split(begin(), &*split_list.begin(), &*split_list.end());
+    split_first(entries);
+  }
+
+  void split_first(const std::vector<entry>& entries) {
+    std::vector<split_type> split_list;
+
+    for (const auto& e : entries)
+      split_list.emplace_back(e.size, torrent::Path(), e.padding ? torrent::File::flag_attr_padding : 0);
+
+    split(begin(), split_list.data(), split_list.data() + split_list.size());
   }
 };
 
@@ -130,4 +136,39 @@ test_file_list::test_chunk_request_size_only_padding() {
 
   CPPUNIT_ASSERT_EQUAL(chunk_size, file_list.chunk_request_size(1, block_size));
   CPPUNIT_ASSERT_EQUAL(chunk_size, file_list.chunk_request_size(2, block_size));
+}
+
+// Padding that starts and ends inside the chunk, and padding split over several files.
+void
+test_file_list::test_chunk_request_size_padding_inside_chunk() {
+  accessible_file_list file_list;
+  file_list.set_files({{block_size, false},
+                       {block_size, true},
+                       {chunk_size - 2 * block_size, false},
+                       {block_size, false},
+                       {block_size, true},
+                       {chunk_size - 2 * block_size, true}},
+                      chunk_size);
+
+  CPPUNIT_ASSERT_EQUAL(chunk_size, file_list.chunk_request_size(0, block_size));
+  CPPUNIT_ASSERT_EQUAL(block_size, file_list.chunk_request_size(1, block_size));
+}
+
+void
+test_file_list::test_chunk_request_size_follows_file_changes() {
+  accessible_file_list file_list;
+  file_list.set_files({{block_size, false}, {chunk_size - block_size, true}, {chunk_size, false}}, chunk_size);
+
+  CPPUNIT_ASSERT_EQUAL(block_size, file_list.chunk_request_size(0, block_size));
+  CPPUNIT_ASSERT_EQUAL(chunk_size, file_list.chunk_request_size(1, block_size));
+
+  file_list.merge(file_list.begin(), file_list.end(), torrent::Path());
+
+  CPPUNIT_ASSERT_EQUAL(chunk_size, file_list.chunk_request_size(0, block_size));
+  CPPUNIT_ASSERT_EQUAL(chunk_size, file_list.chunk_request_size(1, block_size));
+
+  file_list.split_first({{chunk_size + 2 * block_size, false}, {chunk_size - 2 * block_size, true}});
+
+  CPPUNIT_ASSERT_EQUAL(chunk_size, file_list.chunk_request_size(0, block_size));
+  CPPUNIT_ASSERT_EQUAL(2 * block_size, file_list.chunk_request_size(1, block_size));
 }
