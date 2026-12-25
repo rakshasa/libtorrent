@@ -3,8 +3,8 @@
 
 #include <algorithm>
 #include <functional>
+#include <map>
 #include <memory>
-#include <set>
 #include <vector>
 #include <torrent/common.h>
 #include <torrent/path.h>
@@ -169,8 +169,8 @@ private:
   uint32_t            m_chunk_size{0};
   uint64_t            m_max_file_size{~uint64_t()};
 
-  // The chunks a padding file starts in, only these can end in blocks that are not requested.
-  std::set<uint32_t>  m_padding_chunks;
+  // The chunks that end in padding, and the size of the data before it.
+  std::map<uint32_t, uint32_t> m_padding_chunks;
 
   std::string         m_root_dir;
   string_utf8         m_frozen_root_dir;
