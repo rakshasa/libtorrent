@@ -421,6 +421,17 @@ sin_make_n(uint32_t addr, uint16_t port) {
   return sa;
 }
 
+sin_unique_ptr
+sin_make_bytes(const char* bytes) {
+  sin_unique_ptr sa(new sockaddr_in{});
+
+  sa->sin_family = AF_INET;
+  std::memcpy(&sa->sin_addr, bytes, sizeof(in_addr));
+  std::memcpy(&sa->sin_port, bytes + sizeof(in_addr), sizeof(in_port_t));
+
+  return sa;
+}
+
 sin6_unique_ptr
 sin6_make() {
   sin6_unique_ptr sa(new sockaddr_in6{});
@@ -447,6 +458,17 @@ sin6_make_n(const char* addr, uint16_t port) {
   sa->sin6_family = AF_INET6;
   std::memcpy(&sa->sin6_addr, addr, sizeof(in6_addr));
   sa->sin6_port = port;
+
+  return sa;
+}
+
+sin6_unique_ptr
+sin6_make_bytes(const char* bytes) {
+  sin6_unique_ptr sa(new sockaddr_in6{});
+
+  sa->sin6_family = AF_INET6;
+  std::memcpy(&sa->sin6_addr, bytes, sizeof(in6_addr));
+  std::memcpy(&sa->sin6_port, bytes + sizeof(in6_addr), sizeof(in_port_t));
 
   return sa;
 }
