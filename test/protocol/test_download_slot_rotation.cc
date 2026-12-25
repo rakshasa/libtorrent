@@ -534,6 +534,7 @@ test_download_slot_rotation::test_no_pieces_sends_not_interested() {
     download.delegator()->slot_chunk_find() = [](auto*) {
       return torrent::ChunkSelector::find_result{torrent::ChunkSelector::invalid_chunk, false};
     };
+    download.delegator()->slot_memory_short() = [] { return false; };
 
     leech_connection connection(&download, fds[0], pending_interest);
     connection.down_choke()->set_entry(&entry);
