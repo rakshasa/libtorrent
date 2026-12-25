@@ -27,13 +27,16 @@ private:
 
 inline void
 Sha256::init() {
-  const EVP_MD* type{};
-
+#ifdef LIBRESSL_VERSION_NUMBER
+  // LibreSSL reads the digest passed to it, also when the context has one already.
+  const EVP_MD* type = EVP_sha256();
+#else
   // The digest is looked up only once, as merkle trees start a new hash for each 64 byte node.
-  if (m_ctx == nullptr) {
+  const EVP_MD* type = m_ctx == nullptr ? EVP_sha256() : nullptr;
+#endif
+
+  if (m_ctx == nullptr)
     m_ctx.reset(EVP_MD_CTX_new());
-    type = EVP_sha256();
-  }
 
   if (EVP_DigestInit_ex(m_ctx.get(), type, nullptr) == 0)
     throw internal_error("Sha256::init() failed to initialize SHA-256 context.");
