@@ -18,12 +18,8 @@ SocketStream::read_stream_throws(void* buf, uint32_t length) {
   if (r < 0) {
     if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)
       return 0;
-    else if (errno == ECONNRESET || errno == ECONNABORTED)
-      throw close_connection();
-    else if (errno == EDEADLK)
-      throw blocked_connection();
-    else
-      throw connection_error(errno);
+
+    throw_stream_error(errno);
   }
 
   return r;
@@ -39,15 +35,22 @@ SocketStream::write_stream_throws(const void* buf, uint32_t length) {
   if (r < 0) {
     if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)
       return 0;
-    else if (errno == ECONNRESET || errno == ECONNABORTED)
-      throw close_connection();
-    else if (errno == EDEADLK)
-      throw blocked_connection();
-    else
-      throw connection_error(errno);
+
+    throw_stream_error(errno);
   }
 
   return r;
+}
+
+void
+SocketStream::throw_stream_error(int error) {
+  if (error == 0 || error == ECONNRESET || error == ECONNABORTED)
+    throw close_connection();
+
+  if (error == EDEADLK)
+    throw blocked_connection();
+
+  throw connection_error(error);
 }
 
 } // namespace torrent

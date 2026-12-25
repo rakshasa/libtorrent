@@ -40,6 +40,8 @@ torrent::net::HttpStack* http_stack()                                           
 
 namespace {
 
+constexpr size_t max_peer_write_threads = 4;
+
 uint32_t
 calculate_http_host_connections(uint32_t max_size) {
   if (max_size >= 16384)
@@ -66,6 +68,7 @@ ThreadNet::create_thread() {
   thread->m_dns_buffer         = std::make_unique<net::DnsBuffer>();
   thread->m_dns_cache          = std::make_unique<net::DnsCache>();
   thread->m_dns_resolver       = std::make_unique<net::UdnsResolver>();
+  thread->m_peer_write_pool    = std::make_unique<system::ThreadPool>("rtorrent-send", max_peer_write_threads);
 
   m_thread_net = thread;
 }

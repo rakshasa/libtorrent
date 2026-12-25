@@ -30,6 +30,9 @@ public:
   uint32_t            ignore_stream_throws(uint32_t length) { return read_stream_throws(m_nullBuffer, length); }
 
 protected:
+  // An error of zero is a connection closed by the peer.
+  [[noreturn]] static void throw_stream_error(int error);
+
   static constexpr size_t null_buffer_size = 1 << 17;
 
   static char*        m_nullBuffer;

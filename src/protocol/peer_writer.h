@@ -37,6 +37,7 @@ public:
   // The chunk is to stay mapped until the block has been returned.
   struct Block {
     uint32_t            size() const         { return header_size + piece.length(); }
+    bool                is_sent() const      { return position == size(); }
 
     Piece                         piece;
     ChunkHandle                   chunk;
@@ -88,6 +89,8 @@ public:
 
   Report              take_report();
 
+  bool                has_unstarted_block(const Piece& piece);
+
   // Only blocks that haven't been started can be returned. Those being sent right now are returned
   // later, unless they got started.
   bool                cancel_block(const Piece& piece);
@@ -120,12 +123,14 @@ private:
   static constexpr uint32_t crypt_buffer_size  = 64 << 10;
   static constexpr size_t   max_iovec_count    = 64;
 
-  bool                is_block_started() const;
-
   void                write_queued();
   void                leave_poll();
 
   // These require the lock.
+  bool                 is_block_started() const;
+  block_list::iterator first_unstarted_block();
+  block_list::iterator find_unstarted_block(const Piece& piece);
+
   void                gather();
   bool                gather_range(const void* data, uint32_t length, uint32_t max_length);
   void                gather_block(Block& block, uint32_t& quota, uint32_t max_length);

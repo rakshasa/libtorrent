@@ -77,11 +77,16 @@ PeerWriter::take_report() {
 }
 
 bool
+PeerWriter::has_unstarted_block(const Piece& piece) {
+  auto lock = std::scoped_lock(m_mutex);
+
+  return find_unstarted_block(piece) != m_blocks.end();
+}
+
+bool
 PeerWriter::cancel_block(const Piece& piece) {
   auto lock = std::scoped_lock(m_mutex);
-  auto itr  = std::next(m_blocks.begin(), std::max<size_t>(m_blocks_in_write, is_block_started()));
-
-  itr = std::find_if(itr, m_blocks.end(), [&piece](const auto& block) { return block.piece == piece; });
+  auto itr  = find_unstarted_block(piece);
 
   if (itr == m_blocks.end())
     return false;
@@ -395,7 +400,7 @@ PeerWriter::consume_block(uint32_t length) {
   m_block_bytes      -= consumed - header;
   m_quota            -= consumed - header;
 
-  if (block.position == block.size())
+  if (block.is_sent())
     m_returned_blocks.splice(m_returned_blocks.end(), m_blocks, m_blocks.begin());
 
   return length - consumed;
@@ -409,7 +414,7 @@ PeerWriter::return_block(block_list::iterator itr) {
 
 void
 PeerWriter::return_unstarted_blocks() {
-  auto first = std::next(m_blocks.begin(), std::max<size_t>(m_blocks_in_write, is_block_started()));
+  auto first = first_unstarted_block();
 
   while (first != m_blocks.end())
     return_block(first++);
@@ -418,6 +423,17 @@ PeerWriter::return_unstarted_blocks() {
 bool
 PeerWriter::is_block_started() const {
   return !m_blocks.empty() && m_blocks.front().position != 0;
+}
+
+// Blocks that are being sent might be started.
+PeerWriter::block_list::iterator
+PeerWriter::first_unstarted_block() {
+  return std::next(m_blocks.begin(), std::max<size_t>(m_blocks_in_write, is_block_started()));
+}
+
+PeerWriter::block_list::iterator
+PeerWriter::find_unstarted_block(const Piece& piece) {
+  return std::find_if(first_unstarted_block(), m_blocks.end(), [&piece](const auto& block) { return block.piece == piece; });
 }
 
 bool

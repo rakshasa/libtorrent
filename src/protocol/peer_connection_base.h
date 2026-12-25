@@ -7,9 +7,11 @@
 #include "protocol/encryption_info.h"
 #include "protocol/peer_chunks.h"
 #include "protocol/peer_connection_state.h"
+#include "protocol/peer_writer.h"
 #include "protocol/protocol_base.h"
 #include "protocol/request_list.h"
 #include "protocol/upload_reader.h"
+#include "torrent/system/callbacks.h"
 #include "torrent/system/poll.h"
 #include "torrent/peer/choke_status.h"
 #include "torrent/peer/peer.h"
@@ -45,6 +47,9 @@ public:
 
   void                initialize(DownloadProtocol* download, PeerInfo* p, int fd, Bitfield* bitfield, EncryptionInfo* encryptionInfo, ProtocolExtension* extensions);
   void                cleanup();
+
+  // The connection sends by itself without a writer, also when there is no thread for it.
+  void                create_writer();
 
   const auto&         up() const                      { return m_up; }
   const auto&         down() const                    { return m_down; }
@@ -104,8 +109,21 @@ protected:
 
   static constexpr uint32_t extension_must_encrypt = ~uint32_t();
 
+  // What a writer is given ahead. The blocks should last until this thread gets to add more, while
+  // quota given to a slow peer is kept from the others.
+  static constexpr uint32_t max_message_bytes_ahead = 4 << 10;
+  static constexpr uint32_t max_block_bytes_ahead   = 1 << 20;
+  static constexpr uint32_t max_quota_ahead         = 64 << 10;
+
   auto&               down_mutable();
 
+  void                cleanup_writer();
+
+  PeerWriter::Report  take_writer_report();
+  uint32_t            take_writer_quota(const PeerWriter::Report& report, uint32_t block_bytes);
+  void                release_writer_blocks(PeerWriter::block_list& blocks);
+
+  void                insert_write();
   void                receive_next_block_ready();
   void                load_up_chunk();
 
@@ -114,6 +132,11 @@ protected:
 
   void                write_prepare_piece();
   void                write_prepare_extension(int type, const DataBuffer& message);
+
+  // Move what was prepared to the input of the writer.
+  void                move_messages_to_writer(PeerWriter::Input& input);
+  void                move_extension_to_writer(PeerWriter::Input& input);
+  void                move_piece_to_writer(PeerWriter::Input& input);
 
   bool                down_chunk_start(const Piece& p);
   void                down_chunk_finished();
@@ -132,6 +155,7 @@ protected:
   inline uint32_t     up_chunk_encrypt(uint32_t quota);
 
   bool                up_extension();
+  void                up_extension_finished();
 
   void                down_chunk_release();
   void                up_chunk_release();
@@ -157,6 +181,10 @@ protected:
 
   UploadReader        m_upload_reader;
 
+  // Everything is sent by the writer if there is one, 'event_write' then only gives it more to send.
+  std::shared_ptr<PeerWriter>    m_writer;
+  system::callback_id            m_callback_write{system::make_callback_id()};
+
   std::unique_ptr<EncryptBuffer> m_encrypt_buffer;
 
   EncryptionInfo      m_encryption;
@@ -180,7 +208,7 @@ PeerConnectionBase::write_insert_poll_safe() {
   if (m_up.protocol->get_state() != ProtocolWrite::IDLE)
     return;
 
-  this_thread::poll()->insert_write(this);
+  insert_write();
 }
 
 } // namespace torrent
