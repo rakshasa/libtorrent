@@ -8,7 +8,6 @@
 #include "data/hash_queue.h"
 #include "data/hash_queue_node.h"
 #include "torrent/exceptions.h"
-#include "torrent/hash_string.h"
 #include "data/thread_disk.h"
 
 #include "test_chunk_list.h"
@@ -18,13 +17,11 @@
 
 CPPUNIT_TEST_SUITE_NAMED_REGISTRATION(test_hash_queue, "data");
 
-typedef std::map<int, torrent::HashString> done_chunks_type;
-
 namespace {
 void
 chunk_done(torrent::ChunkList* chunk_list, done_chunks_type* done_chunks, torrent::ChunkHandle handle, const char* hash_value) {
   if (hash_value != NULL)
-    (*done_chunks)[handle.index()] = *torrent::HashString::cast_from(hash_value);
+    (*done_chunks)[handle.index()] = std::string(hash_value, 20);
 
   chunk_list->release(&handle, torrent::ChunkList::release_default);
 }

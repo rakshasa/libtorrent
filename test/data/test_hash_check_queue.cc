@@ -14,6 +14,7 @@
 #include "utils/sha1.h"
 #include "torrent/exceptions.h"
 #include "torrent/system/callbacks.h"
+#include "torrent/utils/string_manip.h"
 
 #include "test_chunk_list.h"
 
@@ -23,20 +24,20 @@ namespace {
 pthread_mutex_t done_chunks_lock = PTHREAD_MUTEX_INITIALIZER;
 
 void
-chunk_done(done_chunks_type* done_chunks, torrent::HashChunk* hash_chunk, const torrent::HashString& hash_value) {
+chunk_done(done_chunks_type* done_chunks, torrent::HashChunk* hash_chunk, const std::string& hash_value) {
   pthread_mutex_lock(&done_chunks_lock);
   (*done_chunks)[hash_chunk->handle().index()] = hash_value;
   pthread_mutex_unlock(&done_chunks_lock);
 }
 } // namespace
 
-torrent::HashString
+std::string
 hash_for_index(uint32_t index) {
   char buffer[10];
   std::memset(buffer, index, 10);
 
   torrent::Sha1 sha1;
-  torrent::HashString hash;
+  std::string hash(20, '\0');
   sha1.init();
   sha1.update(buffer, 10);
   sha1.final_c(hash.data());
@@ -45,7 +46,7 @@ hash_for_index(uint32_t index) {
 }
 
 bool
-verify_hash(const done_chunks_type* done_chunks, int index, const torrent::HashString& hash) {
+verify_hash(const done_chunks_type* done_chunks, int index, const std::string& hash) {
   pthread_mutex_lock(&done_chunks_lock);
   done_chunks_type::const_iterator itr = done_chunks->find(index);
 
@@ -92,6 +93,30 @@ test_hash_check_queue::test_single() {
 
   // Should not be needed... Also verify that HashChunk gets deleted.
   chunk_list->release(&handle_0, torrent::ChunkList::release_default);
+
+  CLEANUP_CHUNK_LIST();
+}
+
+void
+test_hash_check_queue::test_merkle() {
+  SETUP_CHUNK_LIST();
+  torrent::HashCheckQueue hash_queue;
+
+  done_chunks_type done_chunks;
+  hash_queue.slot_chunk_done() = std::bind(&chunk_done, &done_chunks, std::placeholders::_1, std::placeholders::_2);
+
+  torrent::ChunkHandle handle = chunk_list->get(3, torrent::ChunkList::get_not_hashing | torrent::ChunkList::get_blocking);
+
+  hash_queue.push_back(new torrent::HashChunk(handle, torrent::MerkleHash(2)));
+  torrent::disk_thread::callback([&hash_queue] { hash_queue.perform(); });
+
+  // The chunk is one short block of a tree with four.
+  std::string root(32, '\0');
+  torrent::utils::transform_from_hex(std::string("b6346b7e06431c60ac57ed02ac6f601fb6550667bac93e33314720dab3aa9415"), root);
+
+  CPPUNIT_ASSERT(wait_for_true([&] { return verify_hash(&done_chunks, 3, root); }));
+
+  chunk_list->release(&handle, torrent::ChunkList::release_default);
 
   CLEANUP_CHUNK_LIST();
 }

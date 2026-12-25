@@ -146,10 +146,52 @@ FileList::left_bytes() const {
 
 uint32_t
 FileList::chunk_index_size(uint32_t index) const {
+  if (m_has_gaps) {
+    // The chunk ends with the last file that starts in it, or fills it.
+    uint64_t position = chunk_index_position(index);
+    auto     itr      = std::partition_point(begin(), end(), [end = position + chunk_size()](const auto& file) { return file->offset() < end; });
+
+    if (itr == begin())
+      throw internal_error("FileList::chunk_index_size() could not find a file for the chunk.", data()->hash());
+
+    const auto& file = *std::prev(itr);
+    return std::min<uint64_t>(file->offset() + file->size_bytes() - position, chunk_size());
+  }
+
   if (index + 1 != size_chunks() || size_bytes() % chunk_size() == 0)
     return chunk_size();
   else
     return size_bytes() % chunk_size();
+}
+
+// BEP 47: padding is all zeros, so it is mapped rather than downloaded. The block shared by real data and padding is still
+// requested in full, as peers know only the size of the chunk.
+uint32_t
+FileList::chunk_request_size(uint32_t index, uint32_t block_size) const {
+  uint32_t size     = chunk_index_size(index);
+  uint64_t position = chunk_index_position(index);
+  uint64_t data_end = position + size;
+
+  auto itr = std::partition_point(begin(), end(), [data_end](const auto& file) { return file->offset() < data_end; });
+
+  while (itr != begin()) {
+    --itr;
+
+    if ((*itr)->size_bytes() == 0)
+      continue;
+
+    if (!(*itr)->is_padding())
+      break;
+
+    data_end = (*itr)->offset();
+  }
+
+  if (data_end <= position)
+    return size;
+
+  uint64_t blocks = (std::min<uint64_t>(data_end - position, size) + block_size - 1) / block_size;
+
+  return std::min<uint64_t>(blocks * block_size, size);
 }
 
 void
@@ -239,6 +281,11 @@ FileList::split(iterator position, split_type* first, split_type* last) {
 
   while (first != last) {
     auto new_file = std::make_unique<File>();
+
+    if ((std::get<2>(*first) & File::flag_chunk_aligned) && offset % m_chunk_size != 0) {
+      offset    += m_chunk_size - offset % m_chunk_size;
+      m_has_gaps = true;
+    }
 
     new_file->set_offset(offset);
     new_file->set_size_bytes(std::get<0>(*first));

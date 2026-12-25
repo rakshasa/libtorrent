@@ -1,0 +1,53 @@
+#ifndef LIBTORRENT_DOWNLOAD_PIECE_LAYERS_H
+#define LIBTORRENT_DOWNLOAD_PIECE_LAYERS_H
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "utils/merkle.h"
+
+namespace torrent {
+
+// The hashes of a BEP 52 torrent. Each file has the root of its own merkle tree, and a piece layer with the hash of each
+// of its chunks. A file that fits in one chunk has no layer, as the root is also the hash of the chunk.
+class PieceLayers {
+public:
+  struct File {
+    Sha256Digest root;
+    uint32_t     first_chunk;
+    uint32_t     size_chunks;
+
+    // The height of the merkle tree of each chunk.
+    uint32_t     chunk_height;
+
+    std::string  layer;
+
+    bool         has_layer() const { return !layer.empty(); }
+  };
+
+  explicit PieceLayers(uint32_t chunk_size) : m_chunk_size(chunk_size) {}
+
+  const std::vector<File>& files() const { return m_files; }
+
+  // Files must be inserted in the order of their chunks, without the empty ones.
+  void                insert(const Sha256Digest& root, uint32_t first_chunk, uint64_t size_bytes);
+
+  // Returns false if the hashes do not belong to the root of the file.
+  bool                set_layer(size_t file_index, const std::string& layer);
+
+  uint32_t            chunk_height(uint32_t index) const { return find(index).chunk_height; }
+
+  // The 32 byte hash of the chunk, or nullptr if the layer of its file is missing.
+  const char*         chunk_hash(uint32_t index) const;
+
+private:
+  const File&         find(uint32_t index) const;
+
+  uint32_t            m_chunk_size;
+  std::vector<File>   m_files;
+};
+
+} // namespace torrent
+
+#endif

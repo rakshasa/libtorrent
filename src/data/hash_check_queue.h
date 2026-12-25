@@ -4,6 +4,7 @@
 #include <deque>
 #include <functional>
 #include <mutex>
+#include <string>
 
 #include "torrent/common.h"
 
@@ -11,13 +12,12 @@
 
 namespace torrent {
 
-class HashString;
 class HashChunk;
 
 class align_cacheline HashCheckQueue : private std::deque<HashChunk*> {
 public:
   using base_type         = std::deque<HashChunk*>;
-  using slot_chunk_handle = std::function<void(HashChunk*, const HashString&)>;
+  using slot_chunk_handle = std::function<void(HashChunk*, const std::string&)>;
 
   using base_type::iterator;
 

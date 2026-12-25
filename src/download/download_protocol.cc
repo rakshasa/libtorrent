@@ -16,6 +16,7 @@
 #include "download/download_context.h"
 #include "download/download_core.h"
 #include "download/peer_exchange.h"
+#include "download/piece_layers.h"
 #include "download/stall_watch.h"
 #include "protocol/handshake_manager.h"
 #include "protocol/initial_seed.h"
@@ -115,7 +116,7 @@ DownloadProtocol::DownloadProtocol(download::DownloadContext* context)
   // Only set trivial values here, the rest is done in download::DownloadCore.
 
   m_delegator.slot_chunk_find() = [this](auto pc) { return m_chunk_selector->find(pc); };
-  m_delegator.slot_chunk_size() = [this](auto i) { return file_list()->chunk_index_size(i); };
+  m_delegator.slot_chunk_size() = [this](auto i) { return file_list()->chunk_request_size(i, Delegator::block_size); };
 
   m_delegator.transfer_list()->slot_canceled()  = [this](auto i) { m_chunk_selector->not_using_index(i); };
   m_delegator.transfer_list()->slot_queued()    = [this](auto i) { m_chunk_selector->using_index(i); };
@@ -587,6 +588,11 @@ DownloadProtocol::receive_tracker_request() {
   }
 
   m_tracker_controller.start_requesting();
+}
+
+void
+DownloadProtocol::set_piece_layers(std::unique_ptr<PieceLayers> layers) {
+  m_piece_layers = std::move(layers);
 }
 
 void

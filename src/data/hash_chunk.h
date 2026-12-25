@@ -2,10 +2,14 @@
 #define LIBTORRENT_HASH_CHUNK_H
 
 #include <memory>
+#include <string>
+#include <utility>
+#include <variant>
 
 #include "chunk.h"
 #include "chunk_handle.h"
 #include "torrent/exceptions.h"
+#include "utils/merkle.h"
 #include "utils/sha1.h"
 
 namespace torrent {
@@ -16,9 +20,12 @@ namespace torrent {
 
 class ChunkListNode;
 
+// The hash used for a chunk, either SHA-1 or a BEP 52 merkle tree.
+using ChunkHash = std::variant<Sha1, MerkleHash>;
+
 class HashChunk {
 public:
-  HashChunk(ChunkHandle h);
+  HashChunk(ChunkHandle h, ChunkHash hash = Sha1());
   ~HashChunk() = default;
 
   ChunkHandle*        chunk()                                 { return &m_chunk; }
@@ -27,7 +34,8 @@ public:
 
   void                set_chunk(ChunkHandle h);
 
-  void                hash_c(char* buffer);
+  // The 20 bytes of the SHA-1 hash or the 32 bytes of the merkle root.
+  std::string         final();
 
   // If force is true, then the return value is always true.
   bool                perform(uint32_t length, bool force = true);
@@ -44,11 +52,11 @@ private:
   uint32_t            m_position;
 
   ChunkHandle         m_chunk;
-  Sha1                m_hash;
+  ChunkHash           m_hash;
 };
 
 inline
-HashChunk::HashChunk(ChunkHandle h) {
+HashChunk::HashChunk(ChunkHandle h, ChunkHash hash) : m_hash(std::move(hash)) {
   set_chunk(h);
 }
 
