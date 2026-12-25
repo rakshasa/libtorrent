@@ -83,6 +83,9 @@ private:
   CurlStack(const CurlStack&) = delete;
   CurlStack operator=(const CurlStack&) = delete;
 
+  // Not zero, so that the scheduler returns to the poll loop between two calls of libcurl.
+  static constexpr std::chrono::milliseconds min_timeout{1};
+
   base_type::iterator find_curl_handle(const CURL* curl_handle);
 
   static int          set_timeout(void*, long timeout_ms, CurlStack* stack);

@@ -21,6 +21,10 @@ HttpGet::HttpGet(std::string url, std::shared_ptr<std::ostream> stream)
   : m_curl_get(new CurlGet(std::move(url), std::move(stream))) {
 }
 
+HttpGet::HttpGet(std::string url, receiver_type receiver)
+  : m_curl_get(new CurlGet(std::move(url), std::move(receiver))) {
+}
+
 HttpGet::~HttpGet() = default;
 
 void
@@ -102,13 +106,8 @@ HttpGet::set_redirect_only_http_https() {
 }
 
 void
-HttpGet::set_range(uint64_t first, uint64_t last) {
-  m_curl_get->set_range(first, last);
-}
-
-void
-HttpGet::set_receiver(std::function<receive_result(const char*, size_t)> receiver) {
-  m_curl_get->set_receiver(std::move(receiver));
+HttpGet::set_range(uint64_t offset, uint64_t length) {
+  m_curl_get->set_range(offset, length);
 }
 
 void

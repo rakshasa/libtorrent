@@ -215,7 +215,7 @@ CurlStack::set_timeout(void*, long timeout_ms, CurlStack* stack) {
   if (timeout_ms == -1)
     torrent::this_thread::scheduler()->erase(&stack->m_task_timeout);
   else
-    torrent::this_thread::scheduler()->update_wait_for_ceil_seconds(&stack->m_task_timeout, std::chrono::milliseconds(timeout_ms));
+    torrent::this_thread::scheduler()->update_wait_for(&stack->m_task_timeout, std::max(std::chrono::milliseconds(timeout_ms), min_timeout));
 
   return 0;
 }
@@ -258,9 +258,9 @@ CurlStack::ensure_timeout_scheduled() {
   std::chrono::microseconds timeout = 10s;
 
   if (timeout_ms >= 0)
-    timeout = std::min<std::chrono::microseconds>(std::chrono::milliseconds(timeout_ms), timeout);
+    timeout = std::clamp<std::chrono::microseconds>(std::chrono::milliseconds(timeout_ms), min_timeout, timeout);
 
-  torrent::this_thread::scheduler()->wait_for_ceil_seconds(&m_task_timeout, timeout);
+  torrent::this_thread::scheduler()->wait_for(&m_task_timeout, timeout);
 }
 
 // TODO: Check if curl_get is still active.

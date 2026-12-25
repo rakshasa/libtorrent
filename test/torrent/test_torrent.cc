@@ -1144,3 +1144,46 @@ test_torrent::test_single_file_name_utf8() {
     }
   }
 }
+
+void
+test_torrent::test_padding_files_with_same_path() {
+  // Three files padded to 4 bytes, by torrent makers that name the padding files by their length.
+  auto create_padded = [](const std::string& last_directory, const std::string& last_name) {
+      auto  object = create_metafile("padding", 12);
+      auto& info   = object->get_key("info");
+      auto& files  = info.insert_key("files", torrent::Object::create_list());
+
+      auto insert_file = [&files](int64_t length, const std::string& directory, const std::string& name, const std::string& attr) {
+          auto& file = files.insert_back(torrent::Object::create_map());
+          file.insert_key("length", length);
+          file.insert_key("attr", attr);
+
+          auto& path = file.insert_key("path", torrent::Object::create_list());
+          path.insert_back(directory);
+          path.insert_back(name);
+        };
+
+      insert_file(3, "data", "a", "");
+      insert_file(1, ".pad", "1", "p");
+      insert_file(3, "data", "b", "");
+      insert_file(1, ".pad", "1", "p");
+      insert_file(4, last_directory, last_name, "");
+
+      info.erase_key("length");
+      return object;
+    };
+
+  scoped_download added;
+  CPPUNIT_ASSERT_NO_THROW(added.download = downloads()->add_new(create_padded("data", "c"), 0));
+
+  const auto* file_list = added.download.file_list();
+
+  CPPUNIT_ASSERT_EQUAL(size_t{5}, file_list->size_files());
+  CPPUNIT_ASSERT_EQUAL(std::string("/.pad/1"), (*file_list)[1]->path()->as_string());
+  CPPUNIT_ASSERT_EQUAL(std::string("/.pad/1.2"), (*file_list)[3]->path()->as_string());
+  CPPUNIT_ASSERT((*file_list)[3]->is_padding());
+
+  // Those of other files are still refused.
+  CPPUNIT_ASSERT_THROW(downloads()->add_new(create_padded("data", "a"), 0), torrent::input_error);
+  CPPUNIT_ASSERT_THROW(downloads()->add_new(create_padded(".pad", "1"), 0), torrent::input_error);
+}

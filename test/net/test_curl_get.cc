@@ -40,10 +40,11 @@ numbered_content(size_t size) {
 // Gets a range of 'url', and pauses once 'pause_at' bytes have arrived.
 class RangeRequest {
 public:
-  RangeRequest(TestMainThread* main_thread, const std::string& url, uint64_t first, uint64_t last, size_t pause_at = ~size_t{});
+  RangeRequest(TestMainThread* main_thread, const std::string& url, uint64_t offset, uint64_t length, size_t pause_at = ~size_t{});
   ~RangeRequest() { m_http_get.close_and_cancel_callbacks(torrent::main_thread::thread()); }
 
-  void                       resume();
+  // Pauses again once 'pause_at' bytes have arrived.
+  void                       resume(size_t pause_at = ~size_t{});
   void                       wait_until(std::function<bool()> done);
 
   std::string                received() const  { auto guard = std::scoped_lock(m_mutex); return m_received; }
@@ -65,17 +66,23 @@ private:
   bool                       m_paused{};
 };
 
-RangeRequest::RangeRequest(TestMainThread* main_thread, const std::string& url, uint64_t first, uint64_t last, size_t pause_at)
+RangeRequest::RangeRequest(TestMainThread* main_thread, const std::string& url, uint64_t offset, uint64_t length, size_t pause_at)
   : m_main_thread(main_thread),
+    m_http_get(url, [this](const char* data, size_t size) {
+        return receive(data, size);
+      }),
     m_pause_at(pause_at) {
 
-  m_http_get.reset(url, nullptr);
-  m_http_get.set_range(first, last);
+  m_http_get.set_range(offset, length);
   m_http_get.set_timeout(1);
-  m_http_get.set_receiver([this](const char* data, size_t size) { return receive(data, size); });
 
-  m_http_get.add_done_slot(torrent::main_thread::thread(), [this] { m_succeeded = true; });
-  m_http_get.add_failed_slot(torrent::main_thread::thread(), [this](const std::string&) { m_succeeded = false; });
+  m_http_get.add_done_slot(torrent::main_thread::thread(), [this]() {
+      m_succeeded = true;
+    });
+
+  m_http_get.add_failed_slot(torrent::main_thread::thread(), [this](const std::string&) {
+      m_succeeded = false;
+    });
 
   torrent::net_thread::http_stack()->start_get(m_http_get);
 }
@@ -94,10 +101,11 @@ RangeRequest::receive(const char* data, size_t size) {
 }
 
 void
-RangeRequest::resume() {
-  { auto guard = std::scoped_lock(m_mutex);
+RangeRequest::resume(size_t pause_at) {
+  {
+    auto guard = std::scoped_lock(m_mutex);
 
-    m_pause_at = ~size_t{};
+    m_pause_at = pause_at;
     m_paused   = false;
   }
 
@@ -154,6 +162,26 @@ test_curl_get::test_slots_do_not_retain_stream() {
   CPPUNIT_ASSERT(weak_stream.expired());
 }
 
+// libcurl asks for a timer of zero milliseconds to open the connection of a new request.
+void
+test_curl_get::test_get_starts_at_once() {
+  m_main_thread->test_set_cached_time(100ms);
+
+  torrent::net::CurlStack stack(m_main_thread.get());
+
+  auto stream   = std::make_shared<std::stringstream>();
+  auto curl_get = std::make_shared<torrent::net::CurlGet>("http://127.0.0.1:1/announce", stream);
+
+  torrent::net::CurlGet::start(curl_get, &stack);
+  m_main_thread->test_process_events_without_cached_time();
+
+  auto timeout = torrent::this_thread::scheduler()->next_timeout(10s);
+
+  stack.shutdown();
+
+  CPPUNIT_ASSERT(timeout <= 10ms);
+}
+
 void
 test_curl_get_range::setUp() {
   TestFixtureWithMainNetTrackerThread::setUp();
@@ -166,8 +194,11 @@ void
 test_curl_get_range::test_receives_range() {
   auto content = numbered_content(300000);
 
-  LoopbackHttpServer server([&](auto& request) { return LoopbackHttpServer::range_answer(request, content); });
-  RangeRequest       request(m_main_thread.get(), server.url() + "file", 1000, 250000);
+  LoopbackHttpServer server([&](auto& request) {
+      return LoopbackHttpServer::range_answer(request, content);
+    });
+
+  RangeRequest request(m_main_thread.get(), server.url() + "file", 1000, 249001);
 
   request.wait_until([&] { return request.succeeded().has_value(); });
 
@@ -181,13 +212,41 @@ test_curl_get_range::test_receives_range() {
   CPPUNIT_ASSERT_EQUAL(std::string(), server.requests()[0].header("Accept-Encoding"));
 }
 
+void
+test_curl_get_range::test_receives_one_byte() {
+  auto content = numbered_content(1000);
+
+  LoopbackHttpServer server([&](auto& request) {
+      return LoopbackHttpServer::range_answer(request, content);
+    });
+
+  RangeRequest request(m_main_thread.get(), server.url() + "file", 500, 1);
+
+  request.wait_until([&] { return request.succeeded().has_value(); });
+
+  CPPUNIT_ASSERT(*request.succeeded());
+  CPPUNIT_ASSERT_EQUAL(content.substr(500, 1), request.received());
+  CPPUNIT_ASSERT_EQUAL(std::string("bytes=500-500"), server.requests()[0].header("Range"));
+}
+
+void
+test_curl_get_range::test_refuses_zero_length() {
+  HttpGet http_get("http://127.0.0.1:1/file", std::make_shared<std::stringstream>());
+
+  CPPUNIT_ASSERT_THROW(http_get.set_range(0, 0), torrent::internal_error);
+  CPPUNIT_ASSERT_THROW(http_get.set_range(1000, 0), torrent::internal_error);
+}
+
 // A server without support for ranges sends the whole file with 200, and errors can have a body.
 void
 test_curl_get_range::test_refuses_other_answers() {
   for (auto [status, code] : {std::pair("200 OK", 200l), std::pair("404 Not Found", 404l), std::pair("503 Service Unavailable", 503l)}) {
     for (auto body : {"a body", ""}) {
-      LoopbackHttpServer server([&](auto&) { return LoopbackHttpServer::status_answer(status, body); });
-      RangeRequest       request(m_main_thread.get(), server.url() + "file", 0, 9);
+      LoopbackHttpServer server([&](auto&) {
+          return LoopbackHttpServer::status_answer(status, body);
+        });
+
+      RangeRequest request(m_main_thread.get(), server.url() + "file", 0, 10);
 
       request.wait_until([&] { return request.succeeded().has_value(); });
 
@@ -202,8 +261,11 @@ void
 test_curl_get_range::test_paused_does_not_time_out() {
   auto content = numbered_content(8 << 20);
 
-  LoopbackHttpServer server([&](auto& request) { return LoopbackHttpServer::range_answer(request, content); });
-  RangeRequest       request(m_main_thread.get(), server.url() + "file", 0, content.size() - 1, 1 << 20);
+  LoopbackHttpServer server([&](auto& request) {
+      return LoopbackHttpServer::range_answer(request, content);
+    });
+
+  RangeRequest request(m_main_thread.get(), server.url() + "file", 0, content.size(), 1 << 20);
 
   request.wait_until([&] { return request.is_paused(); });
 
@@ -221,4 +283,48 @@ test_curl_get_range::test_paused_does_not_time_out() {
 
   CPPUNIT_ASSERT(*request.succeeded());
   CPPUNIT_ASSERT(request.received() == content);
+}
+
+void
+test_curl_get_range::test_pauses_again() {
+  auto content = numbered_content(8 << 20);
+
+  LoopbackHttpServer server([&](auto& request) {
+      return LoopbackHttpServer::range_answer(request, content);
+    });
+
+  RangeRequest request(m_main_thread.get(), server.url() + "file", 0, content.size(), 1 << 20);
+
+  for (size_t pause_at : {2 << 20, 3 << 20, 4 << 20}) {
+    request.wait_until([&] { return request.is_paused(); });
+    request.resume(pause_at);
+  }
+
+  request.wait_until([&] { return request.is_paused(); });
+  request.resume();
+  request.wait_until([&] { return request.succeeded().has_value(); });
+
+  CPPUNIT_ASSERT(*request.succeeded());
+  CPPUNIT_ASSERT(request.received() == content);
+}
+
+void
+test_curl_get_range::test_closes_while_paused() {
+  auto content = numbered_content(8 << 20);
+
+  LoopbackHttpServer server([&](auto& request) {
+      return LoopbackHttpServer::range_answer(request, content);
+    });
+
+  {
+    RangeRequest request(m_main_thread.get(), server.url() + "file", 0, content.size(), 1 << 20);
+    request.wait_until([&] { return request.is_paused(); });
+  }
+
+  // The descriptor of the closed socket is free again.
+  RangeRequest request(m_main_thread.get(), server.url() + "file", 0, 10);
+  request.wait_until([&] { return request.succeeded().has_value(); });
+
+  CPPUNIT_ASSERT(*request.succeeded());
+  CPPUNIT_ASSERT(request.received() == content.substr(0, 10));
 }

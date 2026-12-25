@@ -30,9 +30,12 @@ wait_for(int fd, short events) {
 
 std::string
 LoopbackHttpServer::Request::header(const std::string& name) const {
-  auto same_char = [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b)); };
-  auto key       = "\r\n" + name + ": ";
-  auto itr       = std::search(headers.begin(), headers.end(), key.begin(), key.end(), same_char);
+  auto same_char = [](char a, char b) {
+      return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
+    };
+
+  auto key = "\r\n" + name + ": ";
+  auto itr = std::search(headers.begin(), headers.end(), key.begin(), key.end(), same_char);
 
   if (itr == headers.end())
     return "";
@@ -60,7 +63,10 @@ LoopbackHttpServer::LoopbackHttpServer(handler_type handler)
     throw std::runtime_error("LoopbackHttpServer could not listen.");
 
   m_url    = "http://127.0.0.1:" + std::to_string(ntohs(sa.sin_port)) + "/";
-  m_thread = std::thread([this] { run(); });
+
+  m_thread = std::thread([this]() {
+      run();
+    });
 }
 
 LoopbackHttpServer::~LoopbackHttpServer() {

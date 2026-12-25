@@ -4,6 +4,8 @@
 
 #include "data/chunk_manager.h"
 #include "torrent/exceptions.h"
+#include "torrent/runtime/memory_manager.h"
+#include "torrent/runtime/runtime.h"
 
 CPPUNIT_TEST_SUITE_NAMED_REGISTRATION(test_chunk_list, "data");
 
@@ -163,3 +165,55 @@ test_chunk_list::test_find_address() {
 }
 
 // TODO: Add tests for get_hashing, etc.
+
+// Writes three times the chunks that fit in the memory limit within the same second. Every one must
+// get its memory, as those written before it only wait to be synced.
+static void
+write_past_memory_limit(unsigned int chunks_in_use) {
+  auto memory_manager = torrent::runtime::memory_manager();
+  auto old_limit      = memory_manager->max_memory_usage();
+
+  memory_manager->set_max_memory_usage(uint64_t{512} << 20);
+
+  SETUP_CHUNK_LIST();
+
+  chunk_list->clear();
+  chunk_list->set_chunk_size(16 << 20);
+  chunk_list->resize(96);
+  chunk_list->slot_free_diskspace() = [](auto&) { return uint64_t{1} << 40; };
+  chunk_manager->insert(chunk_list);
+
+  std::vector<torrent::ChunkHandle> in_use;
+
+  for (unsigned int i = 0; i < 96; i++) {
+    auto handle = chunk_list->get(i, torrent::ChunkList::get_not_hashing | torrent::ChunkList::get_writable);
+
+    CPPUNIT_ASSERT_MESSAGE("no memory for chunk " + std::to_string(i), handle.is_valid());
+
+    if (in_use.size() < chunks_in_use)
+      in_use.push_back(handle);
+    else
+      chunk_list->release(&handle, torrent::ChunkList::release_default);
+  }
+
+  for (auto& handle : in_use)
+    chunk_list->release(&handle, torrent::ChunkList::release_default);
+
+  chunk_list->clear();
+  chunk_manager->erase(chunk_list);
+
+  CLEANUP_CHUNK_LIST();
+
+  memory_manager->set_max_memory_usage(old_limit);
+}
+
+void
+test_chunk_list::test_memory_limit() {
+  write_past_memory_limit(0);
+}
+
+// With 20 of the 32 chunks that fit in use, no try can free the quarter of the limit it asks for.
+void
+test_chunk_list::test_memory_limit_chunks_in_use() {
+  write_past_memory_limit(20);
+}

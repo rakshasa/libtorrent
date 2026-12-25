@@ -89,22 +89,35 @@ ChunkManager::try_free_memory(uint64_t size) {
   // Note that it won't be able to free chunks that are scheduled for hash checking, so a too low
   // max memory setting will give problem at high transfer speed.
   //
-  // The caller must ensure he tries to free a sufficiently large amount of memory to ensure it, and
-  // other users, has enough memory space for at least 10 seconds.
+  // Only a try that fell short makes the next one wait, and not for longer than it takes the sync
+  // queue to grow by a part worth the call. A fast download fills all the memory in a second or two.
 
-  if (m_last_try_free_memory + 10s > this_thread::cached_seconds())
+  auto memory_manager = runtime::memory_manager();
+
+  if (m_last_futile_try + 10s > this_thread::cached_seconds() &&
+      memory_manager->sync_queue_memory_usage() < m_futile_sync_queue + size / 4)
     return;
 
-  auto memory_usage = runtime::memory_manager()->memory_usage();
+  auto memory_usage = memory_manager->memory_usage();
+  auto target       = memory_usage - std::min(size, memory_usage);
 
-  sync_all(0, memory_usage - std::min(size, memory_usage));
+  sync_all(0, target);
 
-  m_last_try_free_memory = this_thread::cached_seconds();
+  if (memory_manager->memory_usage() <= target) {
+    m_last_futile_try = 0s;
+    return;
+  }
+
+  m_last_futile_try   = this_thread::cached_seconds();
+  m_futile_sync_queue = memory_manager->sync_queue_memory_usage();
 }
 
 void
 ChunkManager::periodic_sync() {
   sync_all(ChunkList::sync_use_timeout, 0);
+
+  // The queue is empty or nearly so, what the last futile try left in it says nothing any more.
+  m_last_futile_try = 0s;
 }
 
 void

@@ -18,12 +18,16 @@ class LIBTORRENT_EXPORT HttpGet {
 public:
   enum class receive_result {
     accepted,
-    paused, // Nothing was taken, offer it again after resume().
+    paused,
     refused
   };
 
+  // The net thread calls the receiver, and again with the same data after a pause.
+  using receiver_type = std::function<receive_result(const char*, size_t)>;
+
   HttpGet();
   HttpGet(std::string url, std::shared_ptr<std::ostream> stream);
+  HttpGet(std::string url, receiver_type receiver);
   ~HttpGet();
 
   HttpGet(const HttpGet&) = default;
@@ -57,15 +61,10 @@ public:
 
   void                set_redirect_only_http_https();
 
-  // Asks for the bytes first to last. The server must answer 206, and timeout() becomes how long it
-  // may send nothing.
-  void                set_range(uint64_t first, uint64_t last);
+  // With a range, timeout() is how long the server may send nothing.
+  void                set_range(uint64_t offset, uint64_t length);
 
-  // The receiver gets the data in place of the stream, and is called by the net thread.
-  void                set_receiver(std::function<receive_result(const char*, size_t)> receiver);
   void                resume();
-
-  // The HTTP status that failed the request, or 0.
   long                failed_status() const;
 
   void                use_ipv4();
