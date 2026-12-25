@@ -60,6 +60,7 @@ ThrottleList::disable() {
   m_outstandingQuota = 0;
   m_unallocatedQuota = 0;
   m_unusedUnthrottledQuota = 0;
+  m_takenQuota = 0;
 
   std::for_each(begin(), end(), std::mem_fn(&ThrottleNode::clear_quota));
   std::for_each(m_splitActive, end(), std::mem_fn(&ThrottleNode::activate));
@@ -131,24 +132,59 @@ ThrottleList::add_rate(uint32_t used) {
   m_rateAdded += used;
 }
 
-uint32_t
-ThrottleList::node_used(ThrottleNode* node, uint32_t used) {
+void
+ThrottleList::add_node_rate(ThrottleNode* node, uint32_t used) {
   add_rate(used);
   node->rate()->insert(used);
+}
 
-  if (used == 0 || !m_enabled || node->list_iterator() == end())
-    return used;
-
+void
+ThrottleList::deduct_quota(ThrottleNode* node, uint32_t used) {
   uint32_t quota = std::min(used, node->quota());
 
   if (quota > m_outstandingQuota)
-    throw internal_error("ThrottleList::node_used(...) used too much quota.");
+    throw internal_error("ThrottleList::deduct_quota(...) used too much quota.");
 
   node->set_quota(node->quota() - quota);
   m_outstandingQuota -= quota;
   m_unallocatedQuota -= std::min(used - quota, m_unallocatedQuota);
+}
 
+uint32_t
+ThrottleList::node_used(ThrottleNode* node, uint32_t used) {
+  add_node_rate(node, used);
+
+  if (used == 0 || !m_enabled || node->list_iterator() == end())
+    return used;
+
+  deduct_quota(node, used);
   return used;
+}
+
+uint32_t
+ThrottleList::node_take(ThrottleNode* node, uint32_t wanted) {
+  uint32_t quota = std::min(node_quota(node), wanted);
+
+  if (m_enabled) {
+    deduct_quota(node, quota);
+    m_takenQuota += quota;
+  }
+
+  return quota;
+}
+
+void
+ThrottleList::node_return(uint32_t unused) {
+  uint32_t quota = std::min(unused, m_takenQuota);
+
+  m_takenQuota       -= quota;
+  m_unallocatedQuota += quota;
+}
+
+void
+ThrottleList::node_sent(ThrottleNode* node, uint32_t used) {
+  m_takenQuota -= std::min(used, m_takenQuota);
+  add_node_rate(node, used);
 }
 
 uint32_t
