@@ -1310,15 +1310,19 @@ Handshake::write_bitfield() {
   if (m_writeDone != false)
     throw internal_error("Handshake::event_write() m_writeDone != false.");
 
-  if (m_writeBuffer.remaining())
-    if (!m_writeBuffer.consume(write_unthrottled(m_writeBuffer.position(), m_writeBuffer.remaining())))
+  // Only the messages before the bitfield go out here. What is left of an encrypted bitfield
+  // is in the same buffer, and is sent and counted below.
+  if (!m_writeBitfield) {
+    if (m_writeBuffer.remaining() &&
+        !m_writeBuffer.consume(write_unthrottled(m_writeBuffer.position(), m_writeBuffer.remaining())))
       return;
+
+    m_writeBuffer.reset();
+    m_writeBitfield = true;
+  }
 
   if (m_writePos != bitfield->size_bytes()) {
     if (m_encryption.info()->is_encrypted()) {
-      if (m_writePos == 0)
-        m_writeBuffer.reset();	// this should be unnecessary now
-
       uint32_t length = std::min<uint32_t>(bitfield->size_bytes() - m_writePos, m_writeBuffer.reserved()) - m_writeBuffer.size_end();
 
       if (length > 0) {
