@@ -31,6 +31,7 @@ class DownloadInfo;
 namespace download { struct DownloadContext; }
 class ThrottleList;
 class InitialSeeding;
+class PieceLayers;
 class StallWatch;
 namespace download { class PeerExchange; }
 
@@ -77,6 +78,11 @@ public:
 
   ConnectionList*     connection_list();
   FileList*           file_list()                                { return &m_file_list; }
+
+  // Set for BEP 52 torrents.
+  PieceLayers*        piece_layers()                             { return m_piece_layers.get(); }
+  void                set_piece_layers(std::unique_ptr<PieceLayers> layers);
+
   PeerList*           peer_list()                                { return &m_peer_list; }
   auto*               peer_exchange();
 
@@ -134,6 +140,7 @@ private:
   group_entry         m_down_group_entry;
 
   FileList                         m_file_list;
+  std::unique_ptr<PieceLayers>     m_piece_layers;
   std::unique_ptr<ChunkList>       m_chunk_list;
   std::unique_ptr<ChunkSelector>   m_chunk_selector;
   std::unique_ptr<ChunkStatistics> m_chunk_statistics;

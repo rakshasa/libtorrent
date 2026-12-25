@@ -10,6 +10,7 @@ namespace torrent {
 class raw_string;
 
 std::string object_sha1(const Object* object) LIBTORRENT_EXPORT;
+std::string object_sha256(const Object* object) LIBTORRENT_EXPORT;
 
 raw_string  object_read_bencode_c_string(const char* first, const char* last) LIBTORRENT_EXPORT;
 

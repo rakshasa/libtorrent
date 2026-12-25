@@ -2,6 +2,7 @@
 #define LIBTORRENT_NET_PROTOCOL_BASE_H
 
 #include "net/protocol_buffer.h"
+#include "protocol/hash_request.h"
 #include "torrent/data/piece.h"
 
 namespace torrent {
@@ -29,6 +30,10 @@ public:
     PORT, // = 9
 
     EXTENSION_PROTOCOL = 20,
+
+    HASH_REQUEST = 21,
+    HASHES,
+    HASH_REJECT,
 
     NONE,      // These are not part of the protocol
     KEEP_ALIVE // Last command was a keep alive
@@ -63,6 +68,7 @@ public:
 
   Piece               read_request();
   Piece               read_piece(size_type length);
+  HashRequest         read_hash_request();
 
   void                write_command(Protocol c)               { m_buffer.write_8(m_lastCommand = c); }
 
@@ -76,6 +82,9 @@ public:
   void                write_piece(const Piece& p);
   void                write_port(uint16_t port);
   void                write_extension(uint8_t id, uint32_t length);
+
+  // The hashes of a HASHES message are not written, only counted in its length.
+  void                write_hash_message(Protocol command, const HashRequest& request, size_type hashes_length);
 
   static constexpr size_type sizeof_keepalive    = 4;
   static constexpr size_type sizeof_choke        = 5;
@@ -93,6 +102,8 @@ public:
   static constexpr size_type sizeof_port_body    = 2;
   static constexpr size_type sizeof_extension    = 6;
   static constexpr size_type sizeof_extension_body=1;
+  static constexpr size_type sizeof_hash_request = 53;
+  static constexpr size_type sizeof_hash_request_body = 48;
 
   bool                can_write_keepalive() const             { return m_buffer.reserved_left() >= sizeof_keepalive; }
   bool                can_write_choke() const                 { return m_buffer.reserved_left() >= sizeof_choke; }
@@ -104,6 +115,7 @@ public:
   bool                can_write_piece() const                 { return m_buffer.reserved_left() >= sizeof_piece; }
   bool                can_write_port() const                  { return m_buffer.reserved_left() >= sizeof_port; }
   bool                can_write_extension() const             { return m_buffer.reserved_left() >= sizeof_extension; }
+  bool                can_write_hash_message() const          { return m_buffer.reserved_left() >= sizeof_hash_request; }
 
   size_type           max_write_request() const               { return m_buffer.reserved_left() / sizeof_request; }
 
@@ -113,7 +125,7 @@ public:
   bool                can_read_piece_body() const             { return m_buffer.remaining() >= sizeof_piece_body; }
   bool                can_read_port_body() const              { return m_buffer.remaining() >= sizeof_port_body; }
   bool                can_read_extension_body() const         { return m_buffer.remaining() >= sizeof_extension_body; }
-
+  bool                can_read_hash_request_body() const      { return m_buffer.remaining() >= sizeof_hash_request_body; }
 
 protected:
   State               m_state{IDLE};
@@ -138,6 +150,19 @@ ProtocolBase::read_piece(size_type length) {
   uint32_t offset = m_buffer.read_32();
 
   return Piece(index, offset, length);
+}
+
+inline HashRequest
+ProtocolBase::read_hash_request() {
+  HashRequest request;
+
+  m_buffer.read_range(request.root.begin(), request.root.end());
+  request.base_layer   = m_buffer.read_32();
+  request.index        = m_buffer.read_32();
+  request.length       = m_buffer.read_32();
+  request.proof_layers = m_buffer.read_32();
+
+  return request;
 }
 
 inline void
@@ -209,6 +234,17 @@ ProtocolBase::write_extension(uint8_t id, uint32_t length) {
   m_buffer.write_32(2 + length);
   write_command(EXTENSION_PROTOCOL);
   m_buffer.write_8(id);
+}
+
+inline void
+ProtocolBase::write_hash_message(Protocol command, const HashRequest& request, size_type hashes_length) {
+  m_buffer.write_32(1 + sizeof_hash_request_body + hashes_length);
+  write_command(command);
+  m_buffer.write_range(request.root.begin(), request.root.end());
+  m_buffer.write_32(request.base_layer);
+  m_buffer.write_32(request.index);
+  m_buffer.write_32(request.length);
+  m_buffer.write_32(request.proof_layers);
 }
 
 } // namespace torrent
