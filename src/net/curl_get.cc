@@ -188,16 +188,16 @@ CurlGet::set_redirect_only_http_https() {
 }
 
 void
-CurlGet::set_range(uint64_t first, uint64_t last) {
+CurlGet::set_range(uint64_t offset, uint64_t length) {
   auto guard = lock_guard();
 
   if (m_was_started)
     throw torrent::internal_error("CurlGet::set_range(...) called on a started object.");
 
-  if (first > last)
-    throw torrent::internal_error("CurlGet::set_range(...) called with an invalid range.");
+  if (length == 0)
+    throw torrent::internal_error("CurlGet::set_range(...) called with a zero length.");
 
-  m_range = std::to_string(first) + "-" + std::to_string(last);
+  m_range = std::to_string(offset) + "-" + std::to_string(offset + length - 1);
 }
 
 void

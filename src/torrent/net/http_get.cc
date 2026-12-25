@@ -102,8 +102,8 @@ HttpGet::set_redirect_only_http_https() {
 }
 
 void
-HttpGet::set_range(uint64_t first, uint64_t last) {
-  m_curl_get->set_range(first, last);
+HttpGet::set_range(uint64_t offset, uint64_t length) {
+  m_curl_get->set_range(offset, length);
 }
 
 void

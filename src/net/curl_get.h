@@ -69,9 +69,9 @@ public:
 
   void                set_redirect_only_http_https();
 
-  // Asks for the bytes first to last, uncompressed. An answer other than 206 fails the request, and
+  // Asks for 'length' bytes at 'offset', uncompressed. An answer other than 206 fails the request, and
   // timeout() is how long the server may send nothing rather than how long the request may take.
-  void                set_range(uint64_t first, uint64_t last);
+  void                set_range(uint64_t offset, uint64_t length);
 
   // Gets the data in place of the stream, called by the stack's thread. A paused receiver gets the
   // same data again after resume().
