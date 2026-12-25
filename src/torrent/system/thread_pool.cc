@@ -32,13 +32,31 @@ public:
 
   void                init_thread() override { m_state = STATE_INITIALIZED; }
 
+  // Only used by the thread the pool belongs to.
+  size_t              event_count() const    { return m_event_count; }
+  void                increment_events()     { m_event_count++; }
+  void                decrement_events()     { m_event_count--; }
+
+  void                wake_event(ThreadPool::event_ptr event, bool is_removed = false);
+
 protected:
   void                      call_events() override;
   std::chrono::microseconds next_timeout() override { return 10min; }
 
 private:
+  void                process_woken_events();
+
   ThreadPool*         m_pool;
   const char*         m_name;
+
+  size_t              m_event_count{};
+
+  align_cacheline
+
+  std::mutex                         m_events_mutex;
+
+  // Guarded by m_events_mutex.
+  std::vector<ThreadPool::event_ptr> m_woken_events;
 };
 
 // The signal is cleared first, a task that finishes after this sends a new one.
@@ -46,6 +64,61 @@ void
 ThreadPoolEvent::event_read() {
   EventFd::event_read();
   m_pool->receive_finished_tasks();
+  m_pool->receive_reported_events();
+}
+
+void
+ThreadPoolThread::wake_event(ThreadPool::event_ptr event, bool is_removed) {
+  bool should_interrupt{};
+
+  {
+    auto lock = std::scoped_lock(m_events_mutex);
+
+    if (event->m_is_removed)
+      return;
+
+    if (is_removed)
+      event->m_is_removed = true;
+
+    if (event->m_is_woken)
+      return;
+
+    event->m_is_woken = true;
+    should_interrupt  = m_woken_events.empty();
+
+    m_woken_events.push_back(std::move(event));
+  }
+
+  if (should_interrupt)
+    interrupt();
+}
+
+// An event woken during this is left for the next time, so that the poll is not kept waiting.
+void
+ThreadPoolThread::process_woken_events() {
+  std::vector<ThreadPool::event_ptr> woken_events;
+
+  {
+    auto lock = std::scoped_lock(m_events_mutex);
+
+    woken_events.swap(m_woken_events);
+  }
+
+  for (auto& event : woken_events) {
+    bool is_removed{};
+
+    {
+      auto lock = std::scoped_lock(m_events_mutex);
+
+      event->m_is_woken = false;
+      is_removed        = event->m_is_removed;
+    }
+
+    if (is_removed)
+      event->event_removed();
+    else
+      event->event_woken();
+  }
 }
 
 void
@@ -54,11 +127,15 @@ ThreadPoolThread::call_events() {
     if (has_did_shutdown())
       throw internal_error("Already triggered shutdown.");
 
+    // The events that were removed before this still have to leave the poll.
+    process_woken_events();
+
     m_flags |= flag_did_shutdown;
     throw shutdown_exception();
   }
 
   process_callbacks();
+  process_woken_events();
 
   while (auto task = m_pool->next_task(this)) {
     task->run_task();
@@ -67,6 +144,17 @@ ThreadPoolThread::call_events() {
 }
 
 PoolTask::~PoolTask() = default;
+PoolEvent::~PoolEvent() = default;
+
+void
+PoolEvent::wake() {
+  m_thread->wake_event(shared_from_this());
+}
+
+void
+PoolEvent::report() {
+  m_pool->report_event(shared_from_this());
+}
 
 ThreadPool::ThreadPool(const char* thread_name, size_t max_thread_count)
   : m_thread_name(thread_name),
@@ -96,11 +184,7 @@ ThreadPool::add_task(const task_ptr& task) {
   if (task->m_state != PoolTask::STATE_NEW)
     throw internal_error("ThreadPool::add_task() called with a task that has been added before.");
 
-  if (m_owner == nullptr)
-    m_owner = this_thread::thread();
-
-  if (m_owner != this_thread::thread())
-    throw internal_error("ThreadPool::add_task() called from a thread the pool does not belong to.");
+  verify_owner();
 
   if (m_is_stopped)
     return false;
@@ -146,6 +230,55 @@ ThreadPool::cancel_task(const task_ptr& task) {
     m_waiting_tasks.erase(itr);
 }
 
+bool
+ThreadPool::add_event(const event_ptr& event) {
+  if (event->m_thread != nullptr)
+    throw internal_error("ThreadPool::add_event() called with an event that has been added before.");
+
+  verify_owner();
+
+  if (m_is_stopped)
+    return false;
+
+  auto* thread = thread_with_fewest_events();
+
+  if (m_threads.size() < m_max_thread_count && (thread == nullptr || thread->event_count() != 0)) {
+    start_thread();
+    thread = thread_with_fewest_events();
+  }
+
+  if (thread == nullptr)
+    return false;
+
+  thread->increment_events();
+
+  event->m_pool   = this;
+  event->m_thread = thread;
+
+  thread->wake_event(event);
+  return true;
+}
+
+void
+ThreadPool::wake_event(const event_ptr& event) {
+  if (m_is_stopped)
+    return;
+
+  event->m_thread->wake_event(event);
+}
+
+void
+ThreadPool::remove_event(const event_ptr& event) {
+  if (m_is_stopped)
+    throw internal_error("ThreadPool::remove_event() called after the threads were stopped.");
+
+  if (event->m_is_removed)
+    throw internal_error("ThreadPool::remove_event() called with an event that has been removed before.");
+
+  event->m_thread->decrement_events();
+  event->m_thread->wake_event(event, true);
+}
+
 void
 ThreadPool::stop_threads() {
   if (m_is_stopped)
@@ -165,9 +298,19 @@ ThreadPool::stop_threads() {
   m_idle_threads.clear();
   m_threads.clear();
   m_finished_tasks.clear();
+  m_reported_events.clear();
 
   if (m_event != nullptr)
     m_event->remove_from_poll(this_thread::poll());
+}
+
+void
+ThreadPool::verify_owner() {
+  if (m_owner == nullptr)
+    m_owner = this_thread::thread();
+
+  if (m_owner != this_thread::thread())
+    throw internal_error("ThreadPool::verify_owner() called from a thread the pool does not belong to.");
 }
 
 void
@@ -193,6 +336,15 @@ ThreadPool::start_thread() {
   } catch (const internal_error&) {
     // The threads that are already running, if any, do the work.
   }
+}
+
+ThreadPoolThread*
+ThreadPool::thread_with_fewest_events() {
+  auto itr = std::min_element(m_threads.begin(), m_threads.end(), [](auto& a, auto& b) {
+      return a->event_count() < b->event_count();
+    });
+
+  return itr != m_threads.end() ? itr->get() : nullptr;
 }
 
 ThreadPool::task_ptr
@@ -232,6 +384,26 @@ ThreadPool::finish_task(task_ptr task) {
     m_event->send_signal();
 }
 
+void
+ThreadPool::report_event(event_ptr event) {
+  bool should_signal{};
+
+  {
+    auto lock = std::scoped_lock(m_mutex);
+
+    if (event->m_is_reported)
+      return;
+
+    event->m_is_reported = true;
+    should_signal        = m_reported_events.empty();
+
+    m_reported_events.push_back(std::move(event));
+  }
+
+  if (should_signal)
+    m_event->send_signal();
+}
+
 // Any of the tasks may be cancelled, or the threads stopped, by the ones received before it.
 void
 ThreadPool::receive_finished_tasks() {
@@ -252,6 +424,32 @@ ThreadPool::receive_finished_tasks() {
 
     task->m_state = PoolTask::STATE_FINISHED;
     task->event_finished();
+  }
+}
+
+// The events are marked as received first, a report made after this is received the next time.
+void
+ThreadPool::receive_reported_events() {
+  std::vector<event_ptr> reported_events;
+
+  if (m_is_stopped)
+    return;
+
+  {
+    auto lock = std::scoped_lock(m_mutex);
+
+    reported_events.swap(m_reported_events);
+
+    for (auto& event : reported_events)
+      event->m_is_reported = false;
+  }
+
+  for (auto& event : reported_events) {
+    if (m_is_stopped)
+      return;
+
+    if (!event->m_is_removed)
+      event->event_reported();
   }
 }
 
