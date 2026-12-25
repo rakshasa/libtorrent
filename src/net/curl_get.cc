@@ -595,9 +595,15 @@ CurlGet::receive_write(const char* data, size_t size, size_t nmemb, CurlGet* han
     return 0;
 
   switch (handle->m_receiver(data, size * nmemb)) {
-  case HttpGet::receive_result::accepted: return size * nmemb;
-  case HttpGet::receive_result::paused:   return CURL_WRITEFUNC_PAUSE;
-  default:                                return 0;
+  case HttpGet::receive_result::accepted:
+    return size * nmemb;
+
+  case HttpGet::receive_result::paused:
+    CurlSocket::set_paused(handle->m_handle, handle->m_stack);
+    return CURL_WRITEFUNC_PAUSE;
+
+  default:
+    return 0;
   }
 }
 

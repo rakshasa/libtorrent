@@ -44,7 +44,8 @@ public:
   RangeRequest(TestMainThread* main_thread, const std::string& url, uint64_t first, uint64_t last, size_t pause_at = ~size_t{});
   ~RangeRequest() { m_http_get.close_and_cancel_callbacks(torrent::main_thread::thread()); }
 
-  void                       resume();
+  // Pauses again once 'pause_at' bytes have arrived.
+  void                       resume(size_t pause_at = ~size_t{});
   void                       wait_until(std::function<bool()> done);
 
   std::string                received() const  { auto guard = std::scoped_lock(m_mutex); return m_received; }
@@ -95,11 +96,11 @@ RangeRequest::receive(const char* data, size_t size) {
 }
 
 void
-RangeRequest::resume() {
+RangeRequest::resume(size_t pause_at) {
   {
     auto guard = std::scoped_lock(m_mutex);
 
-    m_pause_at = ~size_t{};
+    m_pause_at = pause_at;
     m_paused   = false;
   }
 
@@ -243,4 +244,43 @@ test_curl_get_range::test_paused_does_not_time_out() {
 
   CPPUNIT_ASSERT(*request.succeeded());
   CPPUNIT_ASSERT(request.received() == content);
+}
+
+void
+test_curl_get_range::test_pauses_again() {
+  auto content = numbered_content(8 << 20);
+
+  LoopbackHttpServer server([&](auto& request) { return LoopbackHttpServer::range_answer(request, content); });
+  RangeRequest       request(m_main_thread.get(), server.url() + "file", 0, content.size() - 1, 1 << 20);
+
+  for (size_t pause_at : {2 << 20, 3 << 20, 4 << 20}) {
+    request.wait_until([&] { return request.is_paused(); });
+    request.resume(pause_at);
+  }
+
+  request.wait_until([&] { return request.is_paused(); });
+  request.resume();
+  request.wait_until([&] { return request.succeeded().has_value(); });
+
+  CPPUNIT_ASSERT(*request.succeeded());
+  CPPUNIT_ASSERT(request.received() == content);
+}
+
+void
+test_curl_get_range::test_closes_while_paused() {
+  auto content = numbered_content(8 << 20);
+
+  LoopbackHttpServer server([&](auto& request) { return LoopbackHttpServer::range_answer(request, content); });
+
+  {
+    RangeRequest request(m_main_thread.get(), server.url() + "file", 0, content.size() - 1, 1 << 20);
+    request.wait_until([&] { return request.is_paused(); });
+  }
+
+  // The descriptor of the closed socket is free again.
+  RangeRequest request(m_main_thread.get(), server.url() + "file", 0, 9);
+  request.wait_until([&] { return request.succeeded().has_value(); });
+
+  CPPUNIT_ASSERT(*request.succeeded());
+  CPPUNIT_ASSERT(request.received() == content.substr(0, 10));
 }
