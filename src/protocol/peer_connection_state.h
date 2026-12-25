@@ -1,10 +1,12 @@
 #ifndef LIBTORRENT_PROTOCOL_PEER_CONNECTION_STATE_H
 #define LIBTORRENT_PROTOCOL_PEER_CONNECTION_STATE_H
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <utility>
 
 #include "data/chunk_handle.h"
 #include "protocol/protocol_base.h"
@@ -59,6 +61,13 @@ struct StateUp : StateBase {
   void                clear_pending_pex();
 
   Piece               piece;
+
+  // Offset and length to preload when starting to send 'piece'. The total stays within twice the bytes of the pieces
+  // sent on this connection, whatever the peer requests or cancels.
+  std::pair<uint32_t, uint32_t> next_preload(uint32_t requested_end);
+
+  uint32_t            preload_end{};
+  uint64_t            preload_credit{};
 
 private:
   bool                m_send_choked{};
@@ -138,6 +147,25 @@ inline void StateUp::schedule_pex_disable()               { m_send_pex_mask = PE
 inline void StateUp::clear_pending_pex_toggle()           { m_send_pex_mask &= ~(PEX_ENABLE | PEX_DISABLE); }
 inline void StateUp::clear_pending_pex_exchange()         { m_send_pex_mask &= ~PEX_DO; }
 inline void StateUp::clear_pending_pex()                  { m_send_pex_mask = 0; }
+
+inline std::pair<uint32_t, uint32_t>
+StateUp::next_preload(uint32_t requested_end) {
+  preload_credit += 2 * uint64_t{piece.length()};
+
+  if (piece.offset() + 2 * uint64_t{piece.length()} <= preload_end)
+    return {};
+
+  auto     first = std::max(preload_end, piece.offset());
+  uint32_t last  = std::min<uint64_t>(requested_end, first + preload_credit);
+
+  if (last <= first)
+    return {};
+
+  preload_credit -= last - first;
+  preload_end     = last;
+
+  return {first, last - first};
+}
 
 inline bool StateDown::is_interested() const              { return m_interested; }
 inline bool StateDown::is_interest_withheld() const       { return m_interest_withheld; }
