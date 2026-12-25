@@ -125,6 +125,8 @@ LibTorrent_Test_Torrent_Utils_SOURCES = $(LibTorrent_Test_Common) \
 	torrent/utils/test_queue_buckets.h \
 	torrent/utils/test_thread_base.cc \
 	torrent/utils/test_thread_base.h \
+	torrent/utils/test_thread_pool.cc \
+	torrent/utils/test_thread_pool.h \
 	torrent/utils/test_uri_parser.cc \
 	torrent/utils/test_uri_parser.h
 
