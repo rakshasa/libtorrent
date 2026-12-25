@@ -63,6 +63,15 @@ public:
   const HashString&   info_hash_obfuscated() const                 { return m_hash_obfuscated; }
   HashString&         mutable_hash_obfuscated()                    { return m_hash_obfuscated; }
 
+  // A hybrid torrent uses the SHA-1 info hash, and also answers peers that know it by the BEP 52 info hash.
+  bool                is_hybrid() const                            { return m_hash_v2 != HashString::new_zero(); }
+
+  const HashString&   hash_v2() const                              { return m_hash_v2; }
+  HashString&         mutable_hash_v2()                            { return m_hash_v2; }
+
+  const HashString&   hash_v2_obfuscated() const                   { return m_hash_v2_obfuscated; }
+  HashString&         mutable_hash_v2_obfuscated()                 { return m_hash_v2_obfuscated; }
+
   const HashString&   local_id() const                             { return m_local_id; }
   HashString&         mutable_local_id()                           { return m_local_id; }
 
@@ -168,6 +177,8 @@ private:
 
   HashString          m_hash{HashString::new_zero()};
   HashString          m_hash_obfuscated{HashString::new_zero()};
+  HashString          m_hash_v2{HashString::new_zero()};
+  HashString          m_hash_v2_obfuscated{HashString::new_zero()};
   HashString          m_local_id{HashString::new_zero()};
 
   mutable int         m_flags{flag_accepting_new_peers | flag_accepting_seeders | flag_pex_enabled | flag_pex_active};

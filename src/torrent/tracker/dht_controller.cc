@@ -254,8 +254,8 @@ DhtController::reset_statistics() {
 // Instead we depend on the callbacks from DHT to check if weak_ptr is expired.
 
 void
-DhtController::announce(const HashString& info_hash, std::weak_ptr<TrackerDht> weak_tracker) {
-  main_thread::callback([this, info_hash, weak_tracker] {
+DhtController::announce(const HashString& info_hash, std::weak_ptr<TrackerDht> weak_tracker, bool primary) {
+  main_thread::callback([this, info_hash, weak_tracker, primary] {
       auto lock = std::lock_guard(m_lock);
 
       if (!m_router)
@@ -267,10 +267,10 @@ DhtController::announce(const HashString& info_hash, std::weak_ptr<TrackerDht> w
       bool active6 = m_router6 && m_router6->is_active();
 
       if (active4 || !active6)
-        m_router->announce(info_hash, weak_tracker, true);
+        m_router->announce(info_hash, weak_tracker, primary);
 
       if (active6)
-        m_router6->announce(info_hash, weak_tracker, !active4);
+        m_router6->announce(info_hash, weak_tracker, primary && !active4);
     });
 }
 

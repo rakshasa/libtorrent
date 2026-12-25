@@ -23,6 +23,7 @@ class Manager;
 struct TrackerInfo {
   HashString  info_hash{HashString::new_zero()};
   HashString  obfuscated_hash{HashString::new_zero()};
+  HashString  info_hash_v2{HashString::new_zero()}; // Set for hybrid torrents.
   HashString  local_id{HashString::new_zero()};
 
   std::string url;

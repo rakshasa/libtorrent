@@ -3,12 +3,15 @@
 #include "download/download_constructor.h"
 
 #include <algorithm>
+#include <bit>
 #include <cstring>
 #include <limits>
+#include <map>
 #include <ranges>
 
 #include "manager.h"
 #include "download/download_core.h"
+#include "download/piece_layers.h"
 #include "torrent/download_info.h"
 #include "torrent/exceptions.h"
 #include "torrent/data/file.h"
@@ -16,10 +19,13 @@
 #include "torrent/runtime/client_config.h"
 #include "torrent/utils/string_manip.h"
 #include "tracker/tracker_list.h"
+#include "utils/sha256.h"
 
 namespace torrent {
 
 namespace {
+
+constexpr uint64_t max_chunks_v2 = 1 << 21;
 
 std::string
 sanitize_file_name(std::string name, const char* context) {
@@ -59,6 +65,81 @@ any_of_shared_prefix(const std::vector<FileList::split_type>& split_list) {
   return std::adjacent_find(sorted_paths.begin(), sorted_paths.end(), &Path::is_prefix) != sorted_paths.end();
 }
 
+// A torrent with only the BEP 52 keys. A hybrid torrent also has the SHA-1 pieces, and is loaded using them.
+bool
+is_v2_only(const Object& info) {
+  return info.has_key("file tree") && !info.has_key("pieces");
+}
+
+struct file_tree_entry {
+  Path         path;
+  uint64_t     length;
+  Sha256Digest pieces_root;
+};
+
+file_tree_entry
+read_file_tree_entry(const Object& file, const Path& path) {
+  file_tree_entry entry{path, 0, {}};
+  int64_t length = file.get_key_value("length");
+
+  if (length < 0)
+    throw input_error("Bad torrent file, invalid length for file.");
+
+  if (file.has_key_string("attr") && file.get_key_string("attr").find('p') != std::string::npos)
+    throw input_error("Bad torrent file, dict-key \"file tree\" contains a padding file.");
+
+  if (length != 0) {
+    const auto& pieces_root = file.get_key_string("pieces root");
+
+    if (pieces_root.size() != entry.pieces_root.size())
+      throw input_error("Bad torrent file, invalid \"pieces root\" for file.");
+
+    std::copy(pieces_root.begin(), pieces_root.end(), entry.pieces_root.begin());
+  }
+
+  entry.length = length;
+  return entry;
+}
+
+// The depth of the tree is limited by the bencode parser.
+void
+read_file_tree(const Object& tree, const Path& parent, std::vector<file_tree_entry>& entries) {
+  for (const auto& [name, node] : tree.as_map()) {
+    auto sanitized_name = sanitize_file_name(name, "a path in dict-key \"file tree\"");
+
+    if (!Path::is_valid_component(sanitized_name))
+      throw input_error("Bad torrent file, a path in dict-key \"file tree\" contains invalid characters or is empty.");
+
+    Path path = parent;
+    path.push_back_component(sanitized_name);
+
+    // An empty name marks the properties of a file.
+    if (!node.has_key("")) {
+      read_file_tree(node, path, entries);
+      continue;
+    }
+
+    if (node.as_map().size() != 1)
+      throw input_error("Bad torrent file, a path in dict-key \"file tree\" is both a file and a directory.");
+
+    entries.push_back(read_file_tree_entry(node.get_key(""), path));
+  }
+}
+
+std::vector<file_tree_entry>
+read_info_v2(const Object& info, uint32_t chunk_size) {
+  if (info.get_key_value("meta version") != 2)
+    throw input_error("Torrent has an unsupported \"meta version\".");
+
+  if (chunk_size < merkle_block_size || !std::has_single_bit(chunk_size))
+    throw input_error("Torrent has an invalid \"piece length\".");
+
+  std::vector<file_tree_entry> entries;
+  read_file_tree(info.get_key("file tree"), Path(), entries);
+
+  return entries;
+}
+
 } // namespace
 
 void
@@ -78,6 +159,9 @@ DownloadConstructor::initialize(Object& b, bool is_session) {
 
   parse_name(b.get_key("info"));
   parse_info(b.get_key("info"));
+
+  if (m_download->main()->piece_layers() != nullptr)
+    parse_piece_layers(b);
 }
 
 void
@@ -125,10 +209,13 @@ DownloadConstructor::parse_info(const Object& b) {
     if (b.has_key("length") || b.has_key("files"))
       throw input_error("Meta-download has file entries.");
 
-    if (b.get_key_string("pieces").length() != HashString::size_data)
+    // The hash of the metadata, which is SHA-256 when it is from a BEP 52 magnet link.
+    const auto& hash = b.get_key_string("pieces");
+
+    if (hash.size() != HashString::size_data && hash.size() != sizeof(Sha256Digest))
       throw input_error("Meta-download has invalid piece data.");
 
-    if (m_download->info()->name_sanitized() != utils::transform_to_hex_str(b.get_key_string("pieces")) + ".meta")
+    if (m_download->info()->name_sanitized() != utils::transform_to_hex_str(hash.substr(0, HashString::size_data)) + ".meta")
       throw input_error("Meta-download has invalid name.");
 
     chunkSize = 1;
@@ -142,6 +229,9 @@ DownloadConstructor::parse_info(const Object& b) {
 
     chunkSize = piece_length;
   }
+
+  if (is_v2_only(b))
+    return parse_info_v2(b, chunkSize);
 
   if (b.has_key("length")) {
     parse_single_file(b, chunkSize);
@@ -164,6 +254,9 @@ DownloadConstructor::parse_info(const Object& b) {
 
   if (m_download->complete_hash().size() / 20 < fileList->size_chunks())
     throw bencode_error("Torrent size and 'info:pieces' length does not match.");
+
+  if (b.has_key("file tree"))
+    parse_info_hybrid(b, chunkSize);
 }
 
 void
@@ -247,6 +340,8 @@ DownloadConstructor::parse_multi_files(const Object& b, uint32_t chunk_size) {
   std::vector<FileList::split_type> split_list;
   split_list.reserve(object_list.size());
 
+  std::map<std::string, int> padding_paths;
+
   for (const auto& object : object_list) {
     Path path;
 
@@ -272,6 +367,15 @@ DownloadConstructor::parse_multi_files(const Object& b, uint32_t chunk_size) {
         attr_flags |= File::flag_attr_padding;
     }
 
+    // Padding files are named by their length, so several can have the same path. They are never created, so any unused
+    // name will do.
+    if (attr_flags & File::flag_attr_padding) {
+      int count = ++padding_paths[path.as_string()];
+
+      if (count != 1)
+        path.back().reset(path.back().str() + "." + std::to_string(count));
+    }
+
     split_list.emplace_back(length, path, attr_flags);
   }
 
@@ -284,6 +388,108 @@ DownloadConstructor::parse_multi_files(const Object& b, uint32_t chunk_size) {
   file_list->initialize(torrent_size, chunk_size);
   file_list->split(file_list->begin(), &*split_list.begin(), &*split_list.end());
   file_list->update_paths(file_list->begin(), file_list->end());
+}
+
+void
+DownloadConstructor::parse_info_v2(const Object& b, uint32_t chunk_size) {
+  auto entries = read_info_v2(b, chunk_size);
+
+  uint64_t torrent_size{};
+
+  std::vector<FileList::split_type> split_list;
+  split_list.reserve(entries.size());
+
+  for (const auto& entry : entries) {
+    int flags{};
+
+    // No chunk has data from more than one file.
+    if (entry.length != 0) {
+      torrent_size = (torrent_size + chunk_size - 1) / chunk_size * chunk_size;
+      flags        = File::flag_chunk_aligned;
+    }
+
+    if (entry.length > std::numeric_limits<int64_t>::max() - chunk_size - torrent_size)
+      throw input_error("Bad torrent file, invalid length for file.");
+
+    torrent_size += entry.length;
+    split_list.emplace_back(entry.length, entry.path, flags);
+  }
+
+  if (torrent_size == 0)
+    throw input_error("Torrent has zero length.");
+
+  // Unlike in v1 torrents the info dictionary does not grow with the number of chunks.
+  if (torrent_size / chunk_size >= max_chunks_v2)
+    throw input_error("Torrent has too many chunks.");
+
+  if (any_of_shared_prefix(split_list))
+    throw input_error("Bad torrent file, a file path is a duplicate or the prefix of another.");
+
+  FileList* file_list = m_download->main()->file_list();
+  file_list->set_multi_file(entries.size() != 1 || entries.front().path.size() != 1);
+
+  file_list->initialize(torrent_size, chunk_size);
+  file_list->split(file_list->begin(), &*split_list.begin(), &*split_list.end());
+  file_list->update_paths(file_list->begin(), file_list->end());
+
+  if (file_list->is_multi_file())
+    file_list->set_root_dir("./" + sanitize_file_name(m_download->info()->name().str(), "dict-key \"name\" or \"name.utf-8\""));
+
+  auto piece_layers = std::make_unique<PieceLayers>(chunk_size);
+
+  for (size_t i = 0; i < entries.size(); i++) {
+    if (entries[i].length != 0 && !piece_layers->insert(entries[i].pieces_root, file_list->at(i)->range_first(), entries[i].length))
+      throw input_error("Bad torrent file, files of different sizes have the same \"pieces root\".");
+  }
+
+  m_download->main()->set_piece_layers(std::move(piece_layers));
+}
+
+// The files and chunks of a hybrid torrent are those of its v1 keys. The merkle trees are only used to answer peers that
+// know it by the BEP 52 info hash, so it remains a v1 torrent if they do not describe the same files.
+void
+DownloadConstructor::parse_info_hybrid(const Object& b, uint32_t chunk_size) {
+  std::vector<file_tree_entry> entries;
+
+  try {
+    entries = read_info_v2(b, chunk_size);
+  } catch (const input_error&) {
+    return;
+  }
+
+  auto piece_layers = std::make_unique<PieceLayers>(chunk_size);
+  auto entry        = entries.begin();
+
+  for (const auto& file : *m_download->main()->file_list()) {
+    if (file->is_padding())
+      continue;
+
+    if (entry == entries.end() || file->size_bytes() != entry->length || file->path()->as_string() != entry->path.as_string())
+      return;
+
+    if (entry->length != 0) {
+      if (file->offset() % chunk_size != 0 || !piece_layers->insert(entry->pieces_root, file->offset() / chunk_size, entry->length))
+        return;
+    }
+
+    entry++;
+  }
+
+  if (entry == entries.end())
+    m_download->main()->set_piece_layers(std::move(piece_layers));
+}
+
+// The layers are not a part of the info dictionary, so they are verified against the roots of the files. Those that are
+// missing, as they are for a magnet link, are requested from peers.
+void
+DownloadConstructor::parse_piece_layers(const Object& b) {
+  if (!b.has_key_map("piece layers") || m_download->main()->piece_layers()->load(b.get_key("piece layers")))
+    return;
+
+  if (is_v2_only(b.get_key("info")))
+    throw input_error("Torrent has an invalid \"piece layers\" entry.");
+
+  m_download->main()->set_piece_layers(nullptr);
 }
 
 Path
@@ -352,6 +558,18 @@ parse_base32_sha1(const char* pos, const char* end, HashString& hash) {
   return hashItr != hash.end() || shift != base_shift ? NULL : pos;
 }
 
+// The only multihash used by BEP 52 is SHA-256, with the id 0x12 and the length 0x20. Returns an empty string for others.
+static std::string
+parse_multihash(const std::string& str) {
+  std::string hash(sizeof(Sha256Digest), '\0');
+
+  if (!str.starts_with("1220") || str.size() != 4 + 2 * hash.size() ||
+      utils::transform_from_hex(str.begin() + 4, str.end(), hash) != hash.end())
+    return {};
+
+  return hash;
+}
+
 void
 DownloadConstructor::parse_magnet_uri(Object& b, const std::string& uri) {
   if (uri.compare(0, 8, "magnet:?") != 0)
@@ -363,6 +581,7 @@ DownloadConstructor::parse_magnet_uri(Object& b, const std::string& uri) {
   Object trackers(Object::create_list());
   HashString hash;
   bool hashValid = false;
+  std::string hash_v2;
 
   while (pos != end) {
     const char* tagStart = pos;
@@ -376,7 +595,7 @@ DownloadConstructor::parse_magnet_uri(Object& b, const std::string& uri) {
     raw_string tag(tagStart, pos - tagStart);
     pos++;
 
-    // skip exact topics other than urn:btih, such as the urn:btmh a hybrid torrent adds
+    // the urn:btmh topic of BEP 52 is only used without an urn:btih, as a hybrid torrent is loaded using SHA-1
     bool is_btih = raw_bencode_equal_c_str(tag, "xt") &&
                    end - pos >= 9 && std::memcmp(pos, "urn:btih:", 9) == 0;
 
@@ -437,19 +656,24 @@ DownloadConstructor::parse_magnet_uri(Object& b, const std::string& uri) {
         throw input_error("Invalid magnet URI.");
       }
 
+    } else if (raw_bencode_equal_c_str(tag, "xt") && decoded.starts_with("urn:btmh:")) {
+      hash_v2 = parse_multihash(decoded.substr(9));
+
     } else if (raw_bencode_equal_c_str(tag, "tr")) {
       trackers.insert_back(Object::create_list()).insert_back(decoded);
     }
     // could also handle "dn" = display name (torrent name), but we can't really use that
   }
 
-  if (!hashValid)
+  std::string metadata_hash = hashValid ? hash.str() : hash_v2;
+
+  if (metadata_hash.empty())
     throw input_error("Invalid magnet URI.");
 
   Object& info = b.insert_key("info", Object::create_map());
 
-  info.insert_key("pieces", hash.str());
-  info.insert_key("name", utils::transform_to_hex_str(hash) + ".meta");
+  info.insert_key("pieces", metadata_hash);
+  info.insert_key("name", utils::transform_to_hex_str(metadata_hash.substr(0, HashString::size_data)) + ".meta");
   info.insert_key("meta_download", static_cast<int64_t>(1));
 
   if (!trackers.as_list().empty()) {

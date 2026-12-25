@@ -270,6 +270,7 @@ TrackerList::insert_url(unsigned int group, const std::string& url, bool extra_t
 
   tracker_info.info_hash       = m_info->hash();
   tracker_info.obfuscated_hash = m_info->hash_obfuscated();
+  tracker_info.info_hash_v2    = m_info->hash_v2();
   tracker_info.local_id        = m_info->local_id();
   tracker_info.url             = url;
   tracker_info.group           = group;

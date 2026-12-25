@@ -5,6 +5,7 @@
 #include "data/chunk_list.h"
 #include "data/hash_queue.h"
 #include "download/download_context.h"
+#include "download/piece_layers.h"
 #include "torrent/exceptions.h"
 #include "torrent/data/download_data.h"
 #include "torrent/system/types.h"
@@ -21,10 +22,11 @@
 
 namespace torrent::data {
 
-HashChecker::HashChecker(ChunkList* c, HashQueue* hash_queue, const std::string& hashes, download::DownloadContext* context) :
+HashChecker::HashChecker(ChunkList* c, HashQueue* hash_queue, const std::string& hashes, const PieceLayers* piece_layers, download::DownloadContext* context) :
     m_chunk_list(c),
     m_hash_queue(hash_queue),
-    m_hashes(hashes) {
+    m_hashes(hashes),
+    m_piece_layers(piece_layers) {
   m_delay_retry.slot() = [this] { queue(false); };
   context->do_hash_check_add = [this](const ChunkHandle& handle) { check_chunk(handle, false); };
   context->do_open.emplace_back([this](uint32_t) {
@@ -127,10 +129,31 @@ void
 HashChecker::check_chunk(ChunkHandle handle, bool hashing) {
   auto flags = ChunkList::get_blocking | (hashing ? ChunkList::get_hashing : ChunkList::get_not_hashing);
 
-  ChunkHandle new_handle = m_chunk_list->get(handle.index(), flags);
+  uint32_t    index      = handle.index();
+  ChunkHandle new_handle = m_chunk_list->get(index, flags);
   m_chunk_list->release(&handle, ChunkList::release_default);
 
-  m_hash_queue->push_back(new_handle, m_chunk_list->data(), [this](auto h, auto hash) { receive_hash_done(h, hash); });
+  ChunkHash hash_type;
+
+  if (m_piece_layers != nullptr)
+    hash_type = MerkleHash(m_piece_layers->chunk_height(index));
+  else if (m_sha256)
+    hash_type = Sha256();
+
+  m_hash_queue->push_back(new_handle, m_chunk_list->data(), [this](auto h, auto hash) { receive_hash_done(h, hash); }, std::move(hash_type));
+}
+
+bool
+HashChecker::is_matching(uint32_t index, const char* hash) const {
+  if (m_piece_layers == nullptr) {
+    size_t size = m_sha256 ? sizeof(Sha256Digest) : HashString::size_data;
+
+    return std::memcmp(hash, m_hashes.data() + size * index, size) == 0;
+  }
+
+  const char* chunk_hash = m_piece_layers->chunk_hash(index);
+
+  return chunk_hash != nullptr && std::memcmp(hash, chunk_hash, 32) == 0;
 }
 
 void
@@ -142,7 +165,7 @@ HashChecker::receive_hash_done(ChunkHandle handle, const char* hash) {
     if (hash == nullptr) {
       receive_chunk_cleared(handle.index());
     } else {
-      if (std::memcmp(hash, m_hashes.data() + 20 * handle.index(), 20) == 0)
+      if (is_matching(handle.index(), hash))
         m_slot_chunk_completed(handle.index());
 
       receive_chunkdone(handle.index());
@@ -156,7 +179,7 @@ HashChecker::receive_hash_done(ChunkHandle handle, const char* hash) {
     if (!is_checked())
       throw internal_error("HashChecker::receive_hash_done() was not expecting a hash.");
 
-    m_slot_hash_done(handle, std::memcmp(hash, m_hashes.data() + 20 * handle.index(), 20) == 0);
+    m_slot_hash_done(handle, is_matching(handle.index(), hash));
   }
 
   auto* data = m_chunk_list->data();

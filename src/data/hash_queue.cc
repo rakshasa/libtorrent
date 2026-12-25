@@ -51,13 +51,13 @@ struct HashQueueWillneed {
 // If we're done immediately, move the chunk to the front of the list so
 // the next work cycle gets stuff done.
 void
-HashQueue::push_back(ChunkHandle handle, HashQueueNode::id_type id, slot_done_type d) {
+HashQueue::push_back(ChunkHandle handle, HashQueueNode::id_type id, slot_done_type d, ChunkHash hash) {
   LT_LOG_DEBUG(id, "add to queue : index:%" PRIu32 ".", handle.index());
 
   if (!handle.is_loaded())
     throw internal_error("HashQueue::add(...) received an invalid chunk");
 
-  auto hash_chunk = new HashChunk(handle);
+  auto hash_chunk = new HashChunk(handle, std::move(hash));
 
   base_type::push_back(HashQueueNode(id, hash_chunk, std::move(d)));
 
@@ -168,7 +168,7 @@ HashQueue::work() {
 }
 
 void
-HashQueue::chunk_done(HashChunk* hash_chunk, const HashString& hash_value) {
+HashQueue::chunk_done(HashChunk* hash_chunk, const std::string& hash_value) {
   assert(std::this_thread::get_id() == disk_thread::thread_id());
 
   auto lock = std::scoped_lock(m_done_chunks_lock);

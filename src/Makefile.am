@@ -84,6 +84,10 @@ libtorrent_other_la_SOURCES = \
 	download/download_protocol.h \
 	download/peer_exchange.cc \
 	download/peer_exchange.h \
+	download/layer_requests.cc \
+	download/layer_requests.h \
+	download/piece_layers.cc \
+	download/piece_layers.h \
 	download/stall_watch.cc \
 	download/stall_watch.h \
 	\
@@ -143,6 +147,7 @@ libtorrent_other_la_SOURCES = \
 	protocol/handshake_encryption.h \
 	protocol/handshake_manager.cc \
 	protocol/handshake_manager.h \
+	protocol/hash_request.h \
 	protocol/initial_seed.cc \
 	protocol/initial_seed.h \
 	protocol/peer_chunks.h \
@@ -182,9 +187,12 @@ libtorrent_other_la_SOURCES = \
 	utils/fd_close_queue.h \
 	utils/instrumentation.cc \
 	utils/instrumentation.h \
+	utils/merkle.cc \
+	utils/merkle.h \
 	utils/partial_queue.h \
 	utils/rc4.h \
 	utils/sha1.h \
+	utils/sha256.h \
 	utils/thread_internal.h
 
 AM_CPPFLAGS = -I$(srcdir) -I$(top_srcdir)

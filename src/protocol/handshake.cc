@@ -156,7 +156,8 @@ void
 Handshake::initialize_outgoing(HandshakeManager* handshake_manager, int fd, const sockaddr* sa, EncryptionPolicy policy, DownloadProtocol* d, PeerInfo* peerInfo) {
   set_manager(handshake_manager);
 
-  m_download = d;
+  m_download  = d;
+  m_info_hash = d->info()->hash();
 
   m_peerInfo = peerInfo;
   m_peerInfo->set_flags(PeerInfo::flag_handshake);
@@ -325,7 +326,7 @@ Handshake::read_encryption_key() {
   if (m_incoming)
     m_encryption.hash_req1_to_sync();
   else
-    m_encryption.encrypt_vc_to_sync(m_download->info()->hash().c_str());
+    m_encryption.encrypt_vc_to_sync(m_info_hash.c_str());
 
   // also put as much as we can write so far in the buffer
   if (!m_incoming)
@@ -385,9 +386,14 @@ Handshake::read_encryption_skey() {
   m_encryption.deobfuscate_hash(reinterpret_cast<char*>(m_readBuffer.position()));
   m_download = m_manager->download_info_obfuscated(reinterpret_cast<char*>(m_readBuffer.position()));
   count_download();
-  m_readBuffer.consume(20);
-
   validate_download();
+
+  if (m_download->info()->hash_obfuscated().equal_to(reinterpret_cast<char*>(m_readBuffer.position())))
+    m_info_hash = m_download->info()->hash();
+  else
+    m_info_hash = m_download->info()->hash_v2();
+
+  m_readBuffer.consume(20);
 
   // We don't allow encrypted connections for meta-data downloads.
   if (m_download->info()->is_meta_download())
@@ -396,8 +402,8 @@ Handshake::read_encryption_skey() {
   m_upload_throttle   = m_download->upload_throttle();
   m_download_throttle = m_download->download_throttle();
 
-  m_encryption.initialize_encrypt(m_download->info()->hash().c_str(), m_incoming);
-  m_encryption.initialize_decrypt(m_download->info()->hash().c_str(), m_incoming);
+  m_encryption.initialize_encrypt(m_info_hash.c_str(), m_incoming);
+  m_encryption.initialize_decrypt(m_info_hash.c_str(), m_incoming);
 
   m_encryption.info()->decrypt(m_readBuffer.position(), m_readBuffer.remaining());
 
@@ -421,7 +427,7 @@ Handshake::read_encryption_negotiation() {
     // encrypted handshake and later the pad because we may have read
     // too much data which may be unencrypted if the peer chose that
     // option.
-    m_encryption.initialize_decrypt(m_download->info()->hash().c_str(), m_incoming);
+    m_encryption.initialize_decrypt(m_info_hash.c_str(), m_incoming);
     m_encryption.info()->decrypt(m_readBuffer.position(), enc_negotiation_size);
   }
 
@@ -558,11 +564,12 @@ Handshake::read_info() {
   if (m_incoming) {
     if (m_download != NULL) {
       // Have the download from the encrypted handshake, make sure it matches the BT handshake.
-      if (m_download->info()->hash().not_equal_to(reinterpret_cast<char*>(m_readBuffer.position())))
+      if (m_info_hash.not_equal_to(reinterpret_cast<char*>(m_readBuffer.position())))
         throw handshake_error(handshake_failed, e_handshake_invalid_value);
 
     } else {
       m_download = m_manager->download_info(reinterpret_cast<char*>(m_readBuffer.position()));
+      m_info_hash.assign(reinterpret_cast<char*>(m_readBuffer.position()));
       count_download();
     }
 
@@ -578,7 +585,7 @@ Handshake::read_info() {
     // so don't retry.
     m_encryption.policy().set_retry_disabled();
 
-    if (m_download->info()->hash().not_equal_to(reinterpret_cast<char*>(m_readBuffer.position())))
+    if (m_info_hash.not_equal_to(reinterpret_cast<char*>(m_readBuffer.position())))
       throw handshake_error(handshake_failed, e_handshake_invalid_value);
   }
 
@@ -1115,7 +1122,7 @@ Handshake::prepare_enc_negotiation() {
     m_writeBuffer.end()[i - 20] ^= hash[i];
 
   // last piece, ENCRYPT(VC, crypto_provide, len(PadC), PadC, len(IA))
-  m_encryption.initialize_encrypt(m_download->info()->hash().c_str(), m_incoming);
+  m_encryption.initialize_encrypt(m_info_hash.c_str(), m_incoming);
 
   Buffer::iterator old_end = m_writeBuffer.end();
 
@@ -1155,7 +1162,7 @@ Handshake::prepare_handshake() {
 
   m_writeBuffer.move_end(8);
 
-  m_writeBuffer.write_range(m_download->info()->hash().c_str(), m_download->info()->hash().c_str() + 20);
+  m_writeBuffer.write_range(m_info_hash.c_str(), m_info_hash.c_str() + 20);
   m_writeBuffer.write_range(m_download->info()->local_id().c_str(), m_download->info()->local_id().c_str() + 20);
 
   if (m_encryption.info()->is_encrypted())

@@ -25,6 +25,9 @@ public:
   FileList*           file_list();
   ChunkList*          chunk_list();
 
+  // Must be set before initialize().
+  void                set_hash_v2(const std::string& hash);
+
   void                initialize(const std::string& hash, const std::string& id, uint32_t tracker_key);
 
   void                cleanup();

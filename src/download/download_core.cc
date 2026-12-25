@@ -21,6 +21,7 @@
 #include "torrent/utils/log.h"
 #include "tracker/tracker_list.h"
 #include "utils/sha1.h"
+#include "utils/sha256.h"
 
 namespace torrent::download {
 
@@ -47,6 +48,15 @@ DownloadCore::cleanup() {
 }
 
 void
+DownloadCore::set_hash_v2(const std::string& hash) {
+  char obfuscated[20];
+  sha1_salt("req2", 4, hash.c_str(), hash.length(), obfuscated);
+
+  info()->mutable_hash_v2().assign(hash.c_str());
+  info()->mutable_hash_v2_obfuscated().assign(obfuscated);
+}
+
+void
 DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_t tracker_key) {
   char hashObfuscated[20];
   sha1_salt("req2", 4, hash.c_str(), hash.length(), hashObfuscated);
@@ -64,7 +74,10 @@ DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_
   m_main->tracker_list()->set_key(tracker_key);
 
   // Hash cleanup must be registered before storage sync and protocol close.
-  m_hash_checker = std::make_unique<data::HashChecker>(m_main->chunk_list(), hash_queue(), m_hash, &m_context);
+  m_hash_checker = std::make_unique<data::HashChecker>(m_main->chunk_list(), hash_queue(), m_hash, info()->is_hybrid() ? nullptr : m_main->piece_layers(), &m_context);
+
+  if (info()->is_meta_download() && m_hash.size() == sizeof(Sha256Digest))
+    m_hash_checker->set_sha256();
 
   // Connect various signals and slots.
   m_hash_checker->slot_hash_done()       = [main = m_main.get()](const auto& h, bool matches) { main->receive_chunk_hash_done(h, matches); };
