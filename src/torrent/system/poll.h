@@ -40,6 +40,10 @@ public:
   void                insert_read(system::Event* event);
   void                insert_write(system::Event* event);
 
+  // Write is called when the socket turns writable, not for as long as it is. After it has been
+  // called, write until EAGAIN or it won't be called again. Not for events that also read.
+  void                insert_write_edge(system::Event* event);
+
   void                remove_read(system::Event* event);
   void                remove_write(system::Event* event);
 
