@@ -5,14 +5,16 @@
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
-#include <fstream>
 #include <functional>
 #include <memory>
-#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <unistd.h>
 
 #include "data/chunk.h"
 #include "data/chunk_handle.h"
@@ -290,12 +292,21 @@ web_seed_download::assert_files_on_disk() const {
     if (m_files[i].is_padding)
       continue;
 
-    std::ifstream     file(m_directory + "/files/" + m_files[i].name, std::ios::binary);
-    std::stringstream file_content_stream;
-    file_content_stream << file.rdbuf();
+    // OpenBSD's read() does not see what was written through a mapping until it is synced.
+    int fd = ::open((m_directory + "/files/" + m_files[i].name).c_str(), O_RDONLY);
+    CPPUNIT_ASSERT(fd != -1);
 
-    CPPUNIT_ASSERT(file.is_open());
-    CPPUNIT_ASSERT(file_content_stream.str() == file_content(i));
+    auto  expected = file_content(i);
+    auto  size     = ::lseek(fd, 0, SEEK_END);
+    void* data     = size > 0 ? ::mmap(nullptr, size, PROT_READ, MAP_SHARED, fd, 0) : nullptr;
+    ::close(fd);
+
+    CPPUNIT_ASSERT(data != MAP_FAILED);
+    CPPUNIT_ASSERT(size == static_cast<off_t>(expected.size()));
+    CPPUNIT_ASSERT(size == 0 || std::memcmp(data, expected.data(), size) == 0);
+
+    if (size > 0)
+      ::munmap(data, size);
   }
 }
 
