@@ -96,7 +96,8 @@ RangeRequest::receive(const char* data, size_t size) {
 
 void
 RangeRequest::resume() {
-  { auto guard = std::scoped_lock(m_mutex);
+  {
+    auto guard = std::scoped_lock(m_mutex);
 
     m_pause_at = ~size_t{};
     m_paused   = false;

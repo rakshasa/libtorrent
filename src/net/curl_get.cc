@@ -561,7 +561,8 @@ CurlGet::resume(const std::shared_ptr<CurlGet>& curl_get) {
 
 void
 CurlGet::resume_self() {
-  { auto guard = lock_guard();
+  {
+    auto guard = lock_guard();
 
     if (!m_active || m_was_closed)
       return;
