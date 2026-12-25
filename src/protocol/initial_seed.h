@@ -1,13 +1,13 @@
 #ifndef LIBTORRENT_PROTOCOL_INITIAL_SEED_H
 #define LIBTORRENT_PROTOCOL_INITIAL_SEED_H
 
-#include "download/download_main.h"
+#include "download/download_protocol.h"
 
 namespace torrent {
 
 class InitialSeeding {
 public:
-  InitialSeeding(DownloadMain* download);
+  InitialSeeding(DownloadProtocol* download);
   ~InitialSeeding();
 
   static constexpr uint32_t no_offer = ~uint32_t();
@@ -43,7 +43,7 @@ private:
 
   uint32_t            m_next_chunk{};
   uint32_t            m_chunks_left;
-  DownloadMain*       m_download;
+  DownloadProtocol*   m_download;
 
   std::unique_ptr<PeerInfo*[]> m_peer_chunks;
 };

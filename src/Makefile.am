@@ -31,14 +31,14 @@ libtorrent_other_la_SOURCES = \
 	data/chunk_part.h \
 	data/hash_check_queue.cc \
 	data/hash_check_queue.h \
+	data/hash_checker.cc \
+	data/hash_checker.h \
 	data/hash_chunk.cc \
 	data/hash_chunk.h \
 	data/hash_queue.cc \
 	data/hash_queue.h \
 	data/hash_queue_node.cc \
 	data/hash_queue_node.h \
-	data/hash_torrent.cc \
-	data/hash_torrent.h \
 	data/memory_chunk.cc \
 	data/memory_chunk.h \
 	data/socket_file.cc \
@@ -64,6 +64,8 @@ libtorrent_other_la_SOURCES = \
 	dht/transactions/dht_announce.h \
 	dht/transactions/dht_search.cc \
 	dht/transactions/dht_search.h \
+	dht/udp_router.cc \
+	dht/udp_router.h \
 	\
 	download/available_list.cc \
 	download/available_list.h \
@@ -75,10 +77,13 @@ libtorrent_other_la_SOURCES = \
 	download/delegator.h \
 	download/download_constructor.cc \
 	download/download_constructor.h \
-	download/download_main.cc \
-	download/download_main.h \
-	download/download_wrapper.cc \
-	download/download_wrapper.h \
+	download/download_context.h \
+	download/download_core.cc \
+	download/download_core.h \
+	download/download_protocol.cc \
+	download/download_protocol.h \
+	download/peer_exchange.cc \
+	download/peer_exchange.h \
 	download/stall_watch.cc \
 	download/stall_watch.h \
 	\
@@ -115,6 +120,8 @@ libtorrent_other_la_SOURCES = \
 	net/udns_resolver.h \
 	net/udns_library.cc \
 	net/udns_library.h \
+	net/udp_router_base.h \
+	net/udp_router_impl.h \
 	\
 	net/proxy/proxy.h \
 	net/proxy/proxy_http.cc \
@@ -178,8 +185,7 @@ libtorrent_other_la_SOURCES = \
 	utils/partial_queue.h \
 	utils/rc4.h \
 	utils/sha1.h \
-	utils/thread_internal.h \
-	utils/queue_buckets.h
+	utils/thread_internal.h
 
 AM_CPPFLAGS = -I$(srcdir) -I$(top_srcdir)
 

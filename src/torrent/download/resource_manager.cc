@@ -6,7 +6,7 @@
 #include <memory>
 #include <numeric>
 
-#include "download/download_main.h"
+#include "download/download_protocol.h"
 #include "protocol/peer_connection_base.h"
 #include "torrent/download/choke_group.h"
 #include "torrent/download_info.h"
@@ -39,7 +39,7 @@ ResourceManager::insert(const resource_manager_entry& entry) {
 
   auto itr = base_type::insert(find_group_end(entry.group()), entry);
 
-  DownloadMain* download = itr->download();
+  DownloadProtocol* download = itr->download();
 
   download->set_choke_group(m_choke_groups.at(entry.group()).get());
 
@@ -96,7 +96,7 @@ ResourceManager::validate_group_iterators() {
 }
 
 void
-ResourceManager::erase(DownloadMain* d) {
+ResourceManager::erase(DownloadProtocol* d) {
   auto itr = std::find_if(begin(), end(), [d](value_type e) { return d == e.download(); });
 
   if (itr == end())
@@ -143,12 +143,12 @@ ResourceManager::push_group(const std::string& name) {
 }
 
 ResourceManager::iterator
-ResourceManager::find(const DownloadMain* d) {
+ResourceManager::find(const DownloadProtocol* d) {
   return std::find_if(begin(), end(), [d](value_type e) { return d == e.download(); });
 }
 
 ResourceManager::iterator
-ResourceManager::find_throw(const DownloadMain* d) {
+ResourceManager::find_throw(const DownloadProtocol* d) {
   auto itr = find(d);
 
   if (itr == end())

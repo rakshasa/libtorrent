@@ -17,9 +17,8 @@ ChunkManager::~ChunkManager() = default;
 
 void
 ChunkManager::insert(ChunkList* chunkList) {
-  chunkList->set_manager(this);
-
   base_type::push_back(chunkList);
+  chunkList->set_manager(this);
 }
 
 void

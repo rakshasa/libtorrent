@@ -1,9 +1,9 @@
-#ifndef LIBTORRENT_TORRENT_UTILS_UNORDERED_VECTOR_H
-#define LIBTORRENT_TORRENT_UTILS_UNORDERED_VECTOR_H
+#ifndef LIBTORRENT_TORRENT_EXT_UNORDERED_VECTOR_H
+#define LIBTORRENT_TORRENT_EXT_UNORDERED_VECTOR_H
 
 #include <vector>
 
-namespace torrent::utils {
+namespace torrent::ext {
 
 template <typename _Tp>
 class unordered_vector : private std::vector<_Tp> {

@@ -10,6 +10,7 @@
 #include <arpa/inet.h>
 
 #include "download/available_list.h"
+#include "download/download_context.h"
 #include "torrent/download_info.h"
 #include "torrent/net/socket_address.h"
 #include "torrent/peer/connection_list.h"
@@ -28,6 +29,7 @@ using torrent::PeerList;
 // PeerList's connect and disconnect calls are for libtorrent's own classes; a test reaches them through a subclass.
 class peer_list : public PeerList {
 public:
+  using PeerList::PeerList;
   using PeerList::connected;
   using PeerList::disconnected;
   using PeerList::set_info;
@@ -101,6 +103,44 @@ test_peer_redial::test_wanted_for_dialled_or_sending_peers() {
   CPPUNIT_ASSERT(ConnectionList::redial_wanted(closed_on_us, true, false, 0));     // we dialled it
   CPPUNIT_ASSERT(ConnectionList::redial_wanted(closed_on_us, true, true, 1));      // it dialled us and sent data
   CPPUNIT_ASSERT(!ConnectionList::redial_wanted(closed_on_us, true, true, 0));     // it dialled us and sent nothing
+}
+
+void
+test_peer_redial::test_context_culls_old_peers() {
+  m_main_thread->test_set_cached_time(0s);
+  torrent::download::DownloadContext context;
+  torrent::DownloadInfo info;
+  peer_list list(&context, &info);
+
+  auto old_address    = address("198.18.1.1", 40001);
+  auto recent_address = address("198.18.1.2", 40002);
+  auto failed_address = address("198.18.1.3", 40003);
+  auto* old_peer      = list.connected(sa(old_address), 0);
+  auto* recent_peer   = list.connected(sa(recent_address), 0);
+  auto* failed_peer   = list.connected(sa(failed_address), 0);
+  CPPUNIT_ASSERT(old_peer != nullptr && recent_peer != nullptr && failed_peer != nullptr);
+
+  list.disconnected(old_peer, 0);
+  list.disconnected(recent_peer, 0);
+  list.disconnected(failed_peer, 0);
+  recent_peer->set_last_connection(static_cast<uint32_t>(torrent::this_thread::cached_seconds().count()));
+  failed_peer->set_failed_counter(1);
+
+  torrent::download::DownloadContext::dispatch(context.do_tick, uint32_t{120});
+  CPPUNIT_ASSERT_EQUAL(size_t{3}, list.size());
+  info.set_flags(torrent::DownloadInfo::flag_open);
+  torrent::download::DownloadContext::dispatch(context.do_tick, uint32_t{120});
+  CPPUNIT_ASSERT_EQUAL(size_t{3}, list.size());
+  info.set_flags(torrent::DownloadInfo::flag_active);
+  torrent::download::DownloadContext::dispatch(context.do_tick, uint32_t{119});
+  CPPUNIT_ASSERT_EQUAL(size_t{3}, list.size());
+  torrent::download::DownloadContext::dispatch(context.do_tick, uint32_t{120});
+  CPPUNIT_ASSERT_EQUAL(size_t{2}, list.size());
+
+  recent_peer->set_last_connection(0);
+  torrent::download::DownloadContext::dispatch(context.do_tick, uint32_t{240});
+  CPPUNIT_ASSERT_EQUAL(size_t{1}, list.size());
+  CPPUNIT_ASSERT(list.begin()->second.get() == failed_peer);
 }
 
 void

@@ -2,6 +2,8 @@
 #define LIBTORRENT_TORRENT_UTILS_FUNCTIONAL_H
 
 #include <functional>
+#include <memory>
+#include <utility>
 
 namespace torrent::utils {
 
@@ -12,12 +14,32 @@ namespace torrent::utils {
 // Create a class that calls a std::function when returning or exiting a scope.
 class scope_guard {
 public:
-  scope_guard(std::function<void()> on_exit_scope) : m_on_exit_scope(on_exit_scope) {}
-  ~scope_guard() { m_on_exit_scope(); }
+  scope_guard(std::function<void()> on_exit_scope);
+  ~scope_guard();
+
+  void                reset();
+  void                append(std::function<void()> on_exit_scope);
 
 private:
   std::function<void()> m_on_exit_scope;
 };
+
+inline
+scope_guard::scope_guard(std::function<void()> on_exit_scope) : m_on_exit_scope(std::move(on_exit_scope)) {}
+
+inline
+scope_guard::~scope_guard() { m_on_exit_scope(); }
+
+inline void
+scope_guard::reset() { m_on_exit_scope = [] {}; }
+
+inline void
+scope_guard::append(std::function<void()> on_exit_scope) {
+  auto                  first    = std::make_shared<std::function<void()>>();
+  std::function<void()> combined = [first, second = std::move(on_exit_scope)] { second(); (*first)(); };
+  *first = std::move(m_on_exit_scope);
+  m_on_exit_scope = std::move(combined);
+}
 
 //
 // Slot List Caller:

@@ -6,7 +6,7 @@
 #include <netinet/in.h>
 
 #include "download/available_list.h"
-#include "download/download_main.h"
+#include "download/download_protocol.h"
 #include "download/stall_watch.h"
 #include "protocol/peer_connection_state.h"
 #include "torrent/download_info.h"
@@ -88,7 +88,7 @@ address(const char* ip, uint16_t port) {
   return sa;
 }
 
-constexpr auto timeout = torrent::DownloadMain::idle_peer_timeout;
+constexpr auto timeout = torrent::DownloadProtocol::idle_peer_timeout;
 
 } // namespace
 
@@ -209,7 +209,7 @@ test_idle_peers::test_clock_paused_while_it_wants_our_pieces() {
 
 void
 test_idle_peers::test_clock_skips_interval_before_wait() {
-  constexpr auto stalled = torrent::DownloadMain::idle_peer_timeout_stalled;
+  constexpr auto stalled = torrent::DownloadProtocol::idle_peer_timeout_stalled;
 
   idle_clock     c(m_main_thread.get());
   c.state(false, false, false);

@@ -5,7 +5,8 @@
 #include <cstring>
 #include <sstream>
 
-#include "download/download_main.h"
+#include "download/download_protocol.h"
+#include "download/peer_exchange.h"
 #include "protocol/extensions.h"
 #include "torrent/download_info.h"
 #include "torrent/peer/connection_list.h"
@@ -139,7 +140,7 @@ PeerConnectionMetadata::read_message() {
 
     {
       int extension = m_down.protocol->buffer()->read_8();
-      m_extensions->read_start(extension, length - 2, (extension == ProtocolExtension::UT_PEX) && !m_download->want_pex_msg());
+      m_extensions->read_start(extension, length - 2, (extension == ProtocolExtension::UT_PEX) && !m_download->peer_exchange()->want_message());
       m_down.protocol->set_state(ProtocolRead::READ_EXTENSION);
     }
 

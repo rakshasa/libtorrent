@@ -6,8 +6,8 @@
 #include <cppunit/extensions/HelperMacros.h>
 
 #include "torrent/common.h"
+#include "torrent/ext/chrono.h"
 #include "torrent/net/address_info.h"
-#include "torrent/utils/chrono.h"
 
 bool check_event_is_readable(torrent::system::Event* event, std::chrono::microseconds timeout);
 

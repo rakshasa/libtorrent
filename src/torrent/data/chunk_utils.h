@@ -4,7 +4,7 @@
 #include <vector>
 
 #include <torrent/common.h>
-#include <torrent/download.h>
+#include <torrent/download/download.h>
 
 namespace torrent {
 
@@ -17,10 +17,10 @@ struct vm_mapping {
 
 // Change to ChunkList* when that becomes part of the public API.
 
-std::vector<vm_mapping> chunk_list_mapping(Download* download) LIBTORRENT_EXPORT;
+std::vector<vm_mapping> chunk_list_mapping(download::Download* download) LIBTORRENT_EXPORT;
 
 struct chunk_info_result {
-  Download download;
+  download::Download download;
 
   uint32_t chunk_index;
   uint32_t chunk_offset;
@@ -33,8 +33,6 @@ struct chunk_info_result {
 
   // int prot;
 };
-
-chunk_info_result chunk_list_address_info(void* address) LIBTORRENT_EXPORT;
 
 } // namespace torrent
 

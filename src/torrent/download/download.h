@@ -1,47 +1,51 @@
 #ifndef LIBTORRENT_DOWNLOAD_H
 #define LIBTORRENT_DOWNLOAD_H
 
+#include <functional>
 #include <list>
+#include <memory>
+#include <utility>
 #include <vector>
 #include <string>
 
 #include <torrent/common.h>
 #include <torrent/download/types.h>
 #include <torrent/peer/peer.h>
+#include <torrent/runtime/runtime.h>
 #include <torrent/tracker/wrappers.h>
 
 namespace torrent {
 
 class ConnectionList;
 class DownloadInfo;
-class DownloadMain;
-class download_data;
+class DownloadProtocol;
+class DownloadData;
 
-// Download is safe to copy and destory as it is just a pointer to an
-// internal class.
+} // namespace torrent
+
+namespace torrent::download {
 
 class LIBTORRENT_EXPORT Download {
 public:
   static constexpr uint32_t numwanted_diabled = ~uint32_t();
 
-  // Start and open flags can be stored in the same integer, same for
-  // stop and close flags.
-  static constexpr int open_enable_fallocate = (1 << 0);
-
-  static constexpr int start_no_create       = (1 << 1);
-  static constexpr int start_keep_baseline   = (1 << 2);
-  static constexpr int start_skip_tracker    = (1 << 3);
-
-  static constexpr int stop_skip_tracker     = (1 << 0);
-
-  Download(DownloadWrapper* d = NULL) : m_ptr(d) {}
+  Download() = default;
+  explicit Download(std::shared_ptr<DownloadCore> core);
 
   const DownloadInfo*  info() const;
-  const download_data* data() const;
+  const DownloadData* data() const;
+
+  std::weak_ptr<void>  lifetime() const;
 
   // Not active atm. Opens and prepares/closes the files.
   void                open(int flags = 0);
   void                close(int flags = 0);
+
+  // Callbacks run after the transition, in registration order. Removal stops dispatch.
+  void                on_open(std::function<void()> callback);
+  void                on_close(std::function<void()> callback);
+  void                on_start(std::function<void()> callback);
+  void                on_stop(std::function<void()> callback);
 
   // When 'tryQuick' is true, it will only check if the chunks can be
   // mmaped and stops if one is encountered. If it doesn't find any
@@ -57,7 +61,7 @@ public:
   void                stop(int flags = 0);
 
   // Does not check if the download has been removed.
-  bool                is_valid() const { return m_ptr; }
+  bool                is_valid() const;
 
   bool                is_hash_checked() const;
   bool                is_hash_checking() const;
@@ -162,13 +166,17 @@ public:
 
   void                add_peer(const sockaddr* addr, int port);
 
-  DownloadWrapper*    ptr() { return m_ptr; }
-  DownloadMain*       main();
+  DownloadCore*       ptr();
+  DownloadProtocol*   main();
 
 private:
-  DownloadWrapper*    m_ptr;
+  std::shared_ptr<DownloadCore> m_ptr;
 };
 
-} // namespace torrent
+inline Download::Download(std::shared_ptr<DownloadCore> core) : m_ptr(std::move(core)) {}
+inline bool          Download::is_valid() const { return static_cast<bool>(m_ptr); }
+inline DownloadCore* Download::ptr()            { return m_ptr.get(); }
+
+} // namespace torrent::download
 
 #endif

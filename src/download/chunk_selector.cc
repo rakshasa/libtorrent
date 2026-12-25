@@ -183,7 +183,7 @@ ChunkSelector::received_have_chunk(PeerChunks* pc, uint32_t index) {
 }
 
 bool
-ChunkSelector::search_linear(const Bitfield* bf, utils::PartialQueue* pq, const download_data::priority_ranges* ranges, bool high_priority, uint32_t first, uint32_t last) {
+ChunkSelector::search_linear(const Bitfield* bf, utils::PartialQueue* pq, const DownloadData::priority_ranges* ranges, bool high_priority, uint32_t first, uint32_t last) {
   auto itr = ranges->find(first);
 
   while (itr != ranges->end() && itr->first < last) {
@@ -243,7 +243,7 @@ ChunkSelector::search_linear_byte(utils::PartialQueue* pq, bool high_priority, u
 // First untouched index in [first, last) that lies in priority ranges.
 static uint32_t
 next_wanted_in_ranges(const Bitfield* untouched,
-                      const download_data::priority_ranges* ranges,
+                      const DownloadData::priority_ranges* ranges,
                       uint32_t first,
                       uint32_t last) {
   if (first >= last)

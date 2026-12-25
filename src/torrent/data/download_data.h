@@ -5,19 +5,24 @@
 
 #include <torrent/common.h>
 #include <torrent/bitfield.h>
+#include <torrent/ext/ranges.h>
 #include <torrent/hash_string.h>
-#include <torrent/utils/ranges.h>
 
 namespace torrent {
 class ChunkListNode;
 class ChunkSelector;
-class Download;
-class DownloadWrapper;
 class FileList;
+class DownloadProtocol;
 
-class download_data {
+namespace download {
+class Download;
+class DownloadCore;
+struct DownloadContext;
+}
+
+class DownloadData {
 public:
-  using priority_ranges = ranges<uint32_t>;
+  using priority_ranges = ext::ranges<uint32_t>;
 
   using slot_void = std::function<void()>;
 
@@ -48,8 +53,9 @@ public:
 protected:
   friend class ChunkList;
   friend class ChunkSelector;
-  friend class Download;
-  friend class DownloadWrapper;
+  friend class DownloadProtocol;
+  friend class download::Download;
+  friend class download::DownloadCore;
   friend class FileList;
 
   HashString&            mutable_hash()                { return m_hash; }

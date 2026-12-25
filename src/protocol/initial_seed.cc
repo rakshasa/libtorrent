@@ -16,7 +16,7 @@ PeerInfo* const InitialSeeding::chunk_unsent  = (PeerInfo*) 0;
 PeerInfo* const InitialSeeding::chunk_unknown = (PeerInfo*) 1;
 PeerInfo* const InitialSeeding::chunk_done    = (PeerInfo*) 2;
 
-InitialSeeding::InitialSeeding(DownloadMain* download) :
+InitialSeeding::InitialSeeding(DownloadProtocol* download) :
     m_chunks_left(download->file_list()->size_chunks()),
     m_download(download),
     m_peer_chunks(new PeerInfo* [m_chunks_left] {}) {

@@ -12,6 +12,10 @@
 
 namespace torrent {
 
+namespace download {
+struct DownloadContext;
+}
+
 class TrackerController {
 public:
   using address_list = AddressList;
@@ -36,6 +40,7 @@ public:
   static constexpr int enable_dont_reset_stats = 0x1;
 
   TrackerController(TrackerList* trackers);
+  TrackerController(TrackerList* trackers, download::DownloadContext* context, DownloadInfo* info, FileList* file_list);
   ~TrackerController();
 
   int                 flags() const               { return m_flags; }

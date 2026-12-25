@@ -23,7 +23,7 @@ namespace torrent {
 // inheritance or member instances?
 
 class choke_queue;
-class DownloadMain;
+class DownloadProtocol;
 
 class PeerConnectionBase : public Peer, public SocketStream {
 public:
@@ -42,7 +42,7 @@ public:
 
   const char*         type_name() const override      { return "pcb"; }
 
-  void                initialize(DownloadMain* download, PeerInfo* p, int fd, Bitfield* bitfield, EncryptionInfo* encryptionInfo, ProtocolExtension* extensions);
+  void                initialize(DownloadProtocol* download, PeerInfo* p, int fd, Bitfield* bitfield, EncryptionInfo* encryptionInfo, ProtocolExtension* extensions);
   void                cleanup();
 
   const auto&         up() const                      { return m_up; }
@@ -64,7 +64,7 @@ public:
   choke_status*       up_choke()                      { return &m_up.choke; }
   choke_status*       down_choke()                    { return &m_down.choke; }
 
-  DownloadMain*       download()                      { return m_download; }
+  DownloadProtocol*   download()                      { return m_download; }
   RequestList*        request_list()                  { return &m_request_list; }
   const RequestList*  request_list() const            { return &m_request_list; }
 
@@ -140,7 +140,7 @@ protected:
   bool                send_pex_message();
   bool                send_pending_extension();
 
-  DownloadMain*       m_download{};
+  DownloadProtocol*   m_download{};
 
   PeerChunks          m_peer_chunks;
 

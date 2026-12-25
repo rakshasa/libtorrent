@@ -226,4 +226,11 @@ Tracker::clear_stats() {
   m_worker->lock_and_clear_stats();
 }
 
+void
+Tracker::set_disownable() {
+  auto lock_guard = m_worker->lock_guard();
+
+  m_worker->m_state.m_flags |= tracker::TrackerState::flag_disownable;
+}
+
 } // namespace torrent::tracker

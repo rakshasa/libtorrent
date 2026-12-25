@@ -18,7 +18,7 @@ namespace torrent {
 // Add unlimited handling later.
 
 class choke_group;
-class DownloadMain;
+class DownloadProtocol;
 class Rate;
 class ResourceManager;
 
@@ -26,11 +26,11 @@ class LIBTORRENT_EXPORT resource_manager_entry {
 public:
   friend class ResourceManager;
 
-  resource_manager_entry(DownloadMain* d = NULL, uint16_t pri = 0, uint16_t grp = 0) :
+  resource_manager_entry(DownloadProtocol* d = NULL, uint16_t pri = 0, uint16_t grp = 0) :
     m_download(d), m_priority(pri), m_group(grp) {}
 
-  DownloadMain*       download()         { return m_download; }
-  const DownloadMain* c_download() const { return m_download; }
+  DownloadProtocol*       download()         { return m_download; }
+  const DownloadProtocol* c_download() const { return m_download; }
 
   uint16_t            priority() const   { return m_priority; }
   uint16_t            group() const      { return m_group; }
@@ -43,7 +43,7 @@ protected:
   void                set_group(uint16_t grp)    { m_group = grp; }
 
 private:
-  DownloadMain*       m_download;
+  DownloadProtocol*   m_download;
 
   uint16_t            m_priority;
   uint16_t            m_group;
@@ -66,13 +66,13 @@ public:
   ResourceManager() = default;
   ~ResourceManager();
 
-  void                insert(DownloadMain* d, uint16_t priority) { insert(value_type(d, priority)); }
-  void                erase(DownloadMain* d);
+  void                insert(DownloadProtocol* d, uint16_t priority) { insert(value_type(d, priority)); }
+  void                erase(DownloadProtocol* d);
 
   void                push_group(const std::string& name);
 
-  iterator            find(const DownloadMain* d);
-  iterator            find_throw(const DownloadMain* d);
+  iterator            find(const DownloadProtocol* d);
+  iterator            find_throw(const DownloadProtocol* d);
   iterator            find_group_end(uint16_t group);
 
   unsigned int        group_size() const                         { return m_choke_groups.size(); }
@@ -86,7 +86,7 @@ public:
   auto                group_begin()                              { return m_choke_groups.begin(); }
   auto                group_end()                                { return m_choke_groups.end(); }
 
-  auto&               entry_at(const DownloadMain* d)            { return *find_throw(d); }
+  auto&               entry_at(const DownloadProtocol* d)            { return *find_throw(d); }
 
   static void         set_priority(iterator itr, uint16_t pri);
   void                set_group(iterator itr, uint16_t grp);

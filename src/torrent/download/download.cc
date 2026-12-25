@@ -1,17 +1,15 @@
 #include "config.h"
 
-#include <cinttypes>
 #include <numeric>
 
 #include "data/block_list.h"
 #include "data/chunk_list.h"
 #include "data/hash_queue.h"
-#include "data/hash_torrent.h"
+#include "data/hash_checker.h"
 #include "download/chunk_selector.h"
 #include "download/chunk_statistics.h"
-#include "download/download_wrapper.h"
+#include "download/download_core.h"
 #include "protocol/peer_connection_base.h"
-#include "protocol/peer_factory.h"
 #include "torrent/data/file.h"
 #include "torrent/download/choke_group.h"
 #include "torrent/download/choke_queue.h"
@@ -28,10 +26,11 @@
 #define LT_LOG_EVENTS(log_fmt, ...)                                     \
   lt_log_print_hash(LOG_TORRENT_EVENTS, m_ptr->info()->hash(), "download : " log_fmt, __VA_ARGS__);
 
-namespace torrent {
+namespace torrent::download {
 
+std::weak_ptr<void> Download::lifetime() const { return m_ptr->context()->lifetime(); }
 const DownloadInfo* Download::info() const { return m_ptr->info(); }
-const download_data* Download::data() const { return m_ptr->data(); }
+const DownloadData* Download::data() const { return m_ptr->data(); }
 
 void
 Download::open(int flags) {
@@ -40,39 +39,48 @@ Download::open(int flags) {
 
   LT_LOG_EVENTS("opening : flags:%0x.", flags);
 
-  // Currently always open with no_create, as start will make sure
-  // they are created. Need to fix this.
-  m_ptr->main()->open(FileList::open_no_create);
-  m_ptr->hash_checker()->hashing_ranges().insert(0, m_ptr->main()->file_list()->size_chunks());
-
-  // Mark the files by default to be created and resized. The client
-  // should be allowed to pass a flag that will keep the old settings,
-  // although loading resume data should really handle everything
-  // properly.
-  int fileFlags = File::flag_create_queued | File::flag_resize_queued;
-
-  if (flags & open_enable_fallocate)
-    fileFlags |= File::flag_fallocate;
-
-  // Assign these three rather than only adding them, so that opening
-  // without open_enable_fallocate clears a flag left over from an
-  // earlier open. Any other flag on the file is left alone.
-  int fileFlagsMask = File::flag_create_queued | File::flag_resize_queued | File::flag_fallocate;
-
-  for (auto& file : *m_ptr->main()->file_list()) {
-    file->set_flags(fileFlags);
-    file->unset_flags(fileFlagsMask & ~fileFlags);
-  }
+  DownloadContext::dispatch(m_ptr->context()->do_open, flags);
+  DownloadContext::dispatch(m_ptr->context()->event_opened, m_ptr->context()->lifetime());
 }
 
 void
 Download::close(int flags) {
+  if (!m_ptr->info()->is_open())
+    return;
+
+  auto lifetime = m_ptr->context()->lifetime();
+
   if (m_ptr->info()->is_active())
     stop(0);
+
+  if (lifetime.expired() || !m_ptr->info()->is_open() || m_ptr->info()->is_active())
+    return;
 
   LT_LOG_EVENTS("closing : flags:%0x.", flags);
 
   m_ptr->close();
+
+  DownloadContext::dispatch(m_ptr->context()->event_closed, lifetime);
+}
+
+void
+Download::on_open(std::function<void()> callback) {
+  m_ptr->context()->event_opened.push_back(std::move(callback));
+}
+
+void
+Download::on_close(std::function<void()> callback) {
+  m_ptr->context()->event_closed.push_back(std::move(callback));
+}
+
+void
+Download::on_start(std::function<void()> callback) {
+  m_ptr->context()->event_started.push_back(std::move(callback));
+}
+
+void
+Download::on_stop(std::function<void()> callback) {
+  m_ptr->context()->event_stopped.push_back(std::move(callback));
 }
 
 void
@@ -93,33 +101,11 @@ Download::start(int flags) {
 
   LT_LOG_EVENTS("starting : flags:%0x.", flags);
 
-  m_ptr->data()->verify_wanted_chunks("Download::start(...)");
+  auto lifetime = m_ptr->context()->lifetime();
 
-  if (m_ptr->connection_type() == CONNECTION_INITIAL_SEED) {
-    if (!m_ptr->main()->start_initial_seeding())
-      set_connection_type(CONNECTION_SEED);
-  }
+  DownloadContext::dispatch(m_ptr->context()->do_start, flags);
 
-  m_ptr->main()->start(flags);
-
-  if ((flags & start_skip_tracker))
-    m_ptr->main()->tracker_controller().enable_dont_reset_stats();
-  else
-    m_ptr->main()->tracker_controller().enable();
-
-  // Reset the uploaded/download baseline when we restart the download
-  // so that broken trackers get the right uploaded ratio.
-  if (!(flags & start_keep_baseline)) {
-    info->set_uploaded_baseline(info->up_rate()->total());
-    info->set_completed_baseline(m_ptr->main()->file_list()->completed_bytes());
-
-    lt_log_print_info(LOG_TRACKER_EVENTS, info,
-                      "download", "Setting new baseline on start: uploaded:%" PRIu64 " completed:%" PRIu64 ".",
-                      info->uploaded_baseline(), info->completed_baseline());
-  }
-
-  if (!(flags & start_skip_tracker))
-    m_ptr->main()->tracker_controller().send_start_event();
+  DownloadContext::dispatch(m_ptr->context()->event_started, lifetime);
 }
 
 void
@@ -129,12 +115,11 @@ Download::stop(int flags) {
 
   LT_LOG_EVENTS("stopping : flags:%0x.", flags);
 
-  m_ptr->main()->stop();
+  auto lifetime = m_ptr->context()->lifetime();
 
-  if (!(flags & stop_skip_tracker))
-    m_ptr->main()->tracker_controller().send_stop_event();
+  DownloadContext::dispatch(m_ptr->context()->do_stop, flags);
 
-  m_ptr->main()->tracker_controller().disable();
+  DownloadContext::dispatch(m_ptr->context()->event_stopped, lifetime);
 }
 
 // When session data is loaded, it includes a bitfield and list of files+mtime.
@@ -506,33 +491,12 @@ Download::set_downloads_min(uint32_t v) {
 
 Download::ConnectionType
 Download::connection_type() const {
-  return static_cast<ConnectionType>(m_ptr->connection_type());
+  return static_cast<ConnectionType>(m_ptr->main()->connection_type());
 }
 
 void
 Download::set_connection_type(ConnectionType t) {
-  if (m_ptr->info()->is_meta_download()) {
-    m_ptr->main()->connection_list()->slot_new_connection(&createPeerConnectionMetadata);
-    return;
-  }
-
-  switch (t) {
-  case CONNECTION_LEECH:
-    m_ptr->main()->connection_list()->slot_new_connection(&createPeerConnectionDefault);
-    break;
-  case CONNECTION_SEED:
-    m_ptr->main()->connection_list()->slot_new_connection(&createPeerConnectionSeed);
-    break;
-  case CONNECTION_INITIAL_SEED:
-    if (info()->is_active() && m_ptr->main()->initial_seeding() == NULL)
-      throw input_error("Can't switch to initial seeding: download is active.");
-    m_ptr->main()->connection_list()->slot_new_connection(&createPeerConnectionInitialSeed);
-    break;
-  default:
-    throw input_error("torrent::Download::set_connection_type(...) received an unknown type.");
-  }
-
-  m_ptr->set_connection_type(t);
+  m_ptr->main()->set_connection_type(t);
 }
 
 heuristics_enum
@@ -563,7 +527,7 @@ Download::set_download_choke_heuristic(heuristics_enum t) {
 
 void
 Download::update_priorities() {
-  m_ptr->receive_update_priorities();
+  m_ptr->main()->receive_update_priorities();
 }
 
 void
@@ -577,6 +541,6 @@ Download::add_peer(const sockaddr* sa, int port) {
   m_ptr->main()->add_peer(tmp.get());
 }
 
-DownloadMain* Download::main() { return m_ptr->main(); }
+DownloadProtocol* Download::main() { return m_ptr->main(); }
 
-} // namespace torrent
+} // namespace torrent::download

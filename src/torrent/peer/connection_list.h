@@ -12,8 +12,7 @@ namespace torrent {
 
 class AddressList;
 class Bitfield;
-class DownloadMain;
-class DownloadWrapper;
+class DownloadProtocol;
 class Peer;
 class PeerConnectionBase;
 class PeerInfo;
@@ -21,10 +20,15 @@ class ProtocolExtension;
 class EncryptionInfo;
 class HandshakeManager;
 
+namespace download {
+class DownloadCore;
+struct DownloadContext;
+}
+
 class LIBTORRENT_EXPORT ConnectionList : private std::vector<Peer*> {
 public:
-  friend class DownloadMain;
-  friend class DownloadWrapper;
+  friend class DownloadProtocol;
+  friend class download::DownloadCore;
   friend class HandshakeManager;
 
   using base_type        = std::vector<Peer*>;
@@ -61,7 +65,7 @@ public:
   static constexpr int disconnect_delayed   = (1 << 3);
   static constexpr int disconnect_idle      = (1 << 4);
 
-  ConnectionList(DownloadMain* download);
+  ConnectionList(DownloadProtocol* download);
   ~ConnectionList() = default;
   ConnectionList(const ConnectionList&) = delete;
   ConnectionList& operator=(const ConnectionList&) = delete;
@@ -119,7 +123,9 @@ protected:
   void                disconnect_queued() LIBTORRENT_NO_EXPORT;
 
 private:
-  DownloadMain*       m_download;
+  void                register_events(download::DownloadContext* context);
+
+  DownloadProtocol*   m_download;
 
   size_type           m_minSize{50};
   size_type           m_maxSize{100};

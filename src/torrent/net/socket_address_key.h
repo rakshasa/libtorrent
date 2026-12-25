@@ -1,6 +1,3 @@
-// Copyright (C) 2005-2014, Jari Sundell
-// All rights reserved.
-
 #ifndef LIBTORRENT_UTILS_SOCKET_ADDRESS_KEY_H
 #define LIBTORRENT_UTILS_SOCKET_ADDRESS_KEY_H
 

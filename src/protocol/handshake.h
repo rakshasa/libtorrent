@@ -13,7 +13,7 @@
 namespace torrent {
 
 class HandshakeManager;
-class DownloadMain;
+class DownloadProtocol;
 class ThrottleList;
 
 namespace net::proxy {
@@ -114,11 +114,11 @@ public:
   void                set_proxy(net::proxy_ptr proxy);
 
   void                initialize_incoming(HandshakeManager* handshake_manager, int fd, const sockaddr* sa, EncryptionPolicy policy);
-  void                initialize_outgoing(HandshakeManager* handshake_manager, int fd, const sockaddr* sa, EncryptionPolicy policy, DownloadMain* d, PeerInfo* peerInfo);
+  void                initialize_outgoing(HandshakeManager* handshake_manager, int fd, const sockaddr* sa, EncryptionPolicy policy, DownloadProtocol* d, PeerInfo* peerInfo);
 
   const sockaddr*     socket_address() const        { return m_address.get(); }
 
-  DownloadMain*       download()                    { return m_download; }
+  DownloadProtocol*   download()                    { return m_download; }
   Bitfield*           bitfield()                    { return &m_bitfield; }
 
   void                release_connection();
@@ -137,8 +137,13 @@ public:
   ProtocolExtension*   extensions()                  { return m_extensions; }
 
 protected:
+  friend class HandshakeManager;
+
   Handshake(const Handshake&) = delete;
   Handshake& operator=(const Handshake&) = delete;
+
+  void                count_download();
+  void                uncount_download();
 
   void                set_manager(HandshakeManager* handshake_manager);
 
@@ -183,7 +188,8 @@ protected:
   HandshakeManager*   m_manager;
 
   PeerInfo*           m_peerInfo{};
-  DownloadMain*       m_download{};
+  DownloadProtocol*   m_download{};
+  bool                m_download_counted{};
   net::proxy_ptr      m_proxy;
 
   Bitfield            m_bitfield;

@@ -13,9 +13,13 @@ namespace torrent {
 
 class ChunkManager;
 class Content;
-class download_data;
-class DownloadWrapper;
+class DownloadData;
 class FileList;
+
+namespace download {
+class DownloadCore;
+struct DownloadContext;
+}
 
 class ChunkList : private std::vector<ChunkListNode> {
 public:
@@ -71,6 +75,8 @@ public:
   ChunkList() = default;
   ~ChunkList() { clear(); }
 
+  void                register_events(download::DownloadContext* context);
+
   int                 flags() const                       { return m_flags; }
 
   void                set_flags(int flags)                { m_flags |= flags; }
@@ -80,9 +86,9 @@ public:
   uint32_t            chunk_size() const                  { return m_chunk_size; }
   size_type           queue_size() const                  { return m_queue.size(); }
 
-  download_data*      data()                              { return m_data; }
+  DownloadData*       data()                              { return m_data; }
 
-  void                set_data(download_data* data)       { m_data = data; }
+  void                set_data(DownloadData* data)        { m_data = data; }
   void                set_manager(ChunkManager* manager)  { m_manager = manager; }
   void                set_chunk_size(uint32_t cs)         { m_chunk_size = cs; }
 
@@ -125,7 +131,7 @@ private:
 
   static std::pair<int,bool> sync_options(ChunkListNode* node, sync_flags flags);
 
-  download_data*      m_data{};
+  DownloadData*      m_data{};
   ChunkManager*       m_manager{};
   Queue               m_queue;
 

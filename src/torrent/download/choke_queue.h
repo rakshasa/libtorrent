@@ -19,7 +19,7 @@ class group_entry;
 
 class ConnectionList;
 class PeerConnectionBase;
-class DownloadMain;
+class DownloadProtocol;
 
 struct group_stats {
   unsigned int sum_min_needed;
@@ -86,9 +86,7 @@ public:
   void                balance_entry(group_entry* entry);
   int                 cycle(uint32_t quota);
 
-  // On each cycle() a torrent whose download slots are all held while peers wait for one gives the slots of its
-  // slowest holders to them (rotate_entry): rotate_count() of its slots, never a slot held for less than rotate_grace
-  // (a rate is measured over 30 s). The torrent stays interested while a slot is rotated.
+  // Minimum time a peer keeps a slot before it can be rotated out.
   static constexpr std::chrono::seconds rotate_grace{25};
 
   // max_alternate()'s rule: 2 of 15, 4 of 25, 5 of 50, 10 of 100.
@@ -104,7 +102,7 @@ public:
 
   void                disconnected(PeerConnectionBase* pc, choke_status* base);
 
-  static void         move_connections(choke_queue* src, choke_queue* dest, DownloadMain* download, group_entry* base);
+  static void         move_connections(choke_queue* src, choke_queue* dest, DownloadProtocol* download, group_entry* base);
 
   heuristics_enum     heuristics() const                       { return m_heuristics; }
   void                set_heuristics(heuristics_enum hs)       { m_heuristics = hs; }
@@ -126,6 +124,8 @@ private:
   group_stats         prepare_weights(group_stats gs);
   group_stats         retrieve_connections(group_stats gs, container_type* queued, container_type* unchoked, bool rotate);
   uint32_t            rotate_entry(group_entry* entry);
+  uint32_t            rotate_upload_entry(group_entry* entry);
+  void                unchoke_longest_waiting(group_entry* entry, uint32_t count);
   void                rebuild_containers(container_type* queued, container_type* unchoked);
 
   inline uint32_t     max_alternate() const;

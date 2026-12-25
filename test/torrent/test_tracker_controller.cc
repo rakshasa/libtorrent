@@ -2,9 +2,12 @@
 
 #include <functional>
 
+#include "download/download_context.h"
+#include "test/helpers/test_main_thread.h"
 #include "test/torrent/test_tracker_controller.h"
 #include "test/torrent/test_tracker_list.h"
-#include "test/helpers/test_main_thread.h"
+#include "torrent/data/file_list.h"
+#include "torrent/runtime/runtime.h"
 #include "torrent/utils/log.h"
 
 CPPUNIT_TEST_SUITE_REGISTRATION(TestTrackerController);
@@ -107,6 +110,62 @@ TestTrackerController::test_basic() {
   CPPUNIT_ASSERT(tracker_controller.flags() == 0);
   CPPUNIT_ASSERT(!tracker_controller.is_active());
   CPPUNIT_ASSERT(!tracker_controller.is_requesting());
+}
+
+void
+TestTrackerController::test_download_lifecycle() {
+  torrent::DownloadInfo             info;
+  torrent::FileList                 file_list;
+  torrent::TrackerList              tracker_list;
+  torrent::download::DownloadContext context;
+  info.slot_left()      = [] { return 0; };
+  info.slot_completed() = [] { return 0; };
+  TestTrackerListWrapper(&tracker_list).set_info(&info);
+
+  torrent::TrackerController controller(&tracker_list, &context, &info, &file_list);
+  TRACKER_INSERT(0, tracker);
+  auto* worker = TrackerTest::test_worker(tracker);
+  worker->set_success(1);
+  info.mutable_up_rate()->set_total(42);
+  info.set_uploaded_baseline(7);
+  info.set_completed_baseline(9);
+
+  using context_type = torrent::download::DownloadContext;
+
+  context_type::dispatch(context.do_start, torrent::runtime::download_start_skip_tracker | torrent::runtime::download_start_keep_baseline);
+  CPPUNIT_ASSERT(controller.is_active());
+  CPPUNIT_ASSERT_EQUAL(uint32_t{1}, tracker.state().success_counter());
+  CPPUNIT_ASSERT_EQUAL(uint64_t{7}, info.uploaded_baseline());
+  CPPUNIT_ASSERT_EQUAL(uint64_t{9}, info.completed_baseline());
+  CPPUNIT_ASSERT(!tracker.is_requesting());
+
+  context_type::dispatch(context.do_stop, torrent::runtime::download_stop_skip_tracker);
+  CPPUNIT_ASSERT(!controller.is_active());
+  CPPUNIT_ASSERT(!tracker.is_requesting());
+
+  context_type::dispatch(context.do_start, 0);
+  CPPUNIT_ASSERT(controller.is_active());
+  CPPUNIT_ASSERT_EQUAL(uint32_t{}, tracker.state().success_counter());
+  CPPUNIT_ASSERT_EQUAL(uint64_t{42}, info.uploaded_baseline());
+  CPPUNIT_ASSERT_EQUAL(file_list.completed_bytes(), info.completed_baseline());
+  process_main_and_tracker(this);
+  CPPUNIT_ASSERT(tracker.is_requesting());
+  CPPUNIT_ASSERT(tracker.state().latest_event() == torrent::tracker::TrackerState::EVENT_STARTED);
+
+  worker->set_success(1);
+  context_type::dispatch(context.do_stop, 0);
+  process_main_and_tracker(this);
+  CPPUNIT_ASSERT(!controller.is_active());
+  CPPUNIT_ASSERT(tracker.is_requesting());
+  CPPUNIT_ASSERT(tracker.state().latest_event() == torrent::tracker::TrackerState::EVENT_STOPPED);
+
+  context_type::dispatch(context.do_start, torrent::runtime::download_start_skip_tracker);
+  context.release_lifetime();
+  context_type::dispatch(context.do_stop, 0);
+  CPPUNIT_ASSERT(controller.is_active());
+  CPPUNIT_ASSERT(tracker.state().latest_event() == torrent::tracker::TrackerState::EVENT_STOPPED);
+  controller.disable();
+  controller.close();
 }
 
 void
@@ -323,6 +382,36 @@ TestTrackerController::test_send_completed_no_success() {
   CPPUNIT_ASSERT(tracker_controller.is_timeout_queued());
 
   TEST_SINGLE_END(0, 1);
+}
+
+void
+TestTrackerController::test_send_completed_queued() {
+  TEST_SINGLE_BEGIN();
+  TEST_SEND_SINGLE_BEGIN(update);
+
+  auto tracker_0_0_worker = TrackerTest::test_worker(tracker_0_0);
+
+  CPPUNIT_ASSERT(tracker_0_0_worker->trigger_success());
+
+  // The hash check on completion disables the controller, so the event is queued.
+  tracker_controller.disable();
+  tracker_controller.send_completed_event();
+
+  CPPUNIT_ASSERT((tracker_controller.flags() & torrent::TrackerController::mask_send) ==
+                 torrent::TrackerController::flag_send_completed);
+  CPPUNIT_ASSERT(!tracker_0_0.is_requesting());
+
+  // Resumed with start_skip_tracker, the queued event is sent now and not at the next announce.
+  tracker_controller.enable(torrent::TrackerController::enable_dont_reset_stats);
+  test_tracker_step_time(this, 1);
+
+  CPPUNIT_ASSERT(tracker_0_0.is_requesting());
+  CPPUNIT_ASSERT(tracker_0_0.state().latest_event() == torrent::tracker::TrackerState::EVENT_COMPLETED);
+
+  CPPUNIT_ASSERT(tracker_0_0_worker->trigger_success());
+  CPPUNIT_ASSERT((tracker_controller.flags() & torrent::TrackerController::mask_send) == 0);
+
+  TEST_SINGLE_END(2, 0);
 }
 
 void

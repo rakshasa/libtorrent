@@ -7,7 +7,8 @@
 #include "data/chunk_iterator.h"
 #include "data/chunk_list.h"
 #include "download/chunk_statistics.h"
-#include "download/download_main.h"
+#include "download/download_protocol.h"
+#include "download/peer_exchange.h"
 #include "protocol/encryption_info.h"
 #include "protocol/extensions.h"
 #include "torrent/data/block.h"
@@ -18,6 +19,7 @@
 #include "torrent/runtime/socket_manager.h"
 #include "torrent/runtime/memory_manager.h"
 #include "torrent/utils/log.h"
+#include "utils/instrumentation.h"
 
 #define LT_LOG_PIECE_EVENTS(log_fmt, ...)                               \
   lt_log_print_info(LOG_PROTOCOL_PIECE_EVENTS, this->download()->info(), "%40.40s : piece_events : " log_fmt, this->peer_info()->id_hex(), __VA_ARGS__);
@@ -59,7 +61,7 @@ PeerConnectionBase::~PeerConnectionBase() {
 }
 
 void
-PeerConnectionBase::initialize(DownloadMain* download, PeerInfo* peerInfo, int fd, Bitfield* bitfield, EncryptionInfo* encryptionInfo, ProtocolExtension* extensions) {
+PeerConnectionBase::initialize(DownloadProtocol* download, PeerInfo* peerInfo, int fd, Bitfield* bitfield, EncryptionInfo* encryptionInfo, ProtocolExtension* extensions) {
   if (is_open())
     throw internal_error("Tried to re-set PeerConnection.");
 
@@ -955,7 +957,7 @@ PeerConnectionBase::send_pex_message() {
     m_up.clear_pending_pex_toggle();
 
   } else if (m_up.has_pending_pex_exchange() && m_extensions->id(ProtocolExtension::UT_PEX)) {
-    const DataBuffer& pexMessage = m_download->get_ut_pex(m_extensions->is_initial_pex());
+    const DataBuffer& pexMessage = m_download->peer_exchange()->message(m_extensions->is_initial_pex());
     m_extensions->clear_initial_pex();
 
     m_up.clear_pending_pex_exchange();

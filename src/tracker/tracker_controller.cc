@@ -2,10 +2,13 @@
 
 #include "tracker/tracker_controller.h"
 
-#include "torrent/exceptions.h"
+#include "download/download_context.h"
+#include "torrent/data/file_list.h"
 #include "torrent/download_info.h"
+#include "torrent/exceptions.h"
+#include "torrent/ext/chrono.h"
+#include "torrent/runtime/runtime.h"
 #include "torrent/utils/log.h"
-#include "torrent/utils/chrono.h"
 #include "tracker/tracker_list.h"
 
 #define LT_LOG_TRACKER_EVENTS(log_fmt, ...)                              \
@@ -46,6 +49,38 @@ TrackerController::TrackerController(TrackerList* trackers)
   m_task_scrape.slot()  = [this] { do_scrape(); };
 }
 
+TrackerController::TrackerController(TrackerList* trackers, download::DownloadContext* context, DownloadInfo* info, FileList* file_list)
+  : TrackerController(trackers) {
+  context->do_start.emplace_back([this, info, file_list](uint32_t flags) {
+      if (flags & runtime::download_start_skip_tracker)
+        enable(enable_dont_reset_stats);
+      else
+        enable();
+
+      if (!(flags & runtime::download_start_keep_baseline)) {
+        info->set_uploaded_baseline(info->up_rate()->total());
+        info->set_completed_baseline(file_list->completed_bytes());
+
+        lt_log_print_info(LOG_TRACKER_EVENTS, info,
+                          "download", "Setting new baseline on start: uploaded:%" PRIu64 " completed:%" PRIu64 ".",
+                          info->uploaded_baseline(), info->completed_baseline());
+      }
+
+      if (!(flags & runtime::download_start_skip_tracker))
+        send_start_event();
+    });
+
+  context->do_stop.emplace_back([this, context](uint32_t flags) {
+      if (context->lifetime().expired())
+        return;
+
+      if (!(flags & runtime::download_stop_skip_tracker))
+        send_stop_event();
+
+      disable();
+    });
+}
+
 TrackerController::~TrackerController() {
   this_thread::scheduler()->erase(&m_task_timeout);
   this_thread::scheduler()->erase(&m_task_scrape);
@@ -79,16 +114,16 @@ TrackerController::seconds_to_next_timeout() const {
 
   // LT_LOG_TRACKER_EVENTS("seconds_to_next_timeout() : %" PRId64, timeout.count());
 
-  // LT_LOG_TRACKER_EVENTS("seconds_to_next_timeout() : %" PRId64, utils::ceil_cast_seconds(timeout).count());
+  // LT_LOG_TRACKER_EVENTS("seconds_to_next_timeout() : %" PRId64, ext::ceil_cast_seconds(timeout).count());
 
-  return utils::ceil_cast_seconds(timeout).count();
+  return ext::ceil_cast_seconds(timeout).count();
 }
 
 uint32_t
 TrackerController::seconds_to_next_scrape() const {
   auto timeout = std::max(m_task_scrape.time_or_zero() - this_thread::cached_time(), std::chrono::microseconds{});
 
-  return utils::ceil_cast_seconds(timeout).count();
+  return ext::ceil_cast_seconds(timeout).count();
 }
 
 void
@@ -196,8 +231,10 @@ TrackerController::send_stop_event() {
   close();
 
   for (auto tracker : *m_tracker_list) {
-    if (!tracker.is_in_use())
+    if (!tracker.is_in_use()) {
+      tracker.set_disownable();
       continue;
+    }
 
     m_tracker_list->send_event(tracker, tracker::TrackerState::EVENT_STOPPED);
   }
@@ -332,12 +369,12 @@ tracker_next_timeout(const tracker::Tracker& tracker, int controller_flags) {
     return ~uint32_t();
 
   if ((controller_flags & TrackerController::flag_promiscuous_mode))
-    return utils::next_timeout_seconds(state.activity_time_next_minimum(), this_thread::cached_seconds());
+    return ext::next_timeout_seconds(state.activity_time_next_minimum(), this_thread::cached_seconds());
 
   if ((controller_flags & TrackerController::flag_send_update))
     return tracker_next_timeout_update(tracker);
 
-  return utils::next_timeout_seconds(state.activity_time_next(), this_thread::cached_seconds());
+  return ext::next_timeout_seconds(state.activity_time_next(), this_thread::cached_seconds());
 }
 
 uint32_t
@@ -349,7 +386,7 @@ tracker_next_timeout_update(const tracker::Tracker& tracker) {
   // Make sure we don't request _too_ often, check last activity.
   // int32_t last_activity = this_thread::cached_seconds().count() - tracker.activity_time_last();
 
-  return utils::next_timeout_seconds(tracker.state().activity_time_next_minimum(), this_thread::cached_seconds());
+  return ext::next_timeout_seconds(tracker.state().activity_time_next_minimum(), this_thread::cached_seconds());
 }
 
 uint32_t
@@ -426,7 +463,13 @@ TrackerController::do_timeout() {
 
   tracker::TrackerState::event_enum send_event = current_send_event();
 
-  if ((m_flags & (flag_promiscuous_mode | flag_requesting))) {
+  // A completed event queued while disabled is sent now, not at the next announce.
+  if (send_event == tracker::TrackerState::EVENT_COMPLETED &&
+      !(m_flags & (flag_promiscuous_mode | flag_requesting | flag_failure_mode)) &&
+      m_tracker_list->has_in_use()) {
+    send_completed_event();
+
+  } else if ((m_flags & (flag_promiscuous_mode | flag_requesting))) {
     uint32_t next_timeout = ~uint32_t();
 
     auto itr = m_tracker_list->begin();

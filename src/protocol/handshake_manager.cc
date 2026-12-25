@@ -5,7 +5,7 @@
 #include "handshake.h"
 #include "manager.h"
 #include "peer_connection_base.h"
-#include "download/download_main.h"
+#include "download/download_protocol.h"
 #include "net/proxy/proxy.h"
 #include "protocol/extensions.h"
 #include "protocol/encryption_policy.h"
@@ -45,14 +45,10 @@ HandshakeManager::~HandshakeManager() {
   clear();
 }
 
-HandshakeManager::size_type
-HandshakeManager::size_info(DownloadMain* info) const {
-  return std::count_if(base_type::begin(), base_type::end(), [info](auto& h) { return info == h->download(); });
-}
-
 void
 HandshakeManager::clear() {
   for (auto& h : *this) {
+    h->uncount_download();
     h->destroy_connection();
     h.reset();
   }
@@ -70,6 +66,7 @@ HandshakeManager::find_and_erase(Handshake* handshake) {
   auto tmp = std::move(*itr);
   base_type::erase(itr);
 
+  tmp->uncount_download();
   return tmp;
 }
 
@@ -81,10 +78,11 @@ HandshakeManager::find(const sockaddr* sa) {
 }
 
 void
-HandshakeManager::erase_download(DownloadMain* info) {
+HandshakeManager::erase_download(DownloadProtocol* info) {
   auto split = std::partition(base_type::begin(), base_type::end(), [info](auto& h) { return info != h->download(); });
 
   std::for_each(split, base_type::end(), [](auto& h) {
+      h->uncount_download();
       h->destroy_connection();
       h.reset();
     });
@@ -124,7 +122,7 @@ HandshakeManager::add_incoming(std::unique_ptr<Handshake>& handshake, int fd, co
 }
 
 void
-HandshakeManager::add_outgoing(const sockaddr* sa, DownloadMain* download) {
+HandshakeManager::add_outgoing(const sockaddr* sa, DownloadProtocol* download) {
   if (!runtime::socket_manager()->can_open_socket(runtime::category_generic) ||
       !filter_sockaddr(sa))
     return;
@@ -143,7 +141,7 @@ HandshakeManager::add_outgoing(const sockaddr* sa, DownloadMain* download) {
 }
 
 void
-HandshakeManager::create_outgoing(const sockaddr* sa, DownloadMain* download, const EncryptionPolicy& policy) {
+HandshakeManager::create_outgoing(const sockaddr* sa, DownloadProtocol* download, const EncryptionPolicy& policy) {
   int connection_options = PeerList::connect_keep_handshakes;
 
   if (!policy.is_retrying())
@@ -202,6 +200,7 @@ HandshakeManager::create_outgoing(const sockaddr* sa, DownloadMain* download, co
     return;
 
   base_type::push_back(std::move(handshake));
+  base_type::back()->count_download();
 }
 
 void

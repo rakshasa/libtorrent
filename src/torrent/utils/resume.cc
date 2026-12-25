@@ -5,13 +5,13 @@
 #include "data/file.h"
 #include "data/file_list.h"
 #include "data/transfer_list.h"
-#include "download/download_main.h"
+#include "download/download_protocol.h"
 #include "net/address_list.h"
 #include "peer/peer_info.h"
 #include "peer/peer_list.h"
 #include "torrent/common.h"
 #include "torrent/bitfield.h"
-#include "torrent/download.h"
+#include "torrent/download/download.h"
 #include "torrent/download_info.h"
 #include "torrent/object.h"
 #include "torrent/tracker/tracker.h"
@@ -35,7 +35,23 @@
 namespace torrent {
 
 void
-resume_load_progress(Download download, const Object& object) {
+resume_load_statistics(download::Download download, const Object& object) {
+  auto* info = download.info();
+  info->set_downloading_duration(object.get_key_value_or_zero("time_downloading") * 1s);
+  info->set_seeding_duration(object.get_key_value_or_zero("time_seeding") * 1s);
+  info->set_last_active_time(object.get_key_value_or_zero("last_active") * 1s);
+}
+
+void
+resume_save_statistics(download::Download download, Object& object) {
+  auto* info = download.info();
+  object.insert_key("time_downloading", info->downloading_duration().count());
+  object.insert_key("time_seeding", info->seeding_duration().count());
+  object.insert_key("last_active", info->last_active_time().count());
+}
+
+void
+resume_load_progress(download::Download download, const Object& object) {
   if (!object.has_key_list("files")) {
     LT_LOG_LOAD("could not find 'files' key", 0);
     return;
@@ -70,7 +86,7 @@ resume_load_progress(Download download, const Object& object) {
       // downloading the file as if it was a new torrent.
       (*listItr)->set_flags(File::flag_create_queued | File::flag_resize_queued);
 
-      download.update_range(Download::update_range_recheck | Download::update_range_clear,
+      download.update_range(download::Download::update_range_recheck | download::Download::update_range_clear,
                             (*listItr)->range().first, (*listItr)->range().second);
       continue;
     }
@@ -102,7 +118,7 @@ resume_load_progress(Download download, const Object& object) {
 
       // Ensure the bitfield range is cleared so that stray resume
       // data doesn't get counted.
-      download.update_range(Download::update_range_clear | (fileExists ? Download::update_range_recheck : 0),
+      download.update_range(download::Download::update_range_clear | (fileExists ? download::Download::update_range_recheck : 0),
                             (*listItr)->range().first, (*listItr)->range().second);
       continue;
     }
@@ -117,7 +133,7 @@ resume_load_progress(Download download, const Object& object) {
       }
 
       (*listItr)->set_flags(File::flag_resize_queued);
-      download.update_range(Download::update_range_clear | Download::update_range_recheck,
+      download.update_range(download::Download::update_range_clear | download::Download::update_range_recheck,
                             (*listItr)->range().first, (*listItr)->range().second);
       continue;
     }
@@ -142,7 +158,7 @@ resume_load_progress(Download download, const Object& object) {
     // TransferList::completed_list().
     if (mtimeValue == ~int64_t{2} || mtimeValue != fs.modified_time()) {
       LT_LOG_LOAD_FILE("resume data doesn't include uncertain pieces, range:clear|recheck", 0);
-      download.update_range(Download::update_range_clear | Download::update_range_recheck,
+      download.update_range(download::Download::update_range_clear | download::Download::update_range_recheck,
                             (*listItr)->range().first, (*listItr)->range().second);
       continue;
     }
@@ -154,7 +170,7 @@ resume_load_progress(Download download, const Object& object) {
 }
 
 void
-resume_save_progress(Download download, Object& object) {
+resume_save_progress(download::Download download, Object& object) {
   // We don't remove the old hash data since it might still be valid,
   // just that the client didn't finish the check this time.
   if (!download.is_hash_checked()) {
@@ -240,12 +256,12 @@ resume_save_progress(Download download, Object& object) {
 }
 
 void
-resume_clear_progress([[maybe_unused]] Download download, Object& object) {
+resume_clear_progress([[maybe_unused]] download::Download download, Object& object) {
   object.erase_key("bitfield");
 }
 
 bool
-resume_load_bitfield(Download download, const Object& object) {
+resume_load_bitfield(download::Download download, const Object& object) {
   if (object.has_key_string("bitfield")) {
     const Object::string_type& bitfield = object.get_key_string("bitfield");
 
@@ -281,7 +297,7 @@ resume_load_bitfield(Download download, const Object& object) {
 }
 
 void
-resume_save_bitfield(Download download, Object& object) {
+resume_save_bitfield(download::Download download, Object& object) {
   const Bitfield* bitfield = download.file_list()->bitfield();
 
   if (bitfield->is_all_set() || bitfield->is_all_unset()) {
@@ -294,7 +310,7 @@ resume_save_bitfield(Download download, Object& object) {
 }
 
 void
-resume_load_uncertain_pieces(Download download, const Object& object) {
+resume_load_uncertain_pieces(download::Download download, const Object& object) {
   // Don't rehash when loading resume data within the same session.
   if (!object.has_key_string("uncertain_pieces")) {
     LT_LOG_LOAD("no uncertain pieces marked", 0);
@@ -316,7 +332,7 @@ resume_load_uncertain_pieces(Download download, const Object& object) {
 
   while (itr + sizeof(uint32_t) <= last) {
     // Fix this so it does full ranges.
-    download.update_range(Download::update_range_recheck | Download::update_range_clear,
+    download.update_range(download::Download::update_range_recheck | download::Download::update_range_clear,
                           ntohl(*reinterpret_cast<const uint32_t*>(itr)),
                           ntohl(*reinterpret_cast<const uint32_t*>(itr)) + 1);
 
@@ -325,7 +341,7 @@ resume_load_uncertain_pieces(Download download, const Object& object) {
 }
 
 void
-resume_save_uncertain_pieces(Download download, Object& object) {
+resume_save_uncertain_pieces(download::Download download, Object& object) {
   // Add information on what chunks might still not have been properly
   // written to disk.
   object.erase_key("uncertain_pieces");
@@ -358,7 +374,7 @@ resume_save_uncertain_pieces(Download download, Object& object) {
 }
 
 bool
-resume_check_target_files(Download download, [[maybe_unused]] const Object& object) {
+resume_check_target_files(download::Download download, [[maybe_unused]] const Object& object) {
   FileList* fileList = download.file_list();
 
   if (!fileList->is_open())
@@ -396,7 +412,7 @@ resume_check_target_files(Download download, [[maybe_unused]] const Object& obje
 }
 
 void
-resume_load_file_priorities(Download download, const Object& object) {
+resume_load_file_priorities(download::Download download, const Object& object) {
   if (!object.has_key_list("files"))
     return;
 
@@ -430,7 +446,7 @@ resume_load_file_priorities(Download download, const Object& object) {
 }
 
 void
-resume_save_file_priorities(Download download, Object& object) {
+resume_save_file_priorities(download::Download download, Object& object) {
   auto& files    = object.insert_preserve_copy("files", Object::create_list()).first->second.as_list();
   auto  filesItr = files.begin();
 
@@ -447,7 +463,7 @@ resume_save_file_priorities(Download download, Object& object) {
 }
 
 void
-resume_load_addresses(Download download, const Object& object) {
+resume_load_addresses(download::Download download, const Object& object) {
   if (!object.has_key_list("peers"))
     return;
 
@@ -488,7 +504,7 @@ resume_load_addresses(Download download, const Object& object) {
 }
 
 void
-resume_save_addresses(Download download, Object& object) {
+resume_save_addresses(download::Download download, Object& object) {
   auto& dest = object.insert_key("peers", Object::create_list());
 
   for (const auto& dlp : *download.peer_list()) {
@@ -511,7 +527,7 @@ resume_save_addresses(Download download, Object& object) {
 }
 
 void
-resume_load_tracker_settings(Download download, const Object& object) {
+resume_load_tracker_settings(download::Download download, const Object& object) {
   if (!object.has_key_map("trackers"))
     return;
 
@@ -543,7 +559,7 @@ resume_load_tracker_settings(Download download, const Object& object) {
 }
 
 void
-resume_save_tracker_settings(Download download, Object& object) {
+resume_save_tracker_settings(download::Download download, Object& object) {
   auto& dest         = object.insert_preserve_copy("trackers", Object::create_map()).first->second;
   auto  tracker_list = download.main()->tracker_list();
 

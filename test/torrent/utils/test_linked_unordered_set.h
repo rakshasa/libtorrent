@@ -9,6 +9,7 @@ class test_linked_unordered_set : public test_fixture {
   CPPUNIT_TEST(test_back);
   CPPUNIT_TEST(test_find);
   CPPUNIT_TEST(test_find_transparent);
+  CPPUNIT_TEST(test_move_only);
 
   CPPUNIT_TEST_SUITE_END();
 
@@ -19,4 +20,5 @@ public:
   void test_back();
   void test_find();
   void test_find_transparent();
+  void test_move_only();
 };

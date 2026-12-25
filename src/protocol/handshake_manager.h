@@ -5,18 +5,18 @@
 #include <string>
 
 #include "torrent/common.h"
-#include "torrent/utils/unordered_vector.h"
+#include "torrent/ext/unordered_vector.h"
 
 namespace torrent {
 
 class EncryptionPolicy;
 
-class HandshakeManager : private utils::unordered_vector<std::unique_ptr<Handshake>> {
+class HandshakeManager : private ext::unordered_vector<std::unique_ptr<Handshake>> {
 public:
-  using base_type = utils::unordered_vector<std::unique_ptr<Handshake>>;
+  using base_type = ext::unordered_vector<std::unique_ptr<Handshake>>;
   using base_type::size;
 
-  using slot_download = std::function<DownloadMain*(const char*)>;
+  using slot_download = std::function<DownloadProtocol*(const char*)>;
 
   // Do not connect to peers with this many or more failed chunks.
   static constexpr unsigned int max_failed = 3;
@@ -26,23 +26,21 @@ public:
   HandshakeManager();
   ~HandshakeManager();
 
-  size_type           size_info(DownloadMain* info) const;
-
   void                clear();
 
   bool                find(const sockaddr* sa);
 
-  void                erase_download(DownloadMain* info);
+  void                erase_download(DownloadProtocol* info);
 
   void                add_incoming(std::unique_ptr<Handshake>& handshake, int fd, const sockaddr* sa);
-  void                add_outgoing(const sockaddr* sa, DownloadMain* info);
+  void                add_outgoing(const sockaddr* sa, DownloadProtocol* info);
 
   slot_download&      slot_download_id()         { return m_slot_download_id; }
   slot_download&      slot_download_obfuscated() { return m_slot_download_obfuscated; }
 
   // This needs to be filterable slot.
-  DownloadMain*       download_info(const char* hash)                   { return m_slot_download_id(hash); }
-  DownloadMain*       download_info_obfuscated(const char* hash)        { return m_slot_download_obfuscated(hash); }
+  DownloadProtocol*   download_info(const char* hash)                   { return m_slot_download_id(hash); }
+  DownloadProtocol*   download_info_obfuscated(const char* hash)        { return m_slot_download_obfuscated(hash); }
 
   void                receive_succeeded(Handshake* h);
   void                receive_failed(Handshake* h, int message, int error);
@@ -54,7 +52,7 @@ private:
   HandshakeManager(const HandshakeManager&) = delete;
   HandshakeManager& operator=(const HandshakeManager&) = delete;
 
-  void                create_outgoing(const sockaddr* sa, DownloadMain* info, const EncryptionPolicy& policy);
+  void                create_outgoing(const sockaddr* sa, DownloadProtocol* info, const EncryptionPolicy& policy);
 
   value_type          find_and_erase(Handshake* handshake);
 

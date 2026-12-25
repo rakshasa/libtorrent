@@ -22,10 +22,14 @@ std::thread::id thread_id()                                                     
 
 void            callback(std::function<void ()>&& fn)                                    { ThreadMain::thread_base()->callback(std::move(fn)); }
 void            callback(system::callback_id& id, std::function<void ()>&& fn)           { ThreadMain::thread_base()->callback(id, std::move(fn)); }
+void            ensure_callback(system::callback_id& id, std::function<void ()>&& fn)    { ThreadMain::thread_base()->ensure_callback(id, std::move(fn)); }
 void            callback_interrupt(std::function<void ()>&& fn)                          { ThreadMain::thread_base()->callback_interrupt(std::move(fn)); }
 void            callback_interrupt(system::callback_id& id, std::function<void ()>&& fn) { ThreadMain::thread_base()->callback_interrupt(id, std::move(fn)); }
 
+void            replace_callback(system::callback_id& id, std::function<void ()>&& fn)   { ThreadMain::thread_base()->replace_callback(id, std::move(fn)); }
+void            replace_callback_interrupt(system::callback_id& id, std::function<void ()>&& fn) { ThreadMain::thread_base()->replace_callback_interrupt(id, std::move(fn)); }
 void            cancel_callback(system::callback_id& id)                                 { ThreadMain::thread_base()->cancel_callback(id); }
+void            cancel_callbacks(std::initializer_list<std::reference_wrapper<system::callback_id>> ids) { ThreadMain::thread_base()->cancel_callbacks(ids); }
 void            cancel_callback_and_wait(system::callback_id& id)                        { ThreadMain::thread_base()->cancel_callback_and_wait(id); }
 
 void            set_client_callback(std::function<void()> fn)                            { ThreadMain::thread_main()->set_client_callback(std::move(fn)); }

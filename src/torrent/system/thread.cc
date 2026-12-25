@@ -9,16 +9,22 @@
 #include <unistd.h>
 
 #include "torrent/exceptions.h"
+#include "torrent/ext/chrono.h"
 #include "torrent/system/poll.h"
 #include "torrent/net/resolver.h"
 #include "torrent/runtime/socket_manager.h"
 #include "torrent/system/scheduler.h"
-#include "torrent/utils/chrono.h"
 #include "torrent/utils/log.h"
 #include "utils/instrumentation.h"
 #include "utils/thread_internal.h"
 
 namespace torrent::system {
+
+namespace {
+constexpr uint32_t callback_pending      = 0x10;
+constexpr uint32_t callback_version_mask = 0xff;
+constexpr uint32_t callback_version      = 0x100;
+}
 
 thread_local Thread* Thread::m_self{};
 
@@ -36,7 +42,7 @@ Thread::Thread()
     m_poll(system::Poll::create()),
     m_scheduler(new system::Scheduler) {
 
-  m_cached_time = utils::time_since_epoch();
+  m_cached_time = ext::time_since_epoch();
   m_scheduler->set_cached_time(m_cached_time);
 }
 
@@ -115,8 +121,15 @@ Thread::callback(bool is_interrupt, std::function<void ()>&& fn) {
 }
 
 void
-Thread::callback(bool is_interrupt, system::callback_id& id, std::function<void ()>&& fn) {
+Thread::callback(bool is_interrupt, system::callback_id& id, std::function<void ()>&& fn, bool ensured) {
   assert(id != nullptr);
+
+  if (ensured) {
+    auto previous_id = id->fetch_or(callback_pending, std::memory_order_relaxed);
+
+    if (previous_id & callback_pending)
+      return;
+  }
 
   // Ensure adding callbacks for the id are completed before cancel-wait can proceed.
   auto previous_id = id->fetch_add(1, std::memory_order_relaxed);
@@ -137,7 +150,7 @@ Thread::callback(bool is_interrupt, system::callback_id& id, std::function<void 
         should_interrupt = true;
       }
 
-      m_interrupt_callbacks.push_back({id, std::move(fn), previous_id & ~0x7});
+      m_interrupt_callbacks.push_back({id, std::move(fn), previous_id & ~callback_version_mask});
 
     } else {
       if (m_callbacks.empty()) {
@@ -147,7 +160,7 @@ Thread::callback(bool is_interrupt, system::callback_id& id, std::function<void 
         should_interrupt = true;
       }
 
-      m_callbacks.push_back({id, std::move(fn), previous_id & ~0x7});
+      m_callbacks.push_back({id, std::move(fn), previous_id & ~callback_version_mask});
     }
   }
 
@@ -159,10 +172,31 @@ Thread::callback(bool is_interrupt, system::callback_id& id, std::function<void 
 }
 
 void
+Thread::replace_callback(system::callback_id& id, std::function<void ()>&& fn) {
+  cancel_callback(id);
+  callback(id, std::move(fn));
+}
+
+void
+Thread::replace_callback_interrupt(system::callback_id& id, std::function<void ()>&& fn) {
+  cancel_callback(id);
+  callback_interrupt(id, std::move(fn));
+}
+
+void
 Thread::cancel_callback(system::callback_id& id) {
   assert(id != nullptr);
 
-  id->fetch_add(0x10, std::memory_order_release);
+  auto previous_id = id->fetch_add(callback_version, std::memory_order_release);
+
+  if (previous_id & callback_pending)
+    id->fetch_and(~callback_pending, std::memory_order_relaxed);
+}
+
+void
+Thread::cancel_callbacks(std::initializer_list<std::reference_wrapper<system::callback_id>> ids) {
+  for (auto id : ids)
+    cancel_callback(id.get());
 }
 
 
@@ -188,7 +222,7 @@ Thread::cancel_callback_and_wait(system::callback_id& id) {
       }
     }
 
-    if (id->compare_exchange_weak(current_id, current_id + 0x10, std::memory_order_acquire))
+    if (id->compare_exchange_weak(current_id, (current_id + callback_version) & ~callback_pending, std::memory_order_acquire))
       break;
   }
 }
@@ -238,7 +272,7 @@ Thread::cancel_callback_and_wait(callback_id& id, Thread* other_thread) {
   }
 
   // We are the first thread canceling, so cancel and notify.
-  id->fetch_add(0x10, std::memory_order_release);
+  cancel_callback(id);
   id->fetch_and(~0x8, std::memory_order_release);
   id->notify_all();
 }
@@ -330,7 +364,7 @@ Thread::init_thread_local() {
 
   m_scheduler->set_thread_id(m_thread_id);
 
-  set_cached_time(utils::time_since_epoch());
+  set_cached_time(ext::time_since_epoch());
 
   if (m_resolver)
     m_resolver->init();
@@ -356,9 +390,9 @@ Thread::process_events() {
   // TODO: We should call process_callbacks() here before and after call_events, however due to the
   // many different cached times in the code, we need to let each thread manage this themselves.
 
-  set_cached_time(utils::time_since_epoch());
+  set_cached_time(ext::time_since_epoch());
   call_events();
-  set_cached_time(utils::time_since_epoch());
+  set_cached_time(ext::time_since_epoch());
 
   m_scheduler->perform(m_cached_time);
 }
@@ -411,11 +445,14 @@ Thread::process_callbacks(bool only_interrupt) {
       if ((previous_id & 0x7) == 0x7)
         throw internal_error("Thread::process_callbacks() lower id overflow.");
 
-      if ((previous_id & ~0x7) != callback.expected_id) {
+      if ((previous_id & ~callback_version_mask) != callback.expected_id) {
         callback.id->fetch_sub(1, std::memory_order_release);
         callback.id->notify_all();
         continue;
       }
+
+      if (previous_id & callback_pending)
+        callback.id->fetch_and(~callback_pending, std::memory_order_relaxed);
 
       m_callback_processing_id = callback.id;
       callback.fn();

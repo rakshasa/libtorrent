@@ -6,7 +6,8 @@
 #include <cstring>
 #include <memory>
 
-#include "download/download_main.h"
+#include "download/download_context.h"
+#include "download/download_protocol.h"
 #include "protocol/extensions.h"
 #include "torrent/peer/peer_list.h"
 
@@ -32,7 +33,8 @@ compact6(const char* text, const char* port) {
 // loopback, link-local (unicast or multicast), the unspecified address or a v4-mapped loopback / link-local one.
 void
 TestPexUnroutable::test_ut_pex_skips_unroutable_added6() {
-  auto download = std::make_unique<torrent::DownloadMain>();
+  torrent::download::DownloadContext context;
+  auto download = std::make_unique<torrent::DownloadProtocol>(&context);
 
   auto* extensions = new torrent::ProtocolExtension;
   extensions->set_info(nullptr, download.get());
