@@ -525,7 +525,12 @@ CurlGet::trigger_failed(const std::string& message) {
   if (m_was_closed)
     return;
 
-  auto reason = m_failed_status == 0 ? message : "HTTP status " + std::to_string(m_failed_status);
+  auto reason = [&]() {
+      if (m_failed_status == 0)
+        return message;
+
+      return "HTTP status " + std::to_string(m_failed_status);
+    }();
 
   LT_LOG("signal failed : %s", reason.c_str());
 
