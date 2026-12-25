@@ -128,13 +128,14 @@ ChunkSelector::find(PeerChunks* pc) {
 
 ChunkSelector::find_result
 ChunkSelector::find_wanted(uint32_t index) const {
-  if (m_data->untouched_bitfield()->get(index)) {
-    if (m_data->high_priority()->has(index))
-      return {index, true};
+  if (!m_data->untouched_bitfield()->get(index))
+    return {invalid_chunk, false};
 
-    if (m_data->normal_priority()->has(index))
-      return {index, false};
-  }
+  if (m_data->high_priority()->has(index))
+    return {index, true};
+
+  if (m_data->normal_priority()->has(index))
+    return {index, false};
 
   return {invalid_chunk, false};
 }

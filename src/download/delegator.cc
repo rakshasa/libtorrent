@@ -113,19 +113,19 @@ Delegator::delegate_allowed_fast(PeerChunks* peer_chunks, uint32_t max_pieces) {
     if (!peer_chunks->bitfield()->get(index))
       continue;
 
-    auto       itr        = m_transfers.find(index);
-    BlockList* block_list = itr != m_transfers.end() ? *itr : nullptr;
+    auto itr = m_transfers.find(index);
 
-    if (block_list == nullptr) {
-      auto pick = m_slot_chunk_find_wanted(index);
-
-      if (pick.index == ChunkSelector::invalid_chunk)
-        continue;
-
-      block_list = insert_new_chunk(pick, peer_chunks);
+    if (itr != m_transfers.end()) {
+      delegate_from_blocklist(new_transfers, max_pieces, *itr, peer_chunks->peer_info());
+      continue;
     }
 
-    delegate_from_blocklist(new_transfers, max_pieces, block_list, peer_chunks->peer_info());
+    auto pick = m_slot_chunk_find_wanted(index);
+
+    if (pick.index == ChunkSelector::invalid_chunk)
+      continue;
+
+    delegate_from_blocklist(new_transfers, max_pieces, insert_new_chunk(pick, peer_chunks), peer_chunks->peer_info());
   }
 
   return new_transfers;
