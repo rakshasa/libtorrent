@@ -399,10 +399,10 @@ WebSeedList::start_request(WebSeed* seed, uint32_t file_index, uint64_t end) {
   auto* file = m_download->file_list()->at(file_index).get();
   auto  url  = request_url(*seed, file_index);
 
-  auto first = seed->position - file->offset();
-  auto last  = end - file->offset() - 1;
+  auto offset = seed->position - file->offset();
+  auto length = end - seed->position;
 
-  LT_LOG("requesting : %s : %" PRIu64 "-%" PRIu64, url.c_str(), first, last);
+  LT_LOG("requesting : %s : offset:%" PRIu64 " length:%" PRIu64, url.c_str(), offset, length);
 
   seed->request_file   = file_index;
   seed->request_end    = end;
@@ -410,12 +410,16 @@ WebSeedList::start_request(WebSeed* seed, uint32_t file_index, uint64_t end) {
   seed->request_error.clear();
 
   seed->buffer = std::make_shared<WebSeedBuffer>(max_buffered, [this, seed] {
-      main_thread::callback(seed->callback_data, [this, seed] { receive_data(seed); });
+      main_thread::callback(seed->callback_data, [this, seed]() {
+          receive_data(seed);
+        });
     });
 
-  seed->http_get.reset(url, nullptr);
-  seed->http_get.set_range(first, last);
-  seed->http_get.set_receiver([buffer = seed->buffer](const char* data, size_t size) { return buffer->receive(data, size); });
+  seed->http_get = net::HttpGet(url, [buffer = seed->buffer](const char* data, size_t size) {
+      return buffer->receive(data, size);
+    });
+
+  seed->http_get.set_range(offset, length);
   seed->http_get.set_redirect_only_http_https();
   seed->http_get.set_timeout(stall_timeout.count());
 
@@ -430,8 +434,13 @@ WebSeedList::start_request(WebSeed* seed, uint32_t file_index, uint64_t end) {
   else
     seed->http_get.prefer_ipv4();
 
-  seed->http_get.add_done_slot(main_thread::thread(), [this, seed] { receive_done(seed); });
-  seed->http_get.add_failed_slot(main_thread::thread(), [this, seed](const std::string& message) { receive_failed(seed, message); });
+  seed->http_get.add_done_slot(main_thread::thread(), [this, seed]() {
+      receive_done(seed);
+    });
+
+  seed->http_get.add_failed_slot(main_thread::thread(), [this, seed](const std::string& message) {
+      receive_failed(seed, message);
+    });
 
   net_thread::http_stack()->start_get(seed->http_get);
 }

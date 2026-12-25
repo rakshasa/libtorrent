@@ -212,7 +212,9 @@ web_seed_download::~web_seed_download() {
 
 std::string
 web_seed_download::serve(answer_type answer) {
-  auto& server = m_servers.emplace_back(std::make_unique<LoopbackHttpServer>([this, answer](auto& request) { return answer(*this, request); }));
+  auto& server = m_servers.emplace_back(std::make_unique<LoopbackHttpServer>([this, answer](auto& request) {
+      return answer(*this, request);
+    }));
 
   return server->url();
 }
