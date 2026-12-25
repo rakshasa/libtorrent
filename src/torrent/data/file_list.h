@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <map>
 #include <memory>
 #include <vector>
 #include <torrent/common.h>
@@ -84,6 +85,9 @@ public:
   uint32_t            chunk_index_size(uint32_t index) const;
   uint64_t            chunk_index_position(uint32_t index) const      { return static_cast<uint64_t>(index) * chunk_size(); }
 
+  // The part of the chunk to request from peers, without the blocks at its end that are only padding.
+  uint32_t            chunk_request_size(uint32_t index, uint32_t block_size) const;
+
   const DownloadData*  data() const                                   { return &m_data; }
   const Bitfield*      bitfield() const                               { return m_data.completed_bitfield(); }
 
@@ -148,6 +152,8 @@ protected:
 private:
   void                register_events(download::DownloadContext* context);
 
+  void                update_padding_chunks() LIBTORRENT_NO_EXPORT;
+
   bool                open_file(File* node, const Path& lastPath, bool hashing, int flags) LIBTORRENT_NO_EXPORT;
   void                make_directory(Path::const_iterator pathBegin, Path::const_iterator pathEnd, Path::const_iterator startItr) LIBTORRENT_NO_EXPORT;
 
@@ -162,6 +168,9 @@ private:
   uint64_t            m_torrent_size{0};
   uint32_t            m_chunk_size{0};
   uint64_t            m_max_file_size{~uint64_t()};
+
+  // The chunks that end in padding, and the size of the data before it.
+  std::map<uint32_t, uint32_t> m_padding_chunks;
 
   std::string         m_root_dir;
   string_utf8         m_frozen_root_dir;
