@@ -36,7 +36,6 @@ public:
   static void         close_and_cancel_callbacks(const std::shared_ptr<CurlGet>& curl_get, system::Thread* callback_thread);
   static void         close_and_wait(const std::shared_ptr<CurlGet>& curl_get);
 
-  // Continues a transfer the receiver paused.
   static void         resume(const std::shared_ptr<CurlGet>& curl_get);
 
   bool                is_stacked() const;
@@ -67,11 +66,8 @@ public:
 
   void                set_redirect_only_http_https();
 
-  // Asks for 'length' bytes at 'offset', uncompressed. An answer other than 206 fails the request, and
-  // timeout() is how long the server may send nothing rather than how long the request may take.
   void                set_range(uint64_t offset, uint64_t length);
 
-  // The status that failed the request, or 0.
   long                failed_status() const;
 
   // The owner of the Http object must close it as soon as possible after receiving the signal, as

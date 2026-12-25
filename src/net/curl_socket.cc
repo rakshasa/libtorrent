@@ -121,9 +121,7 @@ CurlSocket::receive_socket(CURL* easy_handle, curl_socket_t fd, int what, CurlSt
   return 0;
 }
 
-// Libcurl removes the socket of a paused transfer, and registers it as a new one when the transfer
-// resumes.
-
+// Libcurl removes the socket of a paused transfer, and registers it as new on resume.
 void
 CurlSocket::set_paused(CURL* easy_handle, CurlStack* stack) {
   assert(this_thread::thread() == stack->thread());

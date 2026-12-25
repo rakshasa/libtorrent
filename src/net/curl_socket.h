@@ -30,7 +30,6 @@ protected:
 
   static int           receive_socket(CURL* easy_handle, curl_socket_t fd, int what, CurlStack* stack, CurlSocket* socket);
 
-  // Lets the next registration of the socket be the resume of 'easy_handle'.
   static void          set_paused(CURL* easy_handle, CurlStack* stack);
 
 private:
