@@ -2,7 +2,6 @@
 #define LIBTORRENT_NET_CURL_GET_H
 
 #include <condition_variable>
-#include <functional>
 #include <iosfwd>
 #include <list>
 #include <memory>
@@ -26,9 +25,8 @@ public:
     RESOLVE_IPV6
   };
 
-  using receiver_type = std::function<HttpGet::receive_result(const char*, size_t)>;
-
   CurlGet(std::string url = "", std::shared_ptr<std::ostream> stream = nullptr);
+  CurlGet(std::string url, HttpGet::receiver_type receiver);
   ~CurlGet();
 
   static void         start(const std::shared_ptr<CurlGet>& curl_get, CurlStack* stack);
@@ -72,10 +70,6 @@ public:
   // Asks for 'length' bytes at 'offset', uncompressed. An answer other than 206 fails the request, and
   // timeout() is how long the server may send nothing rather than how long the request may take.
   void                set_range(uint64_t offset, uint64_t length);
-
-  // Gets the data in place of the stream, called by the stack's thread. A paused receiver gets the
-  // same data again after resume().
-  void                set_receiver(receiver_type&& receiver);
 
   // The status that failed the request, or 0.
   long                failed_status() const;
@@ -164,7 +158,7 @@ private:
   // 1s*m_timeout.
 
   std::string                   m_url;
-  receiver_type                 m_receiver;
+  HttpGet::receiver_type        m_receiver;
 
   std::string                   m_range;
   bool                          m_status_verified{};

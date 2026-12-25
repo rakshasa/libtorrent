@@ -22,8 +22,11 @@ public:
     refused
   };
 
+  using receiver_type = std::function<receive_result(const char*, size_t)>;
+
   HttpGet();
   HttpGet(std::string url, std::shared_ptr<std::ostream> stream);
+  HttpGet(std::string url, receiver_type receiver);
   ~HttpGet();
 
   HttpGet(const HttpGet&) = default;
@@ -61,8 +64,6 @@ public:
   // may send nothing.
   void                set_range(uint64_t offset, uint64_t length);
 
-  // The receiver gets the data in place of the stream, and is called by the net thread.
-  void                set_receiver(std::function<receive_result(const char*, size_t)> receiver);
   void                resume();
 
   // The HTTP status that failed the request, or 0.

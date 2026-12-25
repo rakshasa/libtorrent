@@ -68,12 +68,13 @@ private:
 
 RangeRequest::RangeRequest(TestMainThread* main_thread, const std::string& url, uint64_t offset, uint64_t length, size_t pause_at)
   : m_main_thread(main_thread),
+    m_http_get(url, [this](const char* data, size_t size) {
+        return receive(data, size);
+      }),
     m_pause_at(pause_at) {
 
-  m_http_get.reset(url, nullptr);
   m_http_get.set_range(offset, length);
   m_http_get.set_timeout(1);
-  m_http_get.set_receiver([this](const char* data, size_t size) { return receive(data, size); });
 
   m_http_get.add_done_slot(torrent::main_thread::thread(), [this]() {
       m_succeeded = true;

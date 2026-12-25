@@ -32,7 +32,7 @@ namespace torrent::net {
 
 namespace {
 
-CurlGet::receiver_type
+HttpGet::receiver_type
 make_stream_receiver(std::shared_ptr<std::ostream> stream) {
   if (stream == nullptr)
     return nullptr;
@@ -51,6 +51,12 @@ CurlGet::CurlGet(std::string url, std::shared_ptr<std::ostream> stream)
   : m_callback_id(system::make_callback_id()),
     m_url(std::move(url)),
     m_receiver(make_stream_receiver(std::move(stream))) {
+}
+
+CurlGet::CurlGet(std::string url, HttpGet::receiver_type receiver)
+  : m_callback_id(system::make_callback_id()),
+    m_url(std::move(url)),
+    m_receiver(std::move(receiver)) {
 }
 
 CurlGet::~CurlGet() {
@@ -201,16 +207,6 @@ CurlGet::set_range(uint64_t offset, uint64_t length) {
 }
 
 void
-CurlGet::set_receiver(receiver_type&& receiver) {
-  auto guard = lock_guard();
-
-  if (m_was_started)
-    throw torrent::internal_error("CurlGet::set_receiver(...) called on a started object.");
-
-  m_receiver = std::move(receiver);
-}
-
-void
 CurlGet::start(const std::shared_ptr<CurlGet>& curl_get, CurlStack* stack) {
   auto self = curl_get.get();
 
@@ -285,7 +281,7 @@ CurlGet::prepare_start_unsafe(CurlStack* stack) {
   m_start_pending = false;
 
   if (!m_receiver)
-    throw torrent::internal_error("CurlGet::prepare_start(...) called with a null stream.");
+    throw torrent::internal_error("CurlGet::prepare_start(...) called with a null receiver.");
 
   if (!m_was_started)
     throw torrent::internal_error("CurlGet::prepare_start(...) called on an object that was not started.");
