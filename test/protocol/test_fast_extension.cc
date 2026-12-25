@@ -7,6 +7,7 @@
 #include <string>
 #include <sys/socket.h>
 #include <unistd.h>
+#include <vector>
 
 #include "download/chunk_selector.h"
 #include "download/download_context.h"
@@ -14,6 +15,7 @@
 #include "net/throttle_list.h"
 #include "protocol/extensions.h"
 #include "protocol/handshake.h"
+#include "protocol/peer_chunks.h"
 #include "protocol/peer_connection_leech.h"
 #include "protocol/protocol_base.h"
 #include "test/helpers/network.h"
@@ -576,6 +578,27 @@ test_fast_extension::test_too_many_unread_rejects_close() {
     connection.read_request_piece(piece);
 
   CPPUNIT_ASSERT_THROW(connection.read_request_piece(piece), torrent::communication_error);
+}
+
+void
+test_fast_extension::test_allowed_fast_is_ordered() {
+  torrent::PeerChunks peer_chunks;
+  peer_chunks.bitfield()->set_size_bits(chunk_count);
+
+  for (uint32_t index : {7, 2, 9, 2, 7, 4})
+    peer_chunks.insert_allowed_fast(index);
+
+  peer_chunks.insert_allowed_fast(chunk_count);
+
+  CPPUNIT_ASSERT(*peer_chunks.allowed_fast() == (std::vector<uint32_t>{2, 4, 7, 9}));
+  CPPUNIT_ASSERT(peer_chunks.is_allowed_fast(2) && peer_chunks.is_allowed_fast(9));
+  CPPUNIT_ASSERT(!peer_chunks.is_allowed_fast(3) && !peer_chunks.is_allowed_fast(10));
+
+  peer_chunks.erase_allowed_fast(3);
+  peer_chunks.erase_allowed_fast(10);
+  peer_chunks.erase_allowed_fast(7);
+
+  CPPUNIT_ASSERT(*peer_chunks.allowed_fast() == (std::vector<uint32_t>{2, 4, 9}));
 }
 
 void

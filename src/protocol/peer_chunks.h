@@ -46,7 +46,7 @@ public:
   // The peer's requests that will not be answered with a piece, one reject each.
   auto*               reject_queue()                { return &m_reject_queue; }
 
-  // The chunks the peer sends while it chokes us.
+  // The chunks the peer sends while it chokes us, in order and without duplicates.
   const auto*         allowed_fast() const          { return &m_allowed_fast; }
   bool                is_allowed_fast(uint32_t index) const;
   void                insert_allowed_fast(uint32_t index);
@@ -90,18 +90,26 @@ private:
 
 inline bool
 PeerChunks::is_allowed_fast(uint32_t index) const {
-  return std::find(m_allowed_fast.begin(), m_allowed_fast.end(), index) != m_allowed_fast.end();
+  return std::binary_search(m_allowed_fast.begin(), m_allowed_fast.end(), index);
 }
 
 inline void
 PeerChunks::insert_allowed_fast(uint32_t index) {
-  if (index < m_bitfield.size_bits() && m_allowed_fast.size() < max_allowed_fast && !is_allowed_fast(index))
-    m_allowed_fast.push_back(index);
+  if (index >= m_bitfield.size_bits() || m_allowed_fast.size() >= max_allowed_fast)
+    return;
+
+  auto itr = std::lower_bound(m_allowed_fast.begin(), m_allowed_fast.end(), index);
+
+  if (itr == m_allowed_fast.end() || *itr != index)
+    m_allowed_fast.insert(itr, index);
 }
 
 inline void
 PeerChunks::erase_allowed_fast(uint32_t index) {
-  m_allowed_fast.erase(std::remove(m_allowed_fast.begin(), m_allowed_fast.end(), index), m_allowed_fast.end());
+  auto itr = std::lower_bound(m_allowed_fast.begin(), m_allowed_fast.end(), index);
+
+  if (itr != m_allowed_fast.end() && *itr == index)
+    m_allowed_fast.erase(itr);
 }
 
 } // namespace torrent
