@@ -35,6 +35,11 @@ class TestDhtAnnounceWalk : public TestFixtureWithMainNetTrackerThread {
   CPPUNIT_TEST(test_tracker_retry_deadline_order);
   CPPUNIT_TEST(test_late_reply_after_cancel);
   CPPUNIT_TEST(test_late_reply_after_timeout);
+  CPPUNIT_TEST(test_incoming_query_that_cannot_be_answered);
+  CPPUNIT_TEST(test_incoming_query_that_cannot_be_answered_inet6);
+  CPPUNIT_TEST(test_incoming_query_with_empty_address_hash);
+  CPPUNIT_TEST(test_contact_without_port);
+  CPPUNIT_TEST(test_contact_without_port_inet6);
 
   CPPUNIT_TEST_SUITE_END();
 
@@ -73,4 +78,9 @@ public:
   void test_tracker_retry_deadline_order();
   void test_late_reply_after_cancel();
   void test_late_reply_after_timeout();
+  void test_incoming_query_that_cannot_be_answered();
+  void test_incoming_query_that_cannot_be_answered_inet6();
+  void test_incoming_query_with_empty_address_hash();
+  void test_contact_without_port();
+  void test_contact_without_port_inet6();
 };
