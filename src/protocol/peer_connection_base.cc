@@ -988,7 +988,9 @@ PeerConnectionBase::should_request() {
 // The connection has no download slot while the peer chokes it, so only use this when there is one to spare.
 bool
 PeerConnectionBase::should_request_allowed_fast() {
-  return !m_down.is_unchoked() && m_down.is_interested() && !m_peer_chunks.allowed_fast()->empty() &&
+  return
+    !m_down.is_unchoked() && m_down.is_interested() &&
+    !m_peer_chunks.allowed_fast()->empty() &&
     !m_download->choke_group()->down_queue()->is_full();
 }
 
