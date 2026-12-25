@@ -581,7 +581,9 @@ CurlGet::resume(const std::shared_ptr<CurlGet>& curl_get) {
   if (!curl_get->m_was_started || curl_get->m_was_closed)
     return;
 
-  curl_get->m_stack_thread->callback(curl_get->m_callback_id, [curl_get] { curl_get->resume_self(); });
+  curl_get->m_stack_thread->callback(curl_get->m_callback_id, [curl_get]() {
+      curl_get->resume_self();
+    });
 }
 
 void

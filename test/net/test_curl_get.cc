@@ -75,8 +75,13 @@ RangeRequest::RangeRequest(TestMainThread* main_thread, const std::string& url, 
   m_http_get.set_timeout(1);
   m_http_get.set_receiver([this](const char* data, size_t size) { return receive(data, size); });
 
-  m_http_get.add_done_slot(torrent::main_thread::thread(), [this] { m_succeeded = true; });
-  m_http_get.add_failed_slot(torrent::main_thread::thread(), [this](const std::string&) { m_succeeded = false; });
+  m_http_get.add_done_slot(torrent::main_thread::thread(), [this]() {
+      m_succeeded = true;
+    });
+
+  m_http_get.add_failed_slot(torrent::main_thread::thread(), [this](const std::string&) {
+      m_succeeded = false;
+    });
 
   torrent::net_thread::http_stack()->start_get(m_http_get);
 }
@@ -188,8 +193,11 @@ void
 test_curl_get_range::test_receives_range() {
   auto content = numbered_content(300000);
 
-  LoopbackHttpServer server([&](auto& request) { return LoopbackHttpServer::range_answer(request, content); });
-  RangeRequest       request(m_main_thread.get(), server.url() + "file", 1000, 249001);
+  LoopbackHttpServer server([&](auto& request) {
+      return LoopbackHttpServer::range_answer(request, content);
+    });
+
+  RangeRequest request(m_main_thread.get(), server.url() + "file", 1000, 249001);
 
   request.wait_until([&] { return request.succeeded().has_value(); });
 
@@ -207,8 +215,11 @@ void
 test_curl_get_range::test_receives_one_byte() {
   auto content = numbered_content(1000);
 
-  LoopbackHttpServer server([&](auto& request) { return LoopbackHttpServer::range_answer(request, content); });
-  RangeRequest       request(m_main_thread.get(), server.url() + "file", 500, 1);
+  LoopbackHttpServer server([&](auto& request) {
+      return LoopbackHttpServer::range_answer(request, content);
+    });
+
+  RangeRequest request(m_main_thread.get(), server.url() + "file", 500, 1);
 
   request.wait_until([&] { return request.succeeded().has_value(); });
 
@@ -230,8 +241,11 @@ void
 test_curl_get_range::test_refuses_other_answers() {
   for (auto [status, code] : {std::pair("200 OK", 200l), std::pair("404 Not Found", 404l), std::pair("503 Service Unavailable", 503l)}) {
     for (auto body : {"a body", ""}) {
-      LoopbackHttpServer server([&](auto&) { return LoopbackHttpServer::status_answer(status, body); });
-      RangeRequest       request(m_main_thread.get(), server.url() + "file", 0, 10);
+      LoopbackHttpServer server([&](auto&) {
+          return LoopbackHttpServer::status_answer(status, body);
+        });
+
+      RangeRequest request(m_main_thread.get(), server.url() + "file", 0, 10);
 
       request.wait_until([&] { return request.succeeded().has_value(); });
 
@@ -246,8 +260,11 @@ void
 test_curl_get_range::test_paused_does_not_time_out() {
   auto content = numbered_content(8 << 20);
 
-  LoopbackHttpServer server([&](auto& request) { return LoopbackHttpServer::range_answer(request, content); });
-  RangeRequest       request(m_main_thread.get(), server.url() + "file", 0, content.size(), 1 << 20);
+  LoopbackHttpServer server([&](auto& request) {
+      return LoopbackHttpServer::range_answer(request, content);
+    });
+
+  RangeRequest request(m_main_thread.get(), server.url() + "file", 0, content.size(), 1 << 20);
 
   request.wait_until([&] { return request.is_paused(); });
 
@@ -271,8 +288,11 @@ void
 test_curl_get_range::test_pauses_again() {
   auto content = numbered_content(8 << 20);
 
-  LoopbackHttpServer server([&](auto& request) { return LoopbackHttpServer::range_answer(request, content); });
-  RangeRequest       request(m_main_thread.get(), server.url() + "file", 0, content.size(), 1 << 20);
+  LoopbackHttpServer server([&](auto& request) {
+      return LoopbackHttpServer::range_answer(request, content);
+    });
+
+  RangeRequest request(m_main_thread.get(), server.url() + "file", 0, content.size(), 1 << 20);
 
   for (size_t pause_at : {2 << 20, 3 << 20, 4 << 20}) {
     request.wait_until([&] { return request.is_paused(); });
@@ -291,7 +311,9 @@ void
 test_curl_get_range::test_closes_while_paused() {
   auto content = numbered_content(8 << 20);
 
-  LoopbackHttpServer server([&](auto& request) { return LoopbackHttpServer::range_answer(request, content); });
+  LoopbackHttpServer server([&](auto& request) {
+      return LoopbackHttpServer::range_answer(request, content);
+    });
 
   {
     RangeRequest request(m_main_thread.get(), server.url() + "file", 0, content.size(), 1 << 20);
