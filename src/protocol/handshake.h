@@ -172,7 +172,8 @@ protected:
   void                prepare_handshake();
   void                prepare_peer_info();
   void                prepare_bitfield();
-  void                prepare_have_all_or_none();
+  void                prepare_have_all_or_none(bool have_all);
+  void                prepare_keepalive();
   void                prepare_post_handshake(bool must_write);
 
   void                write_done();
