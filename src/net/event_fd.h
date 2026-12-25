@@ -7,6 +7,7 @@
 
 namespace torrent::net {
 
+// Uses a pipe where eventfd is not available.
 class EventFd : public system::Event {
 public:
   EventFd() = default;
@@ -28,6 +29,10 @@ private:
   align_cacheline
 
   std::atomic<int>    m_safe_fd{-1};
+
+#ifndef USE_EPOLL
+  int                 m_write_fd{-1};
+#endif
 };
 
 } // namespace torrent::net
