@@ -193,10 +193,6 @@ void
 TestRequestList::test_delegate_memory_short() {
   SETUP_ALL(basic);
 
-  auto scope_guard = torrent::utils::scope_guard([&]() {
-      CLEAR_TRANSFERS();
-    });
-
   uint32_t next_chunk   = 0;
   bool     memory_short = false;
 
@@ -210,6 +206,11 @@ TestRequestList::test_delegate_memory_short() {
   other_chunks->bitfield()->set_size_bits(8);
   other_chunks->bitfield()->allocate();
   other_chunks->bitfield()->set_range(0, 7);
+
+  // Declared after the other peer, as the transfers cleared here still point to it.
+  auto scope_guard = torrent::utils::scope_guard([&]() {
+      CLEAR_TRANSFERS();
+    });
 
   auto delegate_to_other = [&](uint32_t max_blocks) {
       std::vector<std::pair<uint32_t, uint32_t>> blocks;
