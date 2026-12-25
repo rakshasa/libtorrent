@@ -99,7 +99,10 @@ DownloadManager::add_internal(Object* object, uint32_t tracker_key, bool is_sess
   std::string info_hash;
 
   if (download->info()->is_meta_download())
-    info_hash = object->get_key("info").get_key("pieces").as_string();
+    info_hash = object->get_key("info").get_key("pieces").as_string().substr(0, HashString::size_data);
+  else if (download->main()->piece_layers() != nullptr)
+    // BEP 52: trackers, the DHT and peers use the first 20 bytes of the SHA-256 hash.
+    info_hash = object_sha256(&object->get_key("info")).substr(0, HashString::size_data);
   else
     info_hash = object_sha1(&object->get_key("info"));
 

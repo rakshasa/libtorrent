@@ -5,7 +5,6 @@
 #include <cassert>
 
 #include "data/hash_chunk.h"
-#include "torrent/hash_string.h"
 #include "torrent/system/callbacks.h"
 #include "utils/instrumentation.h"
 
@@ -115,10 +114,7 @@ HashCheckQueue::perform() {
     if (!hash_chunk->perform(~uint32_t(), true))
       throw internal_error("HashCheckQueue::perform(): !hash_chunk->perform(~uint32_t(), true).");
 
-    HashString hash;
-    hash_chunk->hash_c(hash.data());
-
-    m_slot_chunk_done(hash_chunk, hash);
+    m_slot_chunk_done(hash_chunk, hash_chunk->final());
   }
 }
 

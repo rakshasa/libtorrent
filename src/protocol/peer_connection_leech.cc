@@ -337,6 +337,30 @@ PeerConnection<type>::read_message() {
     m_down.protocol->set_state(ProtocolRead::IDLE);
     return true;
 
+  case ProtocolBase::HASH_REQUEST:
+    if (!read_hash_request(length))
+      break;
+
+    return true;
+
+  case ProtocolBase::HASHES:
+    if (!read_hashes(length))
+      break;
+
+    m_down.protocol->set_state(ProtocolRead::READ_HASHES);
+
+    if (!down_hashes())
+      return false;
+
+    m_down.protocol->set_state(ProtocolRead::IDLE);
+    return true;
+
+  case ProtocolBase::HASH_REJECT:
+    if (!read_hash_reject(length))
+      break;
+
+    return true;
+
   default:
     throw communication_error("Received unsupported message type.");
   }
@@ -487,6 +511,13 @@ PeerConnection<type>::event_read() {
         m_down.protocol->set_state(ProtocolRead::IDLE);
         break;
 
+      case ProtocolRead::READ_HASHES:
+        if (!down_hashes())
+          return;
+
+        m_down.protocol->set_state(ProtocolRead::IDLE);
+        break;
+
       default:
         throw internal_error("PeerConnection::event_read() wrong state.");
       }
@@ -579,6 +610,7 @@ PeerConnection<type>::fill_write_buffer() {
       m_down.clear_pending_interest();
     }
 
+    send_hash_requests();
     request_pieces_if_pending();
 
     if (m_down.has_pending_interest() && m_up.protocol->can_write_interested()) {
@@ -613,6 +645,7 @@ PeerConnection<type>::fill_write_buffer() {
   }
 
   if (!send_pending_extension() &&
+      !send_pending_hashes() &&
       !m_up.is_choked() &&
       !m_peer_chunks.upload_queue()->empty() &&
       m_up.protocol->can_write_piece() &&
@@ -657,7 +690,8 @@ PeerConnection<type>::event_write() {
 
           // fall through to WRITE_PIECE case below
 
-        } else if (m_up.protocol->last_command() == ProtocolBase::EXTENSION_PROTOCOL) {
+        } else if (m_up.protocol->last_command() == ProtocolBase::EXTENSION_PROTOCOL ||
+                   m_up.protocol->last_command() == ProtocolBase::HASHES) {
           m_up.protocol->set_state(ProtocolWrite::WRITE_EXTENSION);
           break;
 

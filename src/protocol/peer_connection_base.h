@@ -102,6 +102,11 @@ protected:
   friend class HandshakeManager;
 
   static constexpr uint32_t extension_must_encrypt = ~uint32_t();
+  static constexpr size_t   max_hash_requests      = 64;
+  static constexpr size_t   max_sent_hash_requests = 2;
+
+  // A peer that rejects a hash request might only have a part of the layers so far.
+  static constexpr std::chrono::seconds hash_reject_delay{60};
 
   auto&               down_mutable();
 
@@ -110,8 +115,14 @@ protected:
   void                read_request_piece(const Piece& p);
   void                read_cancel_piece(const Piece& p);
 
+  bool                read_hash_request(uint32_t length);
+  bool                read_hashes(uint32_t length);
+  bool                read_hash_reject(uint32_t length);
+
   void                write_prepare_piece();
   void                write_prepare_extension(int type, const DataBuffer& message);
+  void                write_prepare_hashes(const HashRequest& request, const std::vector<Sha256Digest>& hashes);
+  void                write_prepare_message(const DataBuffer& message);
 
   bool                down_chunk_start(const Piece& p);
   void                down_chunk_finished();
@@ -125,6 +136,7 @@ protected:
   uint32_t            down_chunk_skip_process(const void* buffer, uint32_t length);
 
   bool                down_extension();
+  bool                down_hashes();
 
   bool                up_chunk();
   inline uint32_t     up_chunk_encrypt(uint32_t quota);
@@ -139,6 +151,8 @@ protected:
 
   bool                send_pex_message();
   bool                send_pending_extension();
+  bool                send_pending_hashes();
+  void                send_hash_requests();
 
   DownloadProtocol*   m_download{};
 
@@ -150,8 +164,18 @@ protected:
 
   std::chrono::microseconds m_time_last_read{};
 
+  // The body of an extension or hashes message.
   DataBuffer          m_extension_message;
   uint32_t            m_extension_offset;
+
+  std::vector<HashRequest> m_hash_requests;
+
+  // Our requests that the peer has not answered, and the answer that is being read.
+  std::vector<HashRequest>  m_sent_hash_requests;
+  std::chrono::microseconds m_time_hash_reject{};
+  HashRequest               m_hashes_request;
+  std::vector<Sha256Digest> m_hashes;
+  size_t                    m_hashes_position{};
 
   std::unique_ptr<EncryptBuffer> m_encrypt_buffer;
 

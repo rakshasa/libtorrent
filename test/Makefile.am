@@ -66,6 +66,10 @@ LibTorrent_Test_Protocol_SOURCES = $(LibTorrent_Test_Common) \
 	protocol/test_upload_slot_rotation.h \
 	protocol/test_extensions.cc \
 	protocol/test_extensions.h \
+	protocol/test_hash_requests.cc \
+	protocol/test_hash_requests.h \
+	protocol/test_layer_requests.cc \
+	protocol/test_layer_requests.h \
 	protocol/test_pex_added6.cc \
 	protocol/test_pex_added6.h \
 	protocol/test_idle_peers.cc \
@@ -174,7 +178,9 @@ LibTorrent_Test_Data_SOURCES = $(LibTorrent_Test_Common) \
 	data/test_hash_check_queue.cc \
 	data/test_hash_check_queue.h \
 	data/test_hash_queue.cc \
-	data/test_hash_queue.h
+	data/test_hash_queue.h \
+	data/test_merkle.cc \
+	data/test_merkle.h
 
 # Listen pulls in the same convenience-library cycle as the protocol tests above.
 LibTorrent_Test_Net_SOURCES = $(LibTorrent_Test_Common) \
