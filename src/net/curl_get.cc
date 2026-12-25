@@ -38,7 +38,10 @@ make_stream_receiver(std::shared_ptr<std::ostream> stream) {
     return nullptr;
 
   return [stream = std::move(stream)](const char* data, size_t size) {
-      return stream->write(data, size).fail() ? HttpGet::receive_result::refused : HttpGet::receive_result::accepted;
+      if (stream->write(data, size).fail())
+        return HttpGet::receive_result::refused;
+
+      return HttpGet::receive_result::accepted;
     };
 }
 
@@ -557,12 +560,13 @@ CurlGet::verify_status() {
   long status{};
   curl_easy_getinfo(m_handle, CURLINFO_RESPONSE_CODE, &status);
 
-  if (status != 206)
+  if (status != 206) {
     m_failed_status = status;
-  else
-    m_status_verified = true;
+    return false;
+  }
 
-  return m_status_verified;
+  m_status_verified = true;
+  return true;
 }
 
 void
