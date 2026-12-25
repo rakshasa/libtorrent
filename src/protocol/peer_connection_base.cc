@@ -103,7 +103,7 @@ PeerConnectionBase::initialize(DownloadProtocol* download, PeerInfo* peerInfo, i
   m_upload_reader.slot_is_valid_block()   = [this](const auto& block) {
       return m_download->file_list()->is_valid_piece(block) && m_download->file_list()->bitfield()->get(block.index());
     };
-  m_upload_reader.slot_next_block_ready() = [this] { write_insert_poll_safe(); };
+  m_upload_reader.slot_next_block_ready() = [this] { receive_next_block_ready(); };
 
   if (manager->file_manager()->advise_random())
     m_upload_reader.set_min_read_length(0);
@@ -316,6 +316,17 @@ PeerConnectionBase::receive_download_choke(bool choke) {
   }
 
   return true;
+}
+
+// The event of a finished read comes while the poll is going through the sockets, if this one were only
+// inserted here its block would wait until all of them have had another turn.
+void
+PeerConnectionBase::receive_next_block_ready() {
+  if (m_up.protocol->get_state() != ProtocolWrite::IDLE)
+    return;
+
+  this_thread::poll()->insert_write(this);
+  event_write();
 }
 
 void

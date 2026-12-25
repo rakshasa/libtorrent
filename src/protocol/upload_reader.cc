@@ -212,7 +212,10 @@ UploadReader::receive_read_finished() {
     return;
 
   m_task_waited_for = nullptr;
-  m_slot_next_block_ready();
+
+  // Writing the block may close the connection, which deletes this and the slot.
+  auto slot = m_slot_next_block_ready;
+  slot();
 }
 
 } // namespace torrent

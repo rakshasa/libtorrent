@@ -106,6 +106,7 @@ protected:
 
   auto&               down_mutable();
 
+  void                receive_next_block_ready();
   void                load_up_chunk();
 
   void                read_request_piece(const Piece& p);

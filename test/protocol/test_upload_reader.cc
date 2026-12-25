@@ -237,6 +237,21 @@ TestUploadReader::test_clear_while_reading() {
   CPPUNIT_ASSERT(m_next_block_ready_calls == 0);
 }
 
+// The connection is closed if the peer has gone when the block is written.
+void
+TestUploadReader::test_deleted_when_next_block_is_ready() {
+  if (!can_wait_for_memory())
+    return;
+
+  m_upload_reader->slot_next_block_ready() = [this] { m_upload_reader.reset(); };
+
+  request_blocks(3, 0, 4);
+  CPPUNIT_ASSERT(!is_next_block_ready());
+
+  CPPUNIT_ASSERT(wait_for_true([&] { m_main_thread->test_poll_events_without_cached_time(); return m_upload_reader == nullptr; }));
+  CPPUNIT_ASSERT(!is_chunk_mapped(3));
+}
+
 void
 TestUploadReader::test_cancelled_block_makes_way_for_next() {
   if (!can_wait_for_memory())
