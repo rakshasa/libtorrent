@@ -166,7 +166,7 @@ public:
     m_state               = READ_PEER;
     m_task_timeout.slot() = [] {};
     m_writeBuffer.reset();
-    m_readBuffer.write_range(remote_id.begin(), remote_id.end());
+    m_readBuffer.write_range(m_remote_id.begin(), m_remote_id.end());
 
     CPPUNIT_ASSERT(read_peer());
     torrent::this_thread::scheduler()->erase(&m_task_timeout);
@@ -182,7 +182,7 @@ public:
   }
 
 private:
-  const std::string     remote_id{"-XX0001-abcdefghijkl"};
+  const std::string     m_remote_id{"-XX0001-abcdefghijkl"};
   torrent::ThrottleList m_throttle;
 };
 
@@ -345,7 +345,7 @@ test_fast_extension::test_rejected_request_frees_block() {
   CPPUNIT_ASSERT_EQUAL(size_t{2}, requested.size());
   CPPUNIT_ASSERT_EQUAL(size_t{2}, connection.request_list()->queued_size());
 
-  auto& blocks = **rig.download.delegator()->transfer_list()->find(0);
+  torrent::BlockList& blocks = **rig.download.delegator()->transfer_list()->find(0);
   CPPUNIT_ASSERT(!blocks[0].is_stalled() && !blocks[1].is_stalled());
 
   rig.peer_sends(bytes("\0\0\0\x0d\x10" "\0\0\0\0" "\0\0\0\0" "\0\0\x40\0"));
