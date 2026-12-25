@@ -3,15 +3,21 @@
 #include "test/protocol/test_peer_chunks.h"
 
 #include <algorithm>
+#include <map>
 #include <random>
+#include <vector>
 
 #include "protocol/peer_chunks.h"
+#include "protocol/peer_connection_state.h"
 
 CPPUNIT_TEST_SUITE_REGISTRATION(TestPeerChunks);
 
 using torrent::Piece;
 
 namespace {
+
+constexpr uint32_t block_size = 16 << 10;
+constexpr uint32_t chunk_size = 2 << 20;
 
 uint32_t
 scan_queue_end(const torrent::PeerChunks& peer_chunks, uint32_t index) {
@@ -24,16 +30,65 @@ scan_queue_end(const torrent::PeerChunks& peer_chunks, uint32_t index) {
   return end;
 }
 
-uint32_t
-scan_queue_length(const torrent::PeerChunks& peer_chunks, uint32_t index) {
-  uint32_t length = 0;
+// A peer that sends requests and cancels, and is sent the blocks as PeerConnectionBase does. At most twice the bytes
+// sent are preloaded, and only bytes it asked for.
+class PreloadPeer {
+public:
+  void request(uint32_t index, uint32_t offset, uint32_t length = block_size) {
+    if (!m_peer_chunks.upload_queue_insert(Piece(index, offset, length)))
+      return;
 
-  for (const auto& p : *peer_chunks.upload_queue())
-    if (p.index() == index)
-      length += p.length();
+    auto& requested = m_requested[index];
+    requested.resize(chunk_size);
+    std::fill_n(requested.begin() + offset, length, true);
+  }
 
-  return length;
-}
+  void cancel(uint32_t index, uint32_t offset, uint32_t length = block_size) {
+    m_peer_chunks.upload_queue_erase(Piece(index, offset, length));
+  }
+
+  bool send() {
+    if (m_peer_chunks.upload_queue()->empty())
+      return false;
+
+    auto index = m_up.piece.index();
+    m_up.piece = m_peer_chunks.upload_queue_pop_front();
+
+    if (m_up.piece.index() != index)
+      m_up.preload_end = 0;
+
+    auto [offset, length] = m_up.next_preload(std::min(m_peer_chunks.upload_queue_end(m_up.piece), chunk_size));
+
+    m_sent += m_up.piece.length();
+    m_preloaded += length;
+    m_calls += length != 0;
+
+    CPPUNIT_ASSERT(m_preloaded <= 2 * m_sent);
+
+    auto requested = m_requested[m_up.piece.index()].begin() + offset;
+    CPPUNIT_ASSERT(std::all_of(requested, requested + length, [](bool r) { return r; }));
+
+    return true;
+  }
+
+  void send_all() {
+    while (send())
+      ;
+  }
+
+  uint64_t sent() const { return m_sent; }
+  uint64_t preloaded() const { return m_preloaded; }
+  uint32_t calls() const { return m_calls; }
+
+private:
+  torrent::PeerChunks                   m_peer_chunks;
+  torrent::protocol::StateUp            m_up;
+  std::map<uint32_t, std::vector<bool>> m_requested;
+
+  uint64_t m_sent{};
+  uint64_t m_preloaded{};
+  uint32_t m_calls{};
+};
 
 } // namespace
 
@@ -41,33 +96,49 @@ void
 TestPeerChunks::test_upload_queue_end_empty() {
   torrent::PeerChunks peer_chunks;
 
-  CPPUNIT_ASSERT_EQUAL(uint32_t{0}, peer_chunks.upload_queue_end(3));
+  CPPUNIT_ASSERT_EQUAL(uint32_t{48 << 10}, peer_chunks.upload_queue_end(Piece(3, 32 << 10, 16 << 10)));
 }
 
 void
 TestPeerChunks::test_upload_queue_end_same_chunk() {
   torrent::PeerChunks peer_chunks;
 
-  peer_chunks.upload_queue_insert(Piece(3, 96 << 10, 16 << 10));
-  peer_chunks.upload_queue_insert(Piece(3, 80 << 10, 16 << 10));
   peer_chunks.upload_queue_insert(Piece(3, 32 << 10, 16 << 10));
+  peer_chunks.upload_queue_insert(Piece(3, 48 << 10, 16 << 10));
+  peer_chunks.upload_queue_insert(Piece(3, 64 << 10, 16 << 10));
 
-  CPPUNIT_ASSERT_EQUAL(uint32_t{112 << 10}, peer_chunks.upload_queue_end(3));
+  CPPUNIT_ASSERT_EQUAL(uint32_t{80 << 10}, peer_chunks.upload_queue_end(Piece(3, 16 << 10, 16 << 10)));
+  CPPUNIT_ASSERT_EQUAL(uint32_t{80 << 10}, peer_chunks.upload_queue_end(Piece(3, 32 << 10, 16 << 10)));
+
+  // Not next to the requests, or past them.
+  CPPUNIT_ASSERT_EQUAL(uint32_t{16 << 10}, peer_chunks.upload_queue_end(Piece(3, 0, 16 << 10)));
+  CPPUNIT_ASSERT_EQUAL(uint32_t{112 << 10}, peer_chunks.upload_queue_end(Piece(3, 96 << 10, 16 << 10)));
+}
+
+void
+TestPeerChunks::test_upload_queue_end_jump() {
+  torrent::PeerChunks peer_chunks;
+
+  peer_chunks.upload_queue_insert(Piece(3, 16 << 10, 16 << 10));
+  peer_chunks.upload_queue_insert(Piece(3, 1 << 20, 16 << 10));
+  peer_chunks.upload_queue_insert(Piece(3, (1 << 20) + (16 << 10), 16 << 10));
+
+  CPPUNIT_ASSERT_EQUAL(uint32_t{16 << 10}, peer_chunks.upload_queue_end(Piece(3, 0, 16 << 10)));
+  CPPUNIT_ASSERT_EQUAL(uint32_t{32 << 10}, peer_chunks.upload_queue_end(Piece(3, 16 << 10, 16 << 10)));
+  CPPUNIT_ASSERT_EQUAL(uint32_t{(1 << 20) + (32 << 10)}, peer_chunks.upload_queue_end(Piece(3, 1 << 20, 16 << 10)));
 }
 
 void
 TestPeerChunks::test_upload_queue_end_other_chunks() {
   torrent::PeerChunks peer_chunks;
 
-  peer_chunks.upload_queue_insert(Piece(3, 80 << 10, 16 << 10));
-  peer_chunks.upload_queue_insert(Piece(4, 0, 16 << 10));
-  peer_chunks.upload_queue_insert(Piece(2, 1 << 20, 16 << 10));
-  peer_chunks.upload_queue_insert(Piece(4, 16 << 20, 16 << 10));
+  peer_chunks.upload_queue_insert(Piece(3, 16 << 10, 16 << 10));
+  peer_chunks.upload_queue_insert(Piece(4, 16 << 10, 16 << 10));
+  peer_chunks.upload_queue_insert(Piece(3, 32 << 10, 16 << 10));
 
-  CPPUNIT_ASSERT_EQUAL(uint32_t{96 << 10}, peer_chunks.upload_queue_end(3));
-  CPPUNIT_ASSERT_EQUAL(uint32_t{(16 << 20) + (16 << 10)}, peer_chunks.upload_queue_end(4));
-  CPPUNIT_ASSERT_EQUAL(uint32_t{(1 << 20) + (16 << 10)}, peer_chunks.upload_queue_end(2));
-  CPPUNIT_ASSERT_EQUAL(uint32_t{0}, peer_chunks.upload_queue_end(5));
+  CPPUNIT_ASSERT_EQUAL(uint32_t{48 << 10}, peer_chunks.upload_queue_end(Piece(3, 0, 16 << 10)));
+  CPPUNIT_ASSERT_EQUAL(uint32_t{32 << 10}, peer_chunks.upload_queue_end(Piece(4, 0, 16 << 10)));
+  CPPUNIT_ASSERT_EQUAL(uint32_t{16 << 10}, peer_chunks.upload_queue_end(Piece(5, 0, 16 << 10)));
 }
 
 void
@@ -77,33 +148,25 @@ TestPeerChunks::test_upload_queue_end_removed() {
   peer_chunks.upload_queue_insert(Piece(3, 0, 16 << 10));
   peer_chunks.upload_queue_insert(Piece(3, 16 << 10, 16 << 10));
   peer_chunks.upload_queue_insert(Piece(3, 32 << 10, 16 << 10));
-  peer_chunks.upload_queue_insert(Piece(4, 0, 16 << 10));
+  peer_chunks.upload_queue_insert(Piece(4, 16 << 10, 16 << 10));
 
-  // A duplicate request is not queued, so it is not counted.
   CPPUNIT_ASSERT(!peer_chunks.upload_queue_insert(Piece(3, 32 << 10, 16 << 10)));
 
   CPPUNIT_ASSERT(peer_chunks.upload_queue_pop_front() == Piece(3, 0, 16 << 10));
-  CPPUNIT_ASSERT_EQUAL(uint32_t{48 << 10}, peer_chunks.upload_queue_end(3));
+  CPPUNIT_ASSERT_EQUAL(uint32_t{48 << 10}, peer_chunks.upload_queue_end(Piece(3, 0, 16 << 10)));
 
   // Removing the end while a request of the chunk remains resets it.
   CPPUNIT_ASSERT(peer_chunks.upload_queue_erase(Piece(3, 32 << 10, 16 << 10)));
-  CPPUNIT_ASSERT_EQUAL(uint32_t{0}, peer_chunks.upload_queue_end(3));
+  CPPUNIT_ASSERT_EQUAL(uint32_t{16 << 10}, peer_chunks.upload_queue_end(Piece(3, 0, 16 << 10)));
 
   CPPUNIT_ASSERT(!peer_chunks.upload_queue_erase(Piece(3, 32 << 10, 16 << 10)));
 
-  peer_chunks.upload_queue_insert(Piece(3, 64 << 10, 16 << 10));
-  CPPUNIT_ASSERT_EQUAL(uint32_t{80 << 10}, peer_chunks.upload_queue_end(3));
-
-  CPPUNIT_ASSERT(peer_chunks.upload_queue_erase(Piece(3, 16 << 10, 16 << 10)));
-  CPPUNIT_ASSERT(peer_chunks.upload_queue_erase(Piece(3, 64 << 10, 16 << 10)));
-  CPPUNIT_ASSERT_EQUAL(uint32_t{0}, peer_chunks.upload_queue_end(3));
-  CPPUNIT_ASSERT_EQUAL(uint32_t{16 << 10}, peer_chunks.upload_queue_end(4));
+  peer_chunks.upload_queue_insert(Piece(3, 32 << 10, 16 << 10));
+  CPPUNIT_ASSERT_EQUAL(uint32_t{48 << 10}, peer_chunks.upload_queue_end(Piece(3, 16 << 10, 16 << 10)));
 
   peer_chunks.upload_queue_clear();
-  CPPUNIT_ASSERT_EQUAL(uint32_t{0}, peer_chunks.upload_queue_end(4));
-
-  peer_chunks.upload_queue_insert(Piece(4, 32 << 10, 16 << 10));
-  CPPUNIT_ASSERT_EQUAL(uint32_t{48 << 10}, peer_chunks.upload_queue_end(4));
+  CPPUNIT_ASSERT_EQUAL(uint32_t{32 << 10}, peer_chunks.upload_queue_end(Piece(3, 16 << 10, 16 << 10)));
+  CPPUNIT_ASSERT_EQUAL(uint32_t{16 << 10}, peer_chunks.upload_queue_end(Piece(4, 0, 16 << 10)));
 }
 
 // A peer that asks for the blocks of a few chunks in order, as the upload queue is sent.
@@ -121,90 +184,146 @@ TestPeerChunks::test_upload_queue_end_in_order() {
       next[index] += 16 << 10;
     }
 
-    if (i % 2 == 0 && !peer_chunks.upload_queue()->empty())
-      peer_chunks.upload_queue_pop_front();
+    if (i % 2 == 0 && !peer_chunks.upload_queue()->empty()) {
+      auto piece = peer_chunks.upload_queue_pop_front();
 
-    for (uint32_t j = 0; j < 3; j++) {
-      CPPUNIT_ASSERT_EQUAL(scan_queue_end(peer_chunks, j), peer_chunks.upload_queue_end(j));
-      CPPUNIT_ASSERT_EQUAL(scan_queue_length(peer_chunks, j), peer_chunks.upload_queue_length(j));
+      CPPUNIT_ASSERT_EQUAL(std::max(scan_queue_end(peer_chunks, piece.index()), piece.offset() + piece.length()),
+                           peer_chunks.upload_queue_end(piece));
     }
   }
 }
 
-// Any order of requests, cancels, sends and chokes: the cached end is 0 or the end of a queued
-// request of that chunk, never past the last one.
 void
-TestPeerChunks::test_upload_queue_end_any_order() {
-  torrent::PeerChunks peer_chunks;
-  std::mt19937        rng(1);
+TestPeerChunks::test_preload_in_order() {
+  PreloadPeer peer;
+
+  for (uint32_t index = 0; index < 8; index++) {
+    for (uint32_t offset = 0; offset < chunk_size; offset += block_size)
+      peer.request(index, offset);
+
+    peer.send_all();
+  }
+
+  // Everything is preloaded once. The first chunk takes a few calls, 32 KiB and up, the others one each.
+  CPPUNIT_ASSERT_EQUAL(uint64_t{8 * chunk_size}, peer.sent());
+  CPPUNIT_ASSERT_EQUAL(peer.sent(), peer.preloaded());
+  CPPUNIT_ASSERT(peer.calls() <= 16);
+}
+
+// The start and the end of every chunk.
+void
+TestPeerChunks::test_preload_chunk_ends() {
+  PreloadPeer peer;
+
+  for (uint32_t index = 0; index < 64; index++) {
+    peer.request(index, 0);
+    peer.request(index, chunk_size - block_size);
+  }
+
+  peer.send_all();
+
+  CPPUNIT_ASSERT_EQUAL(uint64_t{64 * 2 * block_size}, peer.sent());
+  CPPUNIT_ASSERT_EQUAL(peer.sent(), peer.preloaded());
+}
+
+// Whole chunks, cancelled after the first block.
+void
+TestPeerChunks::test_preload_cancelled() {
+  PreloadPeer peer;
+
+  for (uint32_t index = 0; index < 64; index++) {
+    for (uint32_t offset = 0; offset < chunk_size; offset += block_size)
+      peer.request(index, offset);
+
+    peer.send();
+
+    for (uint32_t offset = block_size; offset < chunk_size; offset += block_size)
+      peer.cancel(index, offset);
+  }
+
+  CPPUNIT_ASSERT_EQUAL(uint64_t{64 * block_size}, peer.sent());
+  CPPUNIT_ASSERT_EQUAL(2 * peer.sent(), peer.preloaded());
+}
+
+// Overlapping requests, so that many bytes are requested, and the end of the chunk.
+void
+TestPeerChunks::test_preload_overlapping() {
+  PreloadPeer peer;
+
+  for (uint32_t index = 0; index < 64; index++) {
+    peer.request(index, 0);
+
+    for (uint32_t i = 1; i < 32; i++)
+      peer.request(index, i, 128 << 10);
+
+    peer.request(index, chunk_size - block_size);
+    peer.send();
+
+    for (uint32_t i = 1; i < 32; i++)
+      peer.cancel(index, i, 128 << 10);
+
+    peer.send();
+  }
+
+  CPPUNIT_ASSERT_EQUAL(uint64_t{64 * 2 * block_size}, peer.sent());
+}
+
+// Small requests with holes between them, changing chunk every time.
+void
+TestPeerChunks::test_preload_small_requests() {
+  PreloadPeer peer;
+
+  for (uint32_t offset = 0; offset < chunk_size; offset += 100 << 10)
+    for (uint32_t index = 0; index < 16; index++)
+      peer.request(index, offset, 1);
+
+  peer.send_all();
+
+  CPPUNIT_ASSERT_EQUAL(peer.sent(), peer.preloaded());
+}
+
+// The first block of a connection, for a peer that reconnects.
+void
+TestPeerChunks::test_preload_reconnects() {
+  for (uint32_t index = 0; index < 16; index++) {
+    PreloadPeer peer;
+
+    for (uint32_t offset = 0; offset < chunk_size; offset += block_size)
+      peer.request(index, offset);
+
+    peer.send();
+    CPPUNIT_ASSERT_EQUAL(uint64_t{2 * block_size}, peer.preloaded());
+  }
+}
+
+// Any order of requests, cancels and sends, in all sizes.
+void
+TestPeerChunks::test_preload_any_order() {
+  PreloadPeer  peer;
+  std::mt19937 rng(1);
+
+  uint32_t offset{};
 
   for (int i = 0; i < 20000; i++) {
-    Piece piece(rng() % 4, (rng() % 16) << 14, 16 << 10);
+    uint32_t length = rng() % 2 == 0 ? block_size : 1 + rng() % (128 << 10);
 
-    switch (rng() % 8) {
+    // Half of the requests follow the last one.
+    if (rng() % 2 == 0 || offset + length > chunk_size)
+      offset = rng() % (chunk_size - length + 1);
+
+    switch (rng() % 4) {
     case 0:
+      peer.send();
+      break;
     case 1:
-    case 2:
-      peer_chunks.upload_queue_insert(piece);
-      break;
-    case 3:
-      peer_chunks.upload_queue_erase(piece);
-      break;
-    case 4:
-    case 5:
-      if (!peer_chunks.upload_queue()->empty())
-        peer_chunks.upload_queue_pop_front();
-      break;
-    case 6:
-      if (rng() % 50 == 0)
-        peer_chunks.upload_queue_clear();
+      peer.cancel(rng() % 4, offset, length);
       break;
     default:
+      peer.request(rng() % 4, offset, length);
+      offset += length;
       break;
     }
-
-    for (uint32_t index = 0; index < 4; index++) {
-      auto end  = peer_chunks.upload_queue_end(index);
-      auto scan = scan_queue_end(peer_chunks, index);
-
-      CPPUNIT_ASSERT(end <= scan);
-      CPPUNIT_ASSERT_EQUAL(scan_queue_length(peer_chunks, index), peer_chunks.upload_queue_length(index));
-
-      if (end != 0) {
-        auto& queue = *peer_chunks.upload_queue();
-        CPPUNIT_ASSERT(std::any_of(queue.begin(), queue.end(), [&](auto& p) { return p.index() == index && p.offset() + p.length() == end; }));
-      }
-    }
   }
-}
 
-void
-TestPeerChunks::test_upload_queue_length() {
-  torrent::PeerChunks peer_chunks;
-
-  CPPUNIT_ASSERT_EQUAL(uint32_t{0}, peer_chunks.upload_queue_length(3));
-
-  peer_chunks.upload_queue_insert(Piece(3, 0, 16 << 10));
-  peer_chunks.upload_queue_insert(Piece(3, 16 << 10, 16 << 10));
-  peer_chunks.upload_queue_insert(Piece(3, 8 << 20, 16 << 10));
-  peer_chunks.upload_queue_insert(Piece(4, 0, 1 << 17));
-
-  CPPUNIT_ASSERT_EQUAL(uint32_t{48 << 10}, peer_chunks.upload_queue_length(3));
-  CPPUNIT_ASSERT_EQUAL(uint32_t{(8 << 20) + (16 << 10)}, peer_chunks.upload_queue_end(3));
-  CPPUNIT_ASSERT_EQUAL(uint32_t{1 << 17}, peer_chunks.upload_queue_length(4));
-
-  peer_chunks.upload_queue_pop_front();
-  CPPUNIT_ASSERT_EQUAL(uint32_t{32 << 10}, peer_chunks.upload_queue_length(3));
-
-  // The jump filled in from behind.
-  peer_chunks.upload_queue_insert(Piece(3, 32 << 10, 16 << 10));
-  CPPUNIT_ASSERT_EQUAL(uint32_t{48 << 10}, peer_chunks.upload_queue_length(3));
-  CPPUNIT_ASSERT_EQUAL(uint32_t{(8 << 20) + (16 << 10)}, peer_chunks.upload_queue_end(3));
-
-  CPPUNIT_ASSERT(peer_chunks.upload_queue_erase(Piece(3, 8 << 20, 16 << 10)));
-  CPPUNIT_ASSERT_EQUAL(uint32_t{32 << 10}, peer_chunks.upload_queue_length(3));
-
-  peer_chunks.upload_queue_clear();
-  CPPUNIT_ASSERT_EQUAL(uint32_t{0}, peer_chunks.upload_queue_length(3));
-  CPPUNIT_ASSERT_EQUAL(uint32_t{0}, peer_chunks.upload_queue_length(4));
+  peer.send_all();
 }

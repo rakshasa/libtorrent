@@ -374,25 +374,11 @@ PeerConnectionBase::up_chunk_preload(uint32_t preload_type) {
   if (preload_type == 0)
     return;
 
-  auto piece_end = m_up.piece.offset() + m_up.piece.length();
+  auto requested_end    = std::min(m_peer_chunks.upload_queue_end(m_up.piece), m_up.chunk.chunk()->chunk_size());
+  auto [offset, length] = m_up.next_preload(requested_end);
 
-  if (piece_end + m_up.piece.length() <= m_up.preload_end)
-    return;
-
-  auto first = std::max(m_up.preload_end, m_up.piece.offset());
-  auto last  = std::max(piece_end, m_peer_chunks.upload_queue_end(m_up.piece.index()));
-
-  // Requests jump forward, preload only this block until the peer gets past the jump.
-  if (last - piece_end > m_peer_chunks.upload_queue_length(m_up.piece.index()) + (1 << 17))
-    last = piece_end;
-
-  last = std::min(last, m_up.chunk.chunk()->chunk_size());
-
-  if (last <= first)
-    return;
-
-  m_up.chunk.chunk()->preload(first, last - first, (preload_type == 1));
-  m_up.preload_end = last;
+  if (length != 0)
+    m_up.chunk.chunk()->preload(offset, length, (preload_type == 1));
 }
 
 void

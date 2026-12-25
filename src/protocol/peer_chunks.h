@@ -44,8 +44,8 @@ public:
   Piece               upload_queue_pop_front();
   void                upload_queue_clear();
 
-  uint32_t            upload_queue_end(uint32_t index) const;
-  uint32_t            upload_queue_length(uint32_t index) const;
+  // End of the requests that follow 'piece' without a gap.
+  uint32_t            upload_queue_end(const Piece& piece) const;
 
   // Timer used to figure out what HAVE_PIECE messages have not been
   // sent.
@@ -72,7 +72,8 @@ private:
   struct upload_cache_entry {
     uint32_t index;
     uint32_t count;
-    uint32_t length;
+    // The last requests without a gap between them.
+    uint32_t begin;
     uint32_t end;
   };
 
@@ -99,13 +100,16 @@ PeerChunks::upload_queue_insert(const Piece& piece) {
   auto itr = std::find_if(m_upload_cache.begin(), m_upload_cache.end(), [&piece](auto& c) { return c.index == piece.index(); });
 
   if (itr == m_upload_cache.end()) {
-    m_upload_cache.push_back({piece.index(), 1, piece.length(), piece.offset() + piece.length()});
+    m_upload_cache.push_back({piece.index(), 1, piece.offset(), piece.offset() + piece.length()});
     return true;
   }
 
   itr->count++;
-  itr->length += piece.length();
-  itr->end = std::max(itr->end, piece.offset() + piece.length());
+
+  if (piece.offset() != itr->end)
+    itr->begin = piece.offset();
+
+  itr->end = piece.offset() + piece.length();
   return true;
 }
 
@@ -133,17 +137,14 @@ PeerChunks::upload_queue_clear() {
 }
 
 inline uint32_t
-PeerChunks::upload_queue_end(uint32_t index) const {
-  auto itr = std::find_if(m_upload_cache.begin(), m_upload_cache.end(), [index](auto& c) { return c.index == index; });
+PeerChunks::upload_queue_end(const Piece& piece) const {
+  auto itr       = std::find_if(m_upload_cache.begin(), m_upload_cache.end(), [&piece](auto& c) { return c.index == piece.index(); });
+  auto piece_end = piece.offset() + piece.length();
 
-  return itr != m_upload_cache.end() ? itr->end : 0;
-}
+  if (itr == m_upload_cache.end() || itr->begin > piece_end)
+    return piece_end;
 
-inline uint32_t
-PeerChunks::upload_queue_length(uint32_t index) const {
-  auto itr = std::find_if(m_upload_cache.begin(), m_upload_cache.end(), [index](auto& c) { return c.index == index; });
-
-  return itr != m_upload_cache.end() ? itr->length : 0;
+  return std::max(itr->end, piece_end);
 }
 
 inline void
@@ -153,12 +154,10 @@ PeerChunks::upload_cache_remove(const Piece& piece) {
   if (itr == m_upload_cache.end())
     throw internal_error("PeerChunks::upload_cache_remove() piece not in cache.");
 
-  itr->length -= piece.length();
-
   if (--itr->count == 0)
     m_upload_cache.erase(itr);
   else if (itr->end == piece.offset() + piece.length())
-    itr->end = 0;
+    itr->begin = itr->end = 0;
 }
 
 } // namespace torrent
