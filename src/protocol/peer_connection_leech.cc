@@ -362,7 +362,7 @@ PeerConnection<type>::event_read() {
     // Normal read.
     //
     // Leech clean IDLE fills sizeof_piece so PIECE payload stays on
-    // READ_PIECE → mmap; incomplete messages top up to buffer_size.
+    // READ_PIECE → block; incomplete messages top up to buffer_size.
     // Seed / initial-seed never receive PIECE; fill the full protocol
     // buffer to reduce syscalls on REQUEST/HAVE control traffic.
     //

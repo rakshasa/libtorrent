@@ -29,6 +29,8 @@ libtorrent_other_la_SOURCES = \
 	data/chunk_manager.h \
 	data/chunk_part.cc \
 	data/chunk_part.h \
+	data/chunk_write_queue.cc \
+	data/chunk_write_queue.h \
 	data/hash_check_queue.cc \
 	data/hash_check_queue.h \
 	data/hash_checker.cc \

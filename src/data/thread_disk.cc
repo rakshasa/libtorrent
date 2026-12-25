@@ -5,6 +5,7 @@
 #include <cassert>
 
 #include "thread_main.h"
+#include "data/chunk_write_queue.h"
 #include "data/hash_check_queue.h"
 #include "data/hash_queue.h"
 #include "torrent/exceptions.h"
@@ -43,7 +44,8 @@ ThreadDisk::create_thread() {
 
   m_thread_disk = new ThreadDisk;
 
-  m_thread_disk->m_hash_check_queue = std::make_unique<HashCheckQueue>();
+  m_thread_disk->m_chunk_write_queue = std::make_unique<ChunkWriteQueue>();
+  m_thread_disk->m_hash_check_queue  = std::make_unique<HashCheckQueue>();
 }
 
 void
@@ -71,6 +73,8 @@ ThreadDisk::init_thread() {
   m_hash_check_queue->slot_chunk_done() = [](auto hc, const auto& hv) {
       ThreadMain::thread_main()->hash_queue()->chunk_done(hc, hv);
     };
+
+  m_hash_check_queue->slot_wait_until_written() = [this](auto node) { m_chunk_write_queue->wait_until_written(node); };
 }
 
 void

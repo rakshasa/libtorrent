@@ -8,6 +8,7 @@
 
 namespace torrent {
 
+class ChunkWriteQueue;
 class HashCheckQueue;
 
 class LIBTORRENT_EXPORT ThreadDisk : public system::Thread {
@@ -23,6 +24,7 @@ public:
   void               init_thread() override;
   void               cleanup_thread() override;
 
+  ChunkWriteQueue*   chunk_write_queue()   { return m_chunk_write_queue.get(); }
   HashCheckQueue*    hash_check_queue()    { return m_hash_check_queue.get(); }
 
 private:
@@ -31,9 +33,10 @@ private:
   void                      call_events() override;
   std::chrono::microseconds next_timeout() override;
 
-  static ThreadDisk*              m_thread_disk;
+  static ThreadDisk*               m_thread_disk;
 
-  std::unique_ptr<HashCheckQueue> m_hash_check_queue;
+  std::unique_ptr<ChunkWriteQueue> m_chunk_write_queue;
+  std::unique_ptr<HashCheckQueue>  m_hash_check_queue;
 };
 
 } // namespace torrent

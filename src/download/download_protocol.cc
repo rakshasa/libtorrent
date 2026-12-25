@@ -8,8 +8,10 @@
 
 #include "manager.h"
 #include "data/chunk_list.h"
+#include "data/chunk_write_queue.h"
 #include "data/hash_queue.h"
 #include "data/hash_checker.h"
+#include "data/thread_disk.h"
 #include "download/available_list.h"
 #include "download/chunk_selector.h"
 #include "download/chunk_statistics.h"
@@ -373,6 +375,10 @@ DownloadProtocol::receive_chunk_hash_done(const ChunkHandle& handle, bool matche
     receive_chunk_hash_succeeded(handle);
     return;
   }
+
+  // The write queue is about to report the error and close the download.
+  if (ThreadDisk::thread_disk()->chunk_write_queue()->has_error(m_chunk_list.get()))
+    return;
 
   m_delegator.transfer_list()->hash_failed(handle.index(), handle.chunk());
 }

@@ -57,3 +57,33 @@ test_block::test_invalidate_transfer_without_connection() {
 
   CPPUNIT_ASSERT_EQUAL(static_cast<uint32_t>(0), peer.transfer_counter());
 }
+
+void
+test_block::test_received_data_passes_to_next_leader() {
+  torrent::BlockList block_list(torrent::Piece(0, 0, 16), 16);
+  torrent::Block&    block = block_list[0];
+
+  torrent::PeerInfo first_peer(wrap_ai_get_first_sa("1.2.3.4", "5000").get());
+  torrent::PeerInfo second_peer(wrap_ai_get_first_sa("4.3.2.1", "5000").get());
+
+  auto* first  = block.insert(&first_peer);
+  auto* second = block.insert(&second_peer);
+
+  block.transfering(first);
+  block.allocate_received_data();
+  block.received_data()[0] = 'a';
+  first->adjust_position(1);
+
+  block.transfering(second);
+  second->adjust_position(1);
+
+  block.release(first);
+
+  CPPUNIT_ASSERT(second->is_leader());
+  CPPUNIT_ASSERT(block.received_data() != nullptr && block.received_data()[0] == 'a');
+
+  block.release(second);
+
+  CPPUNIT_ASSERT(block.leader() == nullptr);
+  CPPUNIT_ASSERT(block.received_data() == nullptr);
+}

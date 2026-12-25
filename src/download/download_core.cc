@@ -6,8 +6,10 @@
 
 #include "manager.h"
 #include "data/chunk_list.h"
+#include "data/chunk_write_queue.h"
 #include "data/hash_queue.h"
 #include "data/hash_checker.h"
+#include "data/thread_disk.h"
 #include "download/chunk_selector.h"
 #include "protocol/handshake_manager.h"
 #include "protocol/peer_connection_base.h"
@@ -62,6 +64,11 @@ DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_
   file_list()->mutable_data()->mutable_hash().assign(hash.c_str());
 
   m_main->tracker_list()->set_key(tracker_key);
+
+  // Waiting writes must be dropped before hash cleanup, which waits for the disk thread.
+  m_context.do_close.emplace_back([main = m_main.get()] {
+      ThreadDisk::thread_disk()->chunk_write_queue()->remove(main->chunk_list());
+    });
 
   // Hash cleanup must be registered before storage sync and protocol close.
   m_hash_checker = std::make_unique<data::HashChecker>(m_main->chunk_list(), hash_queue(), m_hash, &m_context);

@@ -115,6 +115,8 @@ protected:
 
   bool                down_chunk_start(const Piece& p);
   void                down_chunk_finished();
+  void                down_chunk_write();
+  void                down_chunk_wait_for_writes();
 
   bool                down_chunk();
   bool                down_chunk_from_buffer();
@@ -159,6 +161,7 @@ protected:
   ProtocolExtension*  m_extensions{};
 
   bool                m_incore_continous{};
+  bool                m_is_waiting_for_writes{};
 };
 
 inline auto& PeerConnectionBase::down_mutable() { return m_down; }

@@ -2,6 +2,7 @@
 #define LIBTORRENT_BLOCK_H
 
 #include <cstdlib>
+#include <memory>
 #include <torrent/common.h>
 #include <torrent/data/piece.h>
 #include <vector>
@@ -60,6 +61,10 @@ public:
   BlockTransfer*            leader()                                     { return m_leader; }
   const BlockTransfer*      leader() const                               { return m_leader; }
 
+  // The data received up to the leader's position, kept here until the leader is finished.
+  std::unique_ptr<char[]>&  received_data()                              { return m_received_data; }
+  void                      allocate_received_data();
+
   BlockTransfer*            find(const PeerInfo* p);
   const BlockTransfer*      find(const PeerInfo* p) const;
 
@@ -112,6 +117,7 @@ private:
   transfer_list_type        m_transfers;
 
   BlockTransfer*            m_leader{};
+  std::unique_ptr<char[]>   m_received_data;
 
   BlockFailed*              m_failedList{};
 };
