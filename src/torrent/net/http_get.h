@@ -16,8 +16,18 @@ class HttpStack;
 
 class LIBTORRENT_EXPORT HttpGet {
 public:
+  enum class receive_result {
+    accepted,
+    paused,
+    refused
+  };
+
+  // The net thread calls the receiver, and again with the same data after a pause.
+  using receiver_type = std::function<receive_result(const char*, size_t)>;
+
   HttpGet();
   HttpGet(std::string url, std::shared_ptr<std::ostream> stream);
+  HttpGet(std::string url, receiver_type receiver);
   ~HttpGet();
 
   HttpGet(const HttpGet&) = default;
@@ -50,6 +60,12 @@ public:
   void                set_max_file_size(uint32_t bytes);
 
   void                set_redirect_only_http_https();
+
+  // With a range, timeout() is how long the server may send nothing.
+  void                set_range(uint64_t offset, uint64_t length);
+
+  void                resume();
+  long                failed_status() const;
 
   void                use_ipv4();
   void                use_ipv6();

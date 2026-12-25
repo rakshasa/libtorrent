@@ -30,10 +30,33 @@
 
 namespace torrent::net {
 
+namespace {
+
+HttpGet::receiver_type
+make_stream_receiver(std::shared_ptr<std::ostream> stream) {
+  if (stream == nullptr)
+    return nullptr;
+
+  return [stream = std::move(stream)](const char* data, size_t size) {
+      if (stream->write(data, size).fail())
+        return HttpGet::receive_result::refused;
+
+      return HttpGet::receive_result::accepted;
+    };
+}
+
+} // namespace
+
 CurlGet::CurlGet(std::string url, std::shared_ptr<std::ostream> stream)
   : m_callback_id(system::make_callback_id()),
     m_url(std::move(url)),
-    m_stream(std::move(stream)) {
+    m_receiver(make_stream_receiver(std::move(stream))) {
+}
+
+CurlGet::CurlGet(std::string url, HttpGet::receiver_type receiver)
+  : m_callback_id(system::make_callback_id()),
+    m_url(std::move(url)),
+    m_receiver(std::move(receiver)) {
 }
 
 CurlGet::~CurlGet() {
@@ -89,8 +112,8 @@ CurlGet::reset(const std::string& url, std::shared_ptr<std::ostream> stream) {
   if (m_handle != nullptr)
     throw torrent::internal_error("CurlGet::reset() called on a stacked object.");
 
-  m_url    = url;
-  m_stream = std::move(stream);
+  m_url      = url;
+  m_receiver = make_stream_receiver(std::move(stream));
 }
 
 void
@@ -171,6 +194,19 @@ CurlGet::set_redirect_only_http_https() {
 }
 
 void
+CurlGet::set_range(uint64_t offset, uint64_t length) {
+  auto guard = lock_guard();
+
+  if (m_was_started)
+    throw torrent::internal_error("CurlGet::set_range(...) called on a started object.");
+
+  if (length == 0)
+    throw torrent::internal_error("CurlGet::set_range(...) called with a zero length.");
+
+  m_range = std::to_string(offset) + "-" + std::to_string(offset + length - 1);
+}
+
+void
 CurlGet::start(const std::shared_ptr<CurlGet>& curl_get, CurlStack* stack) {
   auto self = curl_get.get();
 
@@ -244,8 +280,8 @@ CurlGet::prepare_start_unsafe(CurlStack* stack) {
 
   m_start_pending = false;
 
-  if (m_stream == nullptr)
-    throw torrent::internal_error("CurlGet::prepare_start(...) called with a null stream.");
+  if (!m_receiver)
+    throw torrent::internal_error("CurlGet::prepare_start(...) called with a null receiver.");
 
   if (!m_was_started)
     throw torrent::internal_error("CurlGet::prepare_start(...) called on an object that was not started.");
@@ -282,7 +318,15 @@ CurlGet::prepare_start_unsafe(CurlStack* stack) {
 
   lt_easy_setopt(m_handle, CURLOPT_FORBID_REUSE, 1l);
 
-  if (m_timeout != 0) {
+  if (!m_range.empty()) {
+    // A paused transfer must not share its socket with other transfers.
+    lt_easy_setopt(m_handle, CURLOPT_HTTP_VERSION,    static_cast<long>(CURL_HTTP_VERSION_1_1));
+    lt_easy_setopt(m_handle, CURLOPT_RANGE,           m_range.c_str());
+    lt_easy_setopt(m_handle, CURLOPT_CONNECTTIMEOUT,  60l);
+    lt_easy_setopt(m_handle, CURLOPT_LOW_SPEED_LIMIT, 1l);
+    lt_easy_setopt(m_handle, CURLOPT_LOW_SPEED_TIME,  static_cast<long>(m_timeout));
+
+  } else if (m_timeout != 0) {
     lt_easy_setopt(m_handle, CURLOPT_CONNECTTIMEOUT, 60l);
     lt_easy_setopt(m_handle, CURLOPT_TIMEOUT,        static_cast<long>(m_timeout));
   }
@@ -301,7 +345,9 @@ CurlGet::prepare_start_unsafe(CurlStack* stack) {
   lt_easy_setopt(m_handle, CURLOPT_NOSIGNAL,       1l);
   lt_easy_setopt(m_handle, CURLOPT_FOLLOWLOCATION, 1l);
   lt_easy_setopt(m_handle, CURLOPT_MAXREDIRS,      5l);
-  lt_easy_setopt(m_handle, CURLOPT_ENCODING,       "");
+
+  if (m_range.empty())
+    lt_easy_setopt(m_handle, CURLOPT_ENCODING, "");
 
   // Note that if the url has a numeric IP address, libcurl will not respect the CURLOPT_IPRESOLVE
   // option.
@@ -449,6 +495,10 @@ CurlGet::retry_resolve() {
 
 void
 CurlGet::trigger_done() {
+  // An answer without a body never reached receive_write().
+  if (!verify_status())
+    return trigger_failed("");
+
   auto guard = lock_guard();
 
   // Not really needed, but just in case.
@@ -471,10 +521,17 @@ CurlGet::trigger_failed(const std::string& message) {
   if (m_was_closed)
     return;
 
-  LT_LOG("signal failed : %s", message.c_str());
+  auto reason = [&]() {
+      if (m_failed_status == 0)
+        return message;
+
+      return "HTTP status " + std::to_string(m_failed_status);
+    }();
+
+  LT_LOG("signal failed : %s", reason.c_str());
 
   // If this is changed, verify RESOLVE_NONE handling is correct.
-  utils::slot_list_call(m_signal_failed, message);
+  utils::slot_list_call(m_signal_failed, reason);
 }
 
 void
@@ -494,12 +551,69 @@ CurlGet::trigger_cleared_request() {
   utils::slot_list_call(m_signal_failed, "Request force cleared.");
 }
 
+bool
+CurlGet::verify_status() {
+  auto guard = lock_guard();
+
+  if (m_range.empty() || m_status_verified)
+    return true;
+
+  long status{};
+  curl_easy_getinfo(m_handle, CURLINFO_RESPONSE_CODE, &status);
+
+  if (status != 206) {
+    m_failed_status = status;
+    return false;
+  }
+
+  m_status_verified = true;
+  return true;
+}
+
+void
+CurlGet::resume(const std::shared_ptr<CurlGet>& curl_get) {
+  auto guard = curl_get->lock_guard();
+
+  if (!curl_get->m_was_started || curl_get->m_was_closed)
+    return;
+
+  curl_get->m_stack_thread->callback(curl_get->m_callback_id, [curl_get]() {
+      curl_get->resume_self();
+    });
+}
+
+void
+CurlGet::resume_self() {
+  {
+    auto guard = lock_guard();
+
+    if (!m_active || m_was_closed)
+      return;
+  }
+
+  // This can call receive_write(), so the lock isn't held.
+  auto code = curl_easy_pause(m_handle, CURLPAUSE_CONT);
+
+  if (code != CURLE_OK)
+    trigger_failed(curl_easy_strerror(code));
+}
+
 size_t
 CurlGet::receive_write(const char* data, size_t size, size_t nmemb, CurlGet* handle) {
-  if (handle->m_stream->write(data, size * nmemb).fail())
+  if (!handle->verify_status())
     return 0;
 
-  return size * nmemb;
+  switch (handle->m_receiver(data, size * nmemb)) {
+  case HttpGet::receive_result::accepted:
+    return size * nmemb;
+
+  case HttpGet::receive_result::paused:
+    CurlSocket::set_paused(handle->m_handle, handle->m_stack);
+    return CURL_WRITEFUNC_PAUSE;
+
+  default:
+    return 0;
+  }
 }
 
 bool

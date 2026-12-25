@@ -9,6 +9,7 @@
 #include <string>
 #include <curl/curl.h>
 
+#include "torrent/net/http_get.h"
 #include "torrent/system/thread.h"
 
 namespace torrent::net {
@@ -25,6 +26,7 @@ public:
   };
 
   CurlGet(std::string url = "", std::shared_ptr<std::ostream> stream = nullptr);
+  CurlGet(std::string url, HttpGet::receiver_type receiver);
   ~CurlGet();
 
   static void         start(const std::shared_ptr<CurlGet>& curl_get, CurlStack* stack);
@@ -33,6 +35,8 @@ public:
   static void         close_and_keep_callbacks(const std::shared_ptr<CurlGet>& curl_get);
   static void         close_and_cancel_callbacks(const std::shared_ptr<CurlGet>& curl_get, system::Thread* callback_thread);
   static void         close_and_wait(const std::shared_ptr<CurlGet>& curl_get);
+
+  static void         resume(const std::shared_ptr<CurlGet>& curl_get);
 
   bool                is_stacked() const;
   bool                is_active() const;
@@ -61,6 +65,10 @@ public:
   void                set_retry_resolve(resolve_type type);
 
   void                set_redirect_only_http_https();
+
+  void                set_range(uint64_t offset, uint64_t length);
+
+  long                failed_status() const;
 
   // The owner of the Http object must close it as soon as possible after receiving the signal, as
   // the implementation may allocate limited resources during its lifetime.
@@ -120,6 +128,9 @@ private:
 
   bool                prepare_resolve_unsafe(resolve_type current_resolve);
 
+  bool                verify_status();
+  void                resume_self();
+
   system::callback_id m_callback_id;
 
   mutable std::mutex  m_mutex;
@@ -143,7 +154,11 @@ private:
   // 1s*m_timeout.
 
   std::string                   m_url;
-  std::shared_ptr<std::ostream> m_stream;
+  HttpGet::receiver_type        m_receiver;
+
+  std::string                   m_range;
+  bool                          m_status_verified{};
+  long                          m_failed_status{};
 
   uint32_t                      m_timeout{60};
   uint32_t                      m_max_file_size{};
@@ -178,6 +193,7 @@ inline CurlStack*         CurlGet::curl_stack() const  { auto guard = lock_guard
 inline const std::string& CurlGet::url() const         { auto guard = lock_guard(); return m_url; }
 inline uint32_t           CurlGet::timeout() const     { auto guard = lock_guard(); return m_timeout; }
 inline uint32_t           CurlGet::max_file_size() const { auto guard = lock_guard(); return m_max_file_size; }
+inline long               CurlGet::failed_status() const { auto guard = lock_guard(); return m_failed_status; }
 
 } // namespace torrent::net
 
