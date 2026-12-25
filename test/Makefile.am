@@ -62,6 +62,8 @@ LibTorrent_Test_Protocol_SOURCES = $(LibTorrent_Test_Common) \
 	protocol/test_buffered_messages.h \
 	protocol/test_download_slot_rotation.cc \
 	protocol/test_download_slot_rotation.h \
+	protocol/test_peer_writer.cc \
+	protocol/test_peer_writer.h \
 	protocol/test_upload_reader.cc \
 	protocol/test_upload_reader.h \
 	protocol/test_upload_slot_rotation.cc \
