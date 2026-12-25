@@ -7,6 +7,7 @@
 #include "test/helpers/test_utils.h"
 #include "torrent/exceptions.h"
 #include "torrent/runtime/memory_manager.h"
+#include "torrent/runtime/socket_manager.h"
 
 CPPUNIT_TEST_SUITE_REGISTRATION(TestUploadReader);
 
@@ -57,6 +58,7 @@ TestUploadReader::setUp() {
 
   m_main_thread->test_set_cached_time(0s);
   torrent::runtime::memory_manager()->set_max_memory_usage(uint64_t{1} << 30);
+  torrent::runtime::socket_manager()->set_max_size_and_adjust(1024);
 
   m_chunk_manager = std::make_unique<torrent::ChunkManager>();
 
@@ -66,10 +68,10 @@ TestUploadReader::setUp() {
   m_chunk_list->set_chunk_size(chunk_size);
   m_chunk_list->resize(chunk_count);
 
-  m_chunk_read_queue = std::make_unique<torrent::ChunkReadQueue>();
+  m_chunk_read_pool = std::make_unique<torrent::system::ThreadPool>("test-read", torrent::ThreadDisk::max_chunk_read_threads);
 
   m_upload_reader = std::make_unique<torrent::UploadReader>();
-  m_upload_reader->initialize(m_chunk_list.get(), m_chunk_read_queue.get());
+  m_upload_reader->initialize(m_chunk_list.get(), m_chunk_read_pool.get());
   m_upload_reader->slot_is_valid_block()   = [](const auto& block) {
       return block.index() < chunk_count && block.offset() < chunk_size && block.length() <= chunk_size - block.offset();
     };
@@ -82,7 +84,7 @@ TestUploadReader::setUp() {
 void
 TestUploadReader::tearDown() {
   m_upload_reader.reset();
-  m_chunk_read_queue.reset();
+  m_chunk_read_pool.reset();
 
   // Throws if the reader left a chunk mapped.
   m_chunk_list->clear();
@@ -111,7 +113,7 @@ TestUploadReader::wait_until_next_block_is_ready() {
 
   int calls_before = m_next_block_ready_calls;
 
-  if (!wait_for_true([&] { m_main_thread->test_process_events_without_cached_time(); return m_next_block_ready_calls != calls_before; }))
+  if (!wait_for_true([&] { m_main_thread->test_poll_events_without_cached_time(); return m_next_block_ready_calls != calls_before; }))
     return false;
 
   return is_next_block_ready();
@@ -138,7 +140,7 @@ TestUploadReader::test_waits_for_block_not_in_memory() {
   CPPUNIT_ASSERT(!is_next_block_ready());
   CPPUNIT_ASSERT(m_next_block_ready_calls == 0);
 
-  CPPUNIT_ASSERT(wait_for_true([&] { m_main_thread->test_process_events_without_cached_time(); return m_next_block_ready_calls == 1; }));
+  CPPUNIT_ASSERT(wait_for_true([&] { m_main_thread->test_poll_events_without_cached_time(); return m_next_block_ready_calls == 1; }));
 
   for (int i = 0; i < 4; i++) {
     CPPUNIT_ASSERT(is_next_block_ready());
@@ -160,7 +162,7 @@ TestUploadReader::test_block_in_memory_is_ready_at_once() {
     request_blocks(3, 0, blocks_per_chunk);
 
     CPPUNIT_ASSERT(is_next_block_ready());
-    CPPUNIT_ASSERT(m_chunk_read_queue->thread_count() == 0);
+    CPPUNIT_ASSERT(m_chunk_read_pool->thread_count() == 0);
   }
 
   m_chunk_list->release(&chunk, torrent::ChunkList::release_default);
@@ -182,7 +184,7 @@ TestUploadReader::test_asking_again_does_not_read_again() {
   CPPUNIT_ASSERT(!is_next_block_ready());
   CPPUNIT_ASSERT(m_upload_reader->read_count() == 1);
   CPPUNIT_ASSERT((*m_chunk_list)[3].references() == 1);
-  CPPUNIT_ASSERT(m_chunk_read_queue->thread_count() == 1);
+  CPPUNIT_ASSERT(m_chunk_read_pool->thread_count() == 1);
 }
 
 void
@@ -229,8 +231,8 @@ TestUploadReader::test_clear_while_reading() {
   CPPUNIT_ASSERT(m_upload_reader->read_count() == 0);
   CPPUNIT_ASSERT(!is_chunk_mapped(3));
 
-  m_chunk_read_queue->stop_threads();
-  m_main_thread->test_process_events_without_cached_time();
+  m_chunk_read_pool->stop_threads();
+  m_main_thread->test_poll_events_without_cached_time();
 
   CPPUNIT_ASSERT(m_next_block_ready_calls == 0);
 }

@@ -39,7 +39,7 @@ UploadReader::Read::is_submitted() const {
 
 bool
 UploadReader::Read::is_finished() const {
-  return request == nullptr || request->is_finished();
+  return task == nullptr || task->is_finished();
 }
 
 UploadReader::~UploadReader() {
@@ -47,12 +47,12 @@ UploadReader::~UploadReader() {
 }
 
 void
-UploadReader::initialize(ChunkList* chunk_list, ChunkReadQueue* chunk_read_queue) {
+UploadReader::initialize(ChunkList* chunk_list, system::ThreadPool* chunk_read_pool) {
   if (!m_reads.empty())
     throw internal_error("UploadReader::initialize(...) called with reads in progress.");
 
-  m_chunk_list       = chunk_list;
-  m_chunk_read_queue = chunk_read_queue;
+  m_chunk_list      = chunk_list;
+  m_chunk_read_pool = chunk_read_pool;
 }
 
 bool
@@ -70,11 +70,11 @@ UploadReader::is_next_block_ready(const request_queue_type& requested_blocks) {
     repeat_read_if_dropped(*read, next_block);
 
   if (read == nullptr || read->is_finished()) {
-    m_request_waited_for = nullptr;
+    m_task_waited_for = nullptr;
     return true;
   }
 
-  m_request_waited_for = read->request;
+  m_task_waited_for = read->task;
   return false;
 }
 
@@ -84,7 +84,7 @@ UploadReader::clear() {
     release_read(read);
 
   m_reads.clear();
-  m_request_waited_for = nullptr;
+  m_task_waited_for = nullptr;
 }
 
 UploadReader::Read*
@@ -163,13 +163,17 @@ UploadReader::submit_read(Read& read) {
   auto* chunk = read.chunk.chunk();
 
   read.time_submitted = this_thread::cached_time();
-  read.request        = nullptr;
+  read.task           = nullptr;
 
   if (chunk->is_incore(read.first, read.last - read.first))
     return;
 
-  read.last    = std::max(read.last, std::min(read.first + m_min_read_length, chunk->chunk_size()));
-  read.request = m_chunk_read_queue->read(chunk, read.first, read.last - read.first, [this] { receive_read_finished(); });
+  read.last = std::max(read.last, std::min(read.first + m_min_read_length, chunk->chunk_size()));
+
+  auto task = std::make_shared<ChunkReadTask>(chunk, read.first, read.last - read.first, [this] { receive_read_finished(); });
+
+  if (m_chunk_read_pool->add_task(task))
+    read.task = std::move(task);
 }
 
 void
@@ -186,8 +190,8 @@ UploadReader::repeat_read_if_dropped(Read& read, const Piece& block) {
 
 void
 UploadReader::release_read(Read& read) {
-  if (read.request != nullptr)
-    m_chunk_read_queue->cancel(read.request);
+  if (read.task != nullptr)
+    m_chunk_read_pool->cancel_task(read.task);
 
   m_chunk_list->release(&read.chunk, ChunkList::release_default);
 }
@@ -204,10 +208,10 @@ UploadReader::can_map_chunk_ahead(uint32_t chunk_index) const {
 
 void
 UploadReader::receive_read_finished() {
-  if (m_request_waited_for == nullptr || !m_request_waited_for->is_finished())
+  if (m_task_waited_for == nullptr || !m_task_waited_for->is_finished())
     return;
 
-  m_request_waited_for = nullptr;
+  m_task_waited_for = nullptr;
   m_slot_next_block_ready();
 }
 

@@ -2,9 +2,10 @@
 
 #include "data/chunk_list.h"
 #include "data/chunk_manager.h"
-#include "data/chunk_read_queue.h"
+#include "data/thread_disk.h"
 #include "protocol/upload_reader.h"
 #include "test/helpers/test_main_thread.h"
+#include "torrent/system/thread_pool.h"
 
 class TestUploadReader : public TestFixtureWithMainThread {
   CPPUNIT_TEST_SUITE(TestUploadReader);
@@ -52,11 +53,11 @@ private:
 
   bool is_chunk_mapped(uint32_t chunk_index);
 
-  std::unique_ptr<torrent::ChunkManager>    m_chunk_manager;
-  std::unique_ptr<torrent::ChunkList>       m_chunk_list;
-  std::unique_ptr<torrent::ChunkReadQueue>  m_chunk_read_queue;
-  std::unique_ptr<torrent::UploadReader>    m_upload_reader;
+  std::unique_ptr<torrent::ChunkManager>       m_chunk_manager;
+  std::unique_ptr<torrent::ChunkList>          m_chunk_list;
+  std::unique_ptr<torrent::system::ThreadPool> m_chunk_read_pool;
+  std::unique_ptr<torrent::UploadReader>       m_upload_reader;
 
-  torrent::UploadReader::request_queue_type m_requested_blocks;
-  int                                       m_next_block_ready_calls{};
+  torrent::UploadReader::request_queue_type    m_requested_blocks;
+  int                                          m_next_block_ready_calls{};
 };

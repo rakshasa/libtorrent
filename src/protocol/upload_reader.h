@@ -1,7 +1,7 @@
 // Keeps the blocks a peer has requested coming from the disk ahead of the ones being sent to it.
 //
 // Looks at the requests in the peer's upload queue, reads the first few megabytes of them on the
-// threads of ChunkReadQueue and tells the connection whether the next block is in memory.
+// threads of a pool and tells the connection whether the next block is in memory.
 
 #ifndef LIBTORRENT_PROTOCOL_UPLOAD_READER_H
 #define LIBTORRENT_PROTOCOL_UPLOAD_READER_H
@@ -11,7 +11,7 @@
 #include <vector>
 
 #include "data/chunk_handle.h"
-#include "data/chunk_read_queue.h"
+#include "data/chunk_read_task.h"
 #include "protocol/peer_chunks.h"
 
 namespace torrent {
@@ -37,7 +37,7 @@ public:
   UploadReader() = default;
   ~UploadReader();
 
-  void                initialize(ChunkList* chunk_list, ChunkReadQueue* chunk_read_queue);
+  void                initialize(ChunkList* chunk_list, system::ThreadPool* chunk_read_pool);
 
   // Read this much of a chunk even if the peer has requested less of it so far, it is likely to
   // request the rest. Peers ask for a block each time they receive one, and a hard disk that has to
@@ -72,15 +72,15 @@ private:
     bool is_submitted() const;
     bool is_finished() const;
 
-    ChunkHandle                 chunk;
-    uint32_t                    first;
-    uint32_t                    last;
+    ChunkHandle                    chunk;
+    uint32_t                       first;
+    uint32_t                       last;
 
     // Not set if there was nothing to wait for.
-    ChunkReadQueue::request_ptr request;
+    std::shared_ptr<ChunkReadTask> task;
 
-    std::chrono::microseconds   time_submitted{};
-    bool                        is_requested{true};
+    std::chrono::microseconds      time_submitted{};
+    bool                           is_requested{true};
   };
 
   Read*               find_read(const Piece& block);
@@ -96,11 +96,11 @@ private:
   void                receive_read_finished();
 
   ChunkList*                        m_chunk_list{};
-  ChunkReadQueue*                   m_chunk_read_queue{};
+  system::ThreadPool*               m_chunk_read_pool{};
   uint32_t                          m_min_read_length{max_read_length};
 
   std::vector<Read>                 m_reads;
-  ChunkReadQueue::request_ptr       m_request_waited_for;
+  std::shared_ptr<ChunkReadTask>    m_task_waited_for;
 
   slot_block_type                   m_slot_is_valid_block;
   slot_void                         m_slot_next_block_ready;

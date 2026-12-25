@@ -99,7 +99,7 @@ PeerConnectionBase::initialize(DownloadProtocol* download, PeerInfo* peerInfo, i
   m_peer_chunks.download_throttle()->set_list_iterator(m_down.protocol->throttle()->end());
   m_peer_chunks.download_throttle()->slot_activate() = [this] { this_thread::poll()->insert_read(this); };
 
-  m_upload_reader.initialize(m_download->chunk_list(), ThreadDisk::thread_disk()->chunk_read_queue());
+  m_upload_reader.initialize(m_download->chunk_list(), ThreadDisk::thread_disk()->chunk_read_pool());
   m_upload_reader.slot_is_valid_block()   = [this](const auto& block) {
       return m_download->file_list()->is_valid_piece(block) && m_download->file_list()->bitfield()->get(block.index());
     };
