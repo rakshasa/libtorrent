@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstring>
 #include <limits>
+#include <map>
 #include <ranges>
 
 #include "manager.h"
@@ -247,6 +248,8 @@ DownloadConstructor::parse_multi_files(const Object& b, uint32_t chunk_size) {
   std::vector<FileList::split_type> split_list;
   split_list.reserve(object_list.size());
 
+  std::map<std::string, int> padding_paths;
+
   for (const auto& object : object_list) {
     Path path;
 
@@ -270,6 +273,15 @@ DownloadConstructor::parse_multi_files(const Object& b, uint32_t chunk_size) {
     if (object.has_key_string("attr")) {
       if (object.get_key_string("attr").find('p') != std::string::npos)
         attr_flags |= File::flag_attr_padding;
+    }
+
+    // Padding files are named by their length, so several can have the same path. They are never created, so any unused
+    // name will do.
+    if (attr_flags & File::flag_attr_padding) {
+      int count = ++padding_paths[path.as_string()];
+
+      if (count != 1)
+        path.back().reset(path.back().str() + "." + std::to_string(count));
     }
 
     split_list.emplace_back(length, path, attr_flags);
