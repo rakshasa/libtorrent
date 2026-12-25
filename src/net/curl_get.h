@@ -164,7 +164,6 @@ private:
   // 1s*m_timeout.
 
   std::string                   m_url;
-  std::shared_ptr<std::ostream> m_stream;
   receiver_type                 m_receiver;
 
   std::string                   m_range;

@@ -30,10 +30,24 @@
 
 namespace torrent::net {
 
+namespace {
+
+CurlGet::receiver_type
+make_stream_receiver(std::shared_ptr<std::ostream> stream) {
+  if (stream == nullptr)
+    return nullptr;
+
+  return [stream = std::move(stream)](const char* data, size_t size) {
+      return stream->write(data, size).fail() ? HttpGet::receive_result::refused : HttpGet::receive_result::accepted;
+    };
+}
+
+} // namespace
+
 CurlGet::CurlGet(std::string url, std::shared_ptr<std::ostream> stream)
   : m_callback_id(system::make_callback_id()),
     m_url(std::move(url)),
-    m_stream(std::move(stream)) {
+    m_receiver(make_stream_receiver(std::move(stream))) {
 }
 
 CurlGet::~CurlGet() {
@@ -89,8 +103,8 @@ CurlGet::reset(const std::string& url, std::shared_ptr<std::ostream> stream) {
   if (m_handle != nullptr)
     throw torrent::internal_error("CurlGet::reset() called on a stacked object.");
 
-  m_url    = url;
-  m_stream = std::move(stream);
+  m_url      = url;
+  m_receiver = make_stream_receiver(std::move(stream));
 }
 
 void
@@ -267,7 +281,7 @@ CurlGet::prepare_start_unsafe(CurlStack* stack) {
 
   m_start_pending = false;
 
-  if (m_stream == nullptr && !m_receiver)
+  if (!m_receiver)
     throw torrent::internal_error("CurlGet::prepare_start(...) called with a null stream.");
 
   if (!m_was_started)
@@ -577,21 +591,14 @@ CurlGet::resume_self() {
 
 size_t
 CurlGet::receive_write(const char* data, size_t size, size_t nmemb, CurlGet* handle) {
-  if (handle->m_receiver) {
-    if (!handle->verify_status())
-      return 0;
-
-    switch (handle->m_receiver(data, size * nmemb)) {
-    case HttpGet::receive_result::accepted: return size * nmemb;
-    case HttpGet::receive_result::paused:   return CURL_WRITEFUNC_PAUSE;
-    default:                                return 0;
-    }
-  }
-
-  if (handle->m_stream->write(data, size * nmemb).fail())
+  if (!handle->verify_status())
     return 0;
 
-  return size * nmemb;
+  switch (handle->m_receiver(data, size * nmemb)) {
+  case HttpGet::receive_result::accepted: return size * nmemb;
+  case HttpGet::receive_result::paused:   return CURL_WRITEFUNC_PAUSE;
+  default:                                return 0;
+  }
 }
 
 bool
