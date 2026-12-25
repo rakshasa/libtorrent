@@ -320,6 +320,8 @@ CurlGet::prepare_start_unsafe(CurlStack* stack) {
   lt_easy_setopt(m_handle, CURLOPT_FORBID_REUSE, 1l);
 
   if (!m_range.empty()) {
+    // A paused transfer must not share its connection, and thus its socket, with other transfers.
+    lt_easy_setopt(m_handle, CURLOPT_HTTP_VERSION,    static_cast<long>(CURL_HTTP_VERSION_1_1));
     lt_easy_setopt(m_handle, CURLOPT_RANGE,           m_range.c_str());
     lt_easy_setopt(m_handle, CURLOPT_CONNECTTIMEOUT,  60l);
     lt_easy_setopt(m_handle, CURLOPT_LOW_SPEED_LIMIT, 1l);
