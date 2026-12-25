@@ -17,6 +17,7 @@
 #include "download/download_core.h"
 #include "download/peer_exchange.h"
 #include "download/stall_watch.h"
+#include "download/web_seed_list.h"
 #include "protocol/handshake_manager.h"
 #include "protocol/initial_seed.h"
 #include "protocol/peer_connection_base.h"
@@ -247,6 +248,9 @@ void DownloadProtocol::start(int flags) {
   update_endgame();
 
   receive_connect_peers();
+
+  if (m_web_seeds != nullptr && !file_list()->is_done())
+    m_web_seeds->start();
 }
 
 void
@@ -265,6 +269,9 @@ DownloadProtocol::stop() {
   connection_list()->erase_remaining(connection_list()->begin(), ConnectionList::disconnect_available);
 
   stop_stall_watch();
+
+  if (m_web_seeds != nullptr)
+    m_web_seeds->stop();
 
   m_initial_seeding.reset();
 
@@ -390,6 +397,10 @@ DownloadProtocol::receive_chunk_hash_succeeded(const ChunkHandle& handle) {
     main_thread::replace_callback(m_callback_download_done, [this] { file_list()->mutable_data()->call_download_done(); });
     connection_list()->erase_seeders();
     stop_stall_watch();
+
+    if (m_web_seeds != nullptr)
+      m_web_seeds->stop();
+
     info()->mutable_down_rate()->reset_rate();
   } else if (was_partial && data->wanted_chunks() == 0) {
     main_thread::replace_callback(m_callback_partial_state, [this] { file_list()->mutable_data()->call_partially_done(); });
@@ -447,6 +458,9 @@ DownloadProtocol::receive_update_priorities() {
   for (const auto& peer : *connection_list())
     peer->m_ptr()->update_interested();
 
+  if (m_web_seeds != nullptr)
+    m_web_seeds->wake();
+
   if (!info()->is_active() || file_list()->is_done() || was_partial == (data->wanted_chunks() != 0))
     return;
 
@@ -482,6 +496,9 @@ DownloadProtocol::receive_chunk_done(unsigned int index) {
 
 void
 DownloadProtocol::receive_corrupt_chunk(PeerInfo* peerInfo) {
+  if (m_web_seeds != nullptr && m_web_seeds->receive_corrupt(peerInfo))
+    return;
+
   peerInfo->set_failed_counter(peerInfo->failed_counter() + 1);
 
   // Just use some very primitive heuristics here to decide if we're
@@ -587,6 +604,14 @@ DownloadProtocol::receive_tracker_request() {
   }
 
   m_tracker_controller.start_requesting();
+}
+
+void
+DownloadProtocol::set_web_seeds(std::unique_ptr<download::WebSeedList> web_seeds) {
+  if (info()->is_active())
+    throw internal_error("DownloadProtocol::set_web_seeds() called on an active download.");
+
+  m_web_seeds = std::move(web_seeds);
 }
 
 void
