@@ -126,7 +126,9 @@ void
 CurlSocket::set_paused(CURL* easy_handle, CurlStack* stack) {
   assert(this_thread::thread() == stack->thread());
 
-  for (auto& [fd, socket] : *stack->socket_map()) {
+  for (auto& [fd, socket_ptr] : *stack->socket_map()) {
+    auto socket = socket_ptr.get();
+
     if (socket->m_easy_handle != easy_handle || socket->m_curl_internal)
       continue;
 
