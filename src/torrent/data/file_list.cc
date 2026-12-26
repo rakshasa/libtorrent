@@ -323,20 +323,32 @@ void
 FileList::update_padding_chunks() {
   m_padding_chunks.clear();
 
-  uint64_t data_end = 0;
+  uint64_t data_end{};
+  uint32_t last_index{Piece::invalid_index};
 
   for (const auto& file : *this) {
     if (file->size_bytes() == 0)
       continue;
 
-    if (!file->is_padding()) {
-      // The chunk does not end in padding if there is more data after it.
-      m_padding_chunks.erase(file->offset() / m_chunk_size);
-      data_end = file->offset() + file->size_bytes();
+    if (file->is_padding()) {
+      uint32_t index = data_end / m_chunk_size;
 
-    } else if (data_end % m_chunk_size != 0) {
-      m_padding_chunks[data_end / m_chunk_size] = data_end % m_chunk_size;
+      // Either already added, or the data ends together with its chunk.
+      if (index == last_index || data_end % m_chunk_size == 0)
+        continue;
+
+      m_padding_chunks.emplace_hint(m_padding_chunks.end(), index, data_end % m_chunk_size);
+      last_index = index;
+      continue;
     }
+
+    // Offsets only increase, so this can only be more data in the last chunk that was added.
+    if (file->offset() / m_chunk_size == last_index) {
+      m_padding_chunks.erase(std::prev(m_padding_chunks.end()));
+      last_index = Piece::invalid_index;
+    }
+
+    data_end = file->offset() + file->size_bytes();
   }
 }
 
