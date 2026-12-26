@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <functional>
 #include <memory>
 #include <vector>
 #include <torrent/tracker/tracker.h>
@@ -52,9 +51,9 @@ public:
   TrackerList();
   ~TrackerList();
 
-  void                              register_events(download::DownloadContext* context);
-  TrackerController*                initialize_controller(download::DownloadContext* context, FileList* file_list);
-  tracker::TrackerControllerWrapper controller() const;
+  void                register_events(download::DownloadContext* context);
+  auto                initialize_controller(download::DownloadContext* context, FileList* file_list) -> TrackerController*;
+  auto                controller() const;
 
   bool                has_active() const;
   bool                has_active_not_dht() const;
@@ -107,15 +106,8 @@ public:
   void                receive_scrape_success(tracker::Tracker tracker);
   void                receive_scrape_failed(tracker::Tracker tracker, const std::string& msg);
   void                receive_new_peers(AddressList* l);
-
-  auto&               slot_success()                          { return m_slot_success; }
-  auto&               slot_failure()                          { return m_slot_failed; }
-  auto&               slot_scrape_success()                   { return m_slot_scrape_success; }
-  auto&               slot_scrape_failure()                   { return m_slot_scrape_failed; }
-  auto&               slot_new_peers()                        { return m_slot_new_peers; }
-
-  auto&               slot_tracker_enabled()                  { return m_slot_tracker_enabled; }
-  auto&               slot_tracker_disabled()                 { return m_slot_tracker_disabled; }
+  void                receive_tracker_enabled(tracker::Tracker tracker);
+  void                receive_tracker_disabled(tracker::Tracker tracker);
 
 protected:
   friend class download::DownloadCore;
@@ -136,22 +128,11 @@ private:
   uint32_t             m_key{0};
   std::atomic<int32_t> m_numwant{-1};
 
-  std::function<uint32_t(tracker::Tracker, AddressList*)>   m_slot_success;
-  std::function<void(tracker::Tracker, const std::string&)> m_slot_failed;
-  std::function<void(tracker::Tracker)>                     m_slot_scrape_success;
-  std::function<void(tracker::Tracker, const std::string&)> m_slot_scrape_failed;
-  std::function<uint32_t(AddressList*)>                     m_slot_new_peers;
-  std::function<void(tracker::Tracker)>                     m_slot_tracker_enabled;
-  std::function<void(tracker::Tracker)>                     m_slot_tracker_disabled;
-
   std::shared_ptr<void>             m_lifetime_keeper;
   tracker::TrackerControllerWrapper m_controller;
 };
 
-inline tracker::TrackerControllerWrapper
-TrackerList::controller() const {
-  return m_controller;
-}
+inline auto TrackerList::controller() const { return m_controller; }
 
 } // namespace torrent
 

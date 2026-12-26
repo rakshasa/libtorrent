@@ -31,19 +31,13 @@ TrackerList::TrackerList() :
   m_lifetime_keeper(std::make_shared<int>(0)) {
 }
 
-TrackerList::~TrackerList() {
-  m_slot_success = nullptr;
-  m_slot_failed = nullptr;
-  m_slot_scrape_success = nullptr;
-  m_slot_scrape_failed = nullptr;
-  m_slot_tracker_enabled = nullptr;
-  m_slot_tracker_disabled = nullptr;
-}
+TrackerList::~TrackerList() = default;
 
 void
 TrackerList::register_events(download::DownloadContext* context) {
-  context->do_cleanup.emplace_back([this] { clear(); });
   context->do_cleanup.emplace_back([this] {
+      clear();
+
       if (!m_controller.is_valid())
         return;
 
@@ -53,16 +47,9 @@ TrackerList::register_events(download::DownloadContext* context) {
     });
 }
 
-TrackerController*
-TrackerList::initialize_controller(download::DownloadContext* context, FileList* file_list) {
+auto
+TrackerList::initialize_controller(download::DownloadContext* context, FileList* file_list) -> TrackerController* {
   auto controller = std::make_shared<TrackerController>(this, context, m_info, file_list);
-
-  m_slot_success          = [controller](const auto& t, auto al)         { return controller->receive_success(t, al); };
-  m_slot_failed           = [controller](const auto& t, const auto& str) { controller->receive_failure(t, str); };
-  m_slot_scrape_success   = [controller](const auto& t)                  { controller->receive_scrape(t); };
-  m_slot_new_peers        = [controller](auto al)                        { return controller->receive_new_peers(al); };
-  m_slot_tracker_enabled  = [controller](const auto& t)                  { controller->receive_tracker_enabled(t); };
-  m_slot_tracker_disabled = [controller](const auto& t)                  { controller->receive_tracker_disabled(t); };
 
   auto* result = controller.get();
 
@@ -213,25 +200,19 @@ TrackerList::insert(const tracker::Tracker& tracker) {
 
   worker->m_slot_enabled = [this, lifetime_keeper, weak_ptr]() {
       tracker_thread::manager()->add_event(weak_ptr, lifetime_keeper, [this](auto& tracker) {
-          if (!m_slot_tracker_enabled)
-            return;
-
-          m_slot_tracker_enabled(std::move(tracker));
+          receive_tracker_enabled(std::move(tracker));
         });
     };
 
   worker->m_slot_disabled = [this, lifetime_keeper, weak_ptr]() {
       tracker_thread::manager()->add_event(weak_ptr, lifetime_keeper, [this](auto& tracker) {
-          if (!m_slot_tracker_disabled)
-            return;
-
-          m_slot_tracker_disabled(std::move(tracker));
+          receive_tracker_disabled(std::move(tracker));
         });
     };
 
   worker->m_slot_success = [this, lifetime_keeper, weak_ptr](AddressList&& l) {
       tracker_thread::manager()->add_event_or_update(weak_ptr, lifetime_keeper, [this, l = std::move(l)](auto& tracker) {
-          if (!m_slot_success)
+          if (!m_controller.is_valid())
             return tracker_thread::manager()->update_tracker(std::move(tracker));
 
           receive_success(std::move(tracker), const_cast<AddressList*>(&l));
@@ -240,7 +221,7 @@ TrackerList::insert(const tracker::Tracker& tracker) {
 
   worker->m_slot_failure = [this, lifetime_keeper, weak_ptr](const std::string& msg) {
       tracker_thread::manager()->add_event_or_update(weak_ptr, lifetime_keeper, [this, msg](auto& tracker) {
-          if (!m_slot_failed)
+          if (!m_controller.is_valid())
             return tracker_thread::manager()->update_tracker(std::move(tracker));
 
           receive_failed(std::move(tracker), msg);
@@ -249,18 +230,12 @@ TrackerList::insert(const tracker::Tracker& tracker) {
 
   worker->m_slot_scrape_success = [this, lifetime_keeper, weak_ptr]() {
       tracker_thread::manager()->add_event(weak_ptr, lifetime_keeper, [this](auto& tracker) {
-          if (!m_slot_scrape_success)
-            return;
-
           receive_scrape_success(std::move(tracker));
         });
     };
 
   worker->m_slot_scrape_failure = [this, lifetime_keeper, weak_ptr](const std::string& msg) {
       tracker_thread::manager()->add_event(weak_ptr, lifetime_keeper, [this, msg](auto& tracker) {
-          if (!m_slot_scrape_failed)
-            return;
-
           receive_scrape_failed(std::move(tracker), msg);
         });
     };
@@ -269,7 +244,7 @@ TrackerList::insert(const tracker::Tracker& tracker) {
       main_thread::thread()->callback([this, lifetime_keeper, l = std::move(l)]() {
           auto tl_keeper = lifetime_keeper.lock();
 
-          if (!tl_keeper || !m_slot_new_peers)
+          if (!tl_keeper || !m_controller.is_valid())
             return;
 
           receive_new_peers(const_cast<AddressList*>(&l));
@@ -278,8 +253,7 @@ TrackerList::insert(const tracker::Tracker& tracker) {
 
   LT_LOG("added tracker : requester:%p group:%u url:%s", worker, itr->group(), itr->url().c_str());
 
-  if (m_slot_tracker_enabled)
-    m_slot_tracker_enabled(tracker);
+  receive_tracker_enabled(tracker);
 
   return itr;
 }
@@ -456,10 +430,12 @@ TrackerList::receive_success(tracker::Tracker tracker, AddressList* l) {
     tracker.get_worker()->state().m_latest_sum_peers = l->size();
   }
 
-  if (!m_slot_success)
+  auto controller = m_controller.get_shared();
+
+  if (!controller)
     return;
 
-  auto new_peers = m_slot_success(tracker, l);
+  auto new_peers = controller->receive_success(tracker, l);
 
   {
     auto guard = tracker.get_worker()->lock_guard();
@@ -488,8 +464,10 @@ TrackerList::receive_failed(tracker::Tracker tracker, const std::string& msg) {
     tracker.get_worker()->set_error_message_unsafe(sanitized_msg);
   }
 
-  if (m_slot_failed)
-    m_slot_failed(tracker, sanitized_msg);
+  auto controller = m_controller.get_shared();
+
+  if (controller)
+    controller->receive_failure(tracker, sanitized_msg);
 }
 
 void
@@ -508,8 +486,10 @@ TrackerList::receive_scrape_success(tracker::Tracker tracker) {
     tracker.get_worker()->state().add_scrape_request(this_thread::cached_seconds());
   }
 
-  if (m_slot_scrape_success)
-    m_slot_scrape_success(tracker);
+  auto controller = m_controller.get_shared();
+
+  if (controller)
+    controller->receive_scrape(tracker);
 }
 
 void
@@ -523,9 +503,6 @@ TrackerList::receive_scrape_failed(tracker::Tracker tracker, const std::string& 
 
   if (find(tracker) == end())
     throw internal_error("TrackerList::receive_scrape_failed(...) called but the iterator is invalid.");
-
-  if (m_slot_scrape_failed)
-    m_slot_scrape_failed(tracker, sanitized_msg);
 }
 
 void
@@ -538,7 +515,10 @@ TrackerList::receive_new_peers(AddressList* l) {
 
   l->sort_and_unique();
 
-  m_slot_new_peers(l);
+  auto controller = m_controller.get_shared();
+
+  if (controller)
+    controller->receive_new_peers(l);
 
   // auto tracker = tracker::Tracker::from_weak_ptr(weak_ptr);
 
@@ -547,6 +527,22 @@ TrackerList::receive_new_peers(AddressList* l) {
 
   //   tracker.get_worker()->state().m_latest_new_peers_delta += new_peers;
   // }
+}
+
+void
+TrackerList::receive_tracker_enabled(tracker::Tracker tracker) {
+  auto controller = m_controller.get_shared();
+
+  if (controller)
+    controller->receive_tracker_enabled(tracker);
+}
+
+void
+TrackerList::receive_tracker_disabled(tracker::Tracker tracker) {
+  auto controller = m_controller.get_shared();
+
+  if (controller)
+    controller->receive_tracker_disabled(tracker);
 }
 
 } // namespace torrent

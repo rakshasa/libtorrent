@@ -155,11 +155,6 @@ DownloadProtocol::post_initialize() {
   tc->slot_failure() = [this](const auto& message) { utils::slot_list_call(info()->signal_tracker_failed(), message); };
 }
 
-tracker::TrackerControllerWrapper
-DownloadProtocol::tracker_controller() {
-  return m_tracker_list->controller();
-}
-
 void
 DownloadProtocol::open(int flags) {
   if (info()->is_open())

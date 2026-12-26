@@ -36,8 +36,8 @@ TestTrackerList::test_enable() {
   int enabled_counter = 0;
   int disabled_counter = 0;
 
-  tracker_list.slot_tracker_enabled() = std::bind(&increment_value_void, &enabled_counter);
-  tracker_list.slot_tracker_disabled() = std::bind(&increment_value_void, &disabled_counter);
+  controller->slot_tracker_enabled() = std::bind(&increment_value_void, &enabled_counter);
+  controller->slot_tracker_disabled() = std::bind(&increment_value_void, &disabled_counter);
 
   TRACKER_INSERT(0, tracker_0);
   TRACKER_INSERT(1, tracker_1);
@@ -256,6 +256,32 @@ TestTrackerList::test_single_failure() {
 }
 
 void
+TestTrackerList::test_controller_event_delivery() {
+  TRACKER_LIST_SETUP();
+  auto tracker = TrackerTest::new_tracker(&tracker_list, 0, "");
+  tracker_list.insert(tracker);
+  auto* worker = TrackerTest::test_worker(tracker);
+
+  tracker_list.send_event(tracker, torrent::tracker::TrackerState::EVENT_STARTED);
+  CPPUNIT_ASSERT(worker->trigger_success());
+  process_main_and_tracker(this);
+  CPPUNIT_ASSERT_EQUAL(1, success_counter);
+  CPPUNIT_ASSERT_EQUAL(uint32_t{1}, tracker.state().success_counter());
+
+  tracker_list.send_event(tracker, torrent::tracker::TrackerState::EVENT_NONE);
+  CPPUNIT_ASSERT(worker->trigger_failure("test failure"));
+  process_main_and_tracker(this);
+  CPPUNIT_ASSERT_EQUAL(1, failure_counter);
+  CPPUNIT_ASSERT_EQUAL(std::string("test failure"), tracker.error_message());
+
+  tracker_list.send_event(tracker, torrent::tracker::TrackerState::EVENT_NONE);
+  CPPUNIT_ASSERT(worker->trigger_success());
+  tracker_list.clear();
+  process_main_and_tracker(this);
+  CPPUNIT_ASSERT_EQUAL(1, success_counter);
+}
+
+void
 TestTrackerList::test_single_closing() {
   TRACKER_LIST_SETUP();
   TRACKER_INSERT(0, tracker_0);
@@ -377,7 +403,6 @@ TestTrackerList::test_scrape_success() {
   CPPUNIT_ASSERT(tracker_0.state().latest_event() == torrent::tracker::TrackerState::EVENT_SCRAPE);
 
   CPPUNIT_ASSERT(success_counter == 0 && failure_counter == 0);
-  CPPUNIT_ASSERT(scrape_success_counter == 1 && scrape_failure_counter == 0);
   CPPUNIT_ASSERT(tracker_0.state().success_counter() == 0);
   CPPUNIT_ASSERT(tracker_0.state().failed_counter() == 0);
   CPPUNIT_ASSERT(tracker_0.state().scrape_counter() == 1);
@@ -401,7 +426,7 @@ TestTrackerList::test_failure_message_sanitized() {
 
   std::string received_msg;
 
-  tracker_list.slot_failure() = [&failure_counter, &received_msg](torrent::tracker::Tracker, const std::string& msg) {
+  controller->slot_failure() = [&failure_counter, &received_msg](const std::string& msg) {
       failure_counter++;
       received_msg = msg;
     };
@@ -488,7 +513,7 @@ TestTrackerList::test_warning_message() {
   tracker_list.send_scrape(tracker_0);
   process_main_and_tracker(this);
   CPPUNIT_ASSERT(tracker_0_worker->trigger_scrape());
-  CPPUNIT_ASSERT(scrape_success_counter == 1);
+  CPPUNIT_ASSERT(tracker_0.state().scrape_counter() == 1);
   CPPUNIT_ASSERT(tracker_0.warning_message() == "Rate limit exceeded. Please wait.");
 
   tracker_list.send_event(tracker_list.at(0), torrent::tracker::TrackerState::EVENT_NONE);
@@ -512,34 +537,6 @@ TestTrackerList::test_warning_message() {
 }
 
 void
-TestTrackerList::test_scrape_failure_message_sanitized() {
-  TRACKER_LIST_SETUP();
-  TRACKER_INSERT(0, tracker_0);
-
-  std::string received_msg;
-
-  tracker_list.slot_scrape_failure() = [&scrape_failure_counter, &received_msg](torrent::tracker::Tracker, const std::string& msg) {
-      scrape_failure_counter++;
-      received_msg = msg;
-    };
-
-  auto tracker_0_worker = TrackerTest::test_worker(tracker_0);
-
-  tracker_0_worker->set_scrapable();
-  tracker_list.send_scrape(tracker_0);
-
-  CPPUNIT_ASSERT(tracker_0_worker->trigger_failure(hostile_tracker_message));
-
-  CPPUNIT_ASSERT(scrape_failure_counter == 1);
-  CPPUNIT_ASSERT(!received_msg.empty());
-  CPPUNIT_ASSERT(!has_unprintable_bytes(received_msg));
-  CPPUNIT_ASSERT(received_msg.size() <= 512);
-
-  tracker_list.clear();
-  std::this_thread::sleep_for(100ms);
-}
-
-void
 TestTrackerList::test_scrape_failure() {
   TRACKER_LIST_SETUP();
   TRACKER_INSERT(0, tracker_0);
@@ -557,7 +554,6 @@ TestTrackerList::test_scrape_failure() {
   CPPUNIT_ASSERT(tracker_0.state().latest_event() == torrent::tracker::TrackerState::EVENT_SCRAPE);
 
   CPPUNIT_ASSERT(success_counter == 0 && failure_counter == 0);
-  CPPUNIT_ASSERT(scrape_success_counter == 0 && scrape_failure_counter == 1);
   CPPUNIT_ASSERT(tracker_0.state().success_counter() == 0);
   CPPUNIT_ASSERT(tracker_0.state().failed_counter() == 0);
   CPPUNIT_ASSERT(tracker_0.state().scrape_counter() == 0);

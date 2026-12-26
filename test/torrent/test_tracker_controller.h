@@ -86,7 +86,9 @@ public:
   torrent::TrackerList tracker_list;                                    \
   TestTrackerListWrapper(&tracker_list).set_info(&download_info);       \
                                                                         \
-  torrent::TrackerController tracker_controller(&tracker_list);         \
+  auto controller = std::make_shared<torrent::TrackerController>(&tracker_list); \
+  auto& tracker_controller = *controller;                               \
+  TestTrackerListWrapper(&tracker_list).set_controller(controller);     \
                                                                         \
   int success_counter = 0;                                              \
   int failure_counter = 0;                                              \
@@ -98,12 +100,7 @@ public:
   tracker_controller.slot_failure() = std::bind(&increment_value_void, &failure_counter); \
   tracker_controller.slot_timeout() = std::bind(&increment_value_void, &timeout_counter); \
   tracker_controller.slot_tracker_enabled() = std::bind(&increment_value_void, &enabled_counter); \
-  tracker_controller.slot_tracker_disabled() = std::bind(&increment_value_void, &disabled_counter); \
-                                                                        \
-  tracker_list.slot_success() = std::bind(&torrent::TrackerController::receive_success, &tracker_controller, std::placeholders::_1, std::placeholders::_2); \
-  tracker_list.slot_failure() = std::bind(&torrent::TrackerController::receive_failure, &tracker_controller, std::placeholders::_1, std::placeholders::_2); \
-  tracker_list.slot_tracker_enabled()  = std::bind(&torrent::TrackerController::receive_tracker_enabled, &tracker_controller, std::placeholders::_1); \
-  tracker_list.slot_tracker_disabled() = std::bind(&torrent::TrackerController::receive_tracker_disabled, &tracker_controller, std::placeholders::_1);
+  tracker_controller.slot_tracker_disabled() = std::bind(&increment_value_void, &disabled_counter);
 
 #define TEST_SINGLE_BEGIN()                                             \
   TRACKER_CONTROLLER_SETUP();                                           \

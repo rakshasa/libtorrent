@@ -14,6 +14,7 @@
 #include "torrent/system/callbacks.h"
 #include "torrent/system/scheduler.h"
 #include "torrent/tracker/wrappers.h"
+#include "tracker/tracker_list.h"
 
 namespace torrent {
 
@@ -55,7 +56,7 @@ public:
   class choke_group*       choke_group()                           { return m_choke_group; }
   void                     set_choke_group(class choke_group* grp) { m_choke_group = grp; }
 
-  tracker::TrackerControllerWrapper tracker_controller();
+  auto                              tracker_controller();
   TrackerList*                      tracker_list();
 
   DownloadInfo*       info();
@@ -159,6 +160,7 @@ private:
 };
 
 inline TrackerList*            DownloadProtocol::tracker_list()     { return m_tracker_list.get(); }
+inline auto                    DownloadProtocol::tracker_controller() { return m_tracker_list->controller(); }
 inline DownloadInfo*           DownloadProtocol::info()             { return m_info.get(); }
 inline ChunkList*              DownloadProtocol::chunk_list()       { return m_chunk_list.get(); }
 inline ChunkSelector*          DownloadProtocol::chunk_selector()   { return m_chunk_selector.get(); }
