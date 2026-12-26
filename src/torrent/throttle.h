@@ -36,6 +36,11 @@ protected:
   uint32_t            calculate_max_chunk_size() const LIBTORRENT_NO_EXPORT;
   uint32_t            calculate_interval() const LIBTORRENT_NO_EXPORT;
 
+  // In microseconds. A share leaves at once and waits in the router's queue: a tenth of a second's worth on a line that is
+  // a little faster than the limit is a wait of 80 ms, 20 ms' worth one of 16 ms.
+  static constexpr uint32_t shortest_interval = 20'000;
+  static constexpr uint32_t longest_interval  = 1'000'000;
+
   uint64_t            m_maxRate;
 
   ThrottleList*       m_throttleList;

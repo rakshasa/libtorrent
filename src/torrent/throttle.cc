@@ -2,6 +2,7 @@
 
 #include "throttle.h"
 
+#include <algorithm>
 #include <climits>
 
 #include "exceptions.h"
@@ -102,22 +103,16 @@ Throttle::calculate_max_chunk_size() const {
   return calculate_min_chunk_size() * 4;
 }
 
+// The time until the next share of the quota, in microseconds: long enough for two of the smallest chunks.
+//
+// Follows the limit, not the measured rate: that one is zero after a quiet time, and the first upload would then get a
+// whole second of quota in one burst.
 uint32_t
 Throttle::calculate_interval() const {
-  uint32_t rate = m_throttleList->rate_slow()->rate();
+  uint64_t share    = m_throttleList->max_chunk_size() / 2;
+  uint64_t interval = share * 1000000 / std::max<uint64_t>(m_maxRate, 1);
 
-  if (rate < 1024)
-    return 10 * 100000;
-
-  // At least two max chunks per tick.
-  uint32_t interval = (5 * m_throttleList->max_chunk_size()) / rate;
-
-  if (interval == 0)
-    return 1 * 100000;
-  else if (interval > 10)
-    return 10 * 100000;
-  else
-    return interval * 100000;
+  return std::clamp<uint64_t>(interval, shortest_interval, longest_interval);
 }
 
 } // namespace torrent
