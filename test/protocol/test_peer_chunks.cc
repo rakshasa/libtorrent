@@ -21,7 +21,7 @@ constexpr uint32_t chunk_size = 2 << 20;
 
 uint32_t
 scan_queue_end(const torrent::PeerChunks& peer_chunks, uint32_t index) {
-  uint32_t end = 0;
+  uint32_t end{};
 
   for (const auto& p : *peer_chunks.upload_queue())
     if (p.index() == index)
