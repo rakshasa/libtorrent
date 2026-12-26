@@ -29,7 +29,7 @@ public:
 
   LayerRequests(PieceLayers* piece_layers, slot_layer_done slot);
 
-  bool                empty() const { return m_runs.empty(); }
+  bool                empty() const;
 
   // The next hashes to request from a peer that has the given chunks.
   std::optional<HashRequest> next(const Bitfield& chunks);
@@ -52,7 +52,7 @@ private:
 
   struct Layer {
     std::string hashes;
-    uint32_t    missing_runs{0};
+    uint32_t    missing_runs{};
   };
 
   std::vector<Run>::iterator find(const HashRequest& request);
@@ -63,6 +63,8 @@ private:
   std::vector<Run>              m_runs;
   std::map<Sha256Digest, Layer> m_layers;
 };
+
+inline bool LayerRequests::empty() const { return m_runs.empty(); }
 
 } // namespace torrent
 

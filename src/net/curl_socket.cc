@@ -121,6 +121,22 @@ CurlSocket::receive_socket(CURL* easy_handle, curl_socket_t fd, int what, CurlSt
   return 0;
 }
 
+// Libcurl removes the socket of a paused transfer, and registers it as new on resume.
+void
+CurlSocket::set_paused(CURL* easy_handle, CurlStack* stack) {
+  assert(this_thread::thread() == stack->thread());
+
+  for (auto& [fd, socket_ptr] : *stack->socket_map()) {
+    auto socket = socket_ptr.get();
+
+    if (socket->m_easy_handle != easy_handle || socket->m_curl_internal)
+      continue;
+
+    LT_LOG_DEBUG_SOCKET_FD_HANDLE("set_paused() : transfer paused", 0);
+    socket->m_paused = true;
+  }
+}
+
 // This is not called when libcurl creates socketpairs, yet it expects us to handle them in receive_socket().
 
 curl_socket_t
@@ -259,6 +275,13 @@ CurlSocket::handle_poll_new(CURL* easy_handle, curl_socket_t fd, CurlStack* stac
 
   auto socket = itr->second.get();
 
+  if (socket->m_paused && socket->m_easy_handle == easy_handle) {
+    LT_LOG_DEBUG_SOCKET_FD_HANDLE("handle_poll_new() : paused socket resumed", 0);
+
+    socket->m_paused      = false;
+    socket->m_easy_handle = nullptr;
+  }
+
   if (socket->m_easy_handle != nullptr) {
     LT_LOG_DEBUG_SOCKET_FD_HANDLE("handle_poll_new() : existing CurlSocket easy_handle not null, aborting", 0);
     throw internal_error("CurlSocket::handle_poll_new(fd:" + std::to_string(fd) + ") existing CurlSocket easy_handle not null");
@@ -384,6 +407,7 @@ CurlSocket::clear_and_erase_self(CurlStack::socket_map_type::iterator itr) {
 
   m_stack       = nullptr;
   m_easy_handle = nullptr;
+  m_paused      = false;
 
   reset_file_descriptor();
 

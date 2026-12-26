@@ -57,7 +57,8 @@ private:
 
   void                sync_all(int flags, uint64_t target) LIBTORRENT_NO_EXPORT;
 
-  std::chrono::seconds m_last_try_free_memory{};
+  std::chrono::seconds m_last_futile_try{};
+  uint64_t             m_futile_sync_queue{};
   size_type            m_last_freed_index{};
 };
 

@@ -119,7 +119,10 @@ receive(int fd) {
   std::array<char, 4096> buffer;
   auto length = ::read(fd, buffer.data(), buffer.size());
 
-  return length > 0 ? std::string(buffer.data(), length) : std::string();
+  if (length <= 0)
+    return {};
+
+  return std::string(buffer.data(), length);
 }
 
 } // namespace
