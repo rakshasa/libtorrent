@@ -4,7 +4,7 @@
 
 #include <numeric>
 
-#include "download/download_main.h"
+#include "download/download_protocol.h"
 #include "download_info.h"
 
 namespace torrent {

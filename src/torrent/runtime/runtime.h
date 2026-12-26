@@ -7,6 +7,12 @@ namespace torrent::runtime {
 
 class ProxyManager;
 
+inline constexpr int download_open_enable_fallocate = 1 << 0;
+inline constexpr int download_start_no_create       = 1 << 1;
+inline constexpr int download_start_keep_baseline   = 1 << 2;
+inline constexpr int download_start_skip_tracker    = 1 << 3;
+inline constexpr int download_stop_skip_tracker     = 1 << 0;
+
 bool                is_initialized() LIBTORRENT_EXPORT;
 bool                is_network_initialized() LIBTORRENT_EXPORT;
 bool                is_shutting_down() LIBTORRENT_EXPORT;

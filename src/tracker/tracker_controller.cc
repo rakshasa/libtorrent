@@ -2,9 +2,12 @@
 
 #include "tracker/tracker_controller.h"
 
-#include "torrent/exceptions.h"
+#include "download/download_context.h"
+#include "torrent/data/file_list.h"
 #include "torrent/download_info.h"
+#include "torrent/exceptions.h"
 #include "torrent/ext/chrono.h"
+#include "torrent/runtime/runtime.h"
 #include "torrent/utils/log.h"
 #include "tracker/tracker_list.h"
 
@@ -44,6 +47,38 @@ TrackerController::TrackerController(TrackerList* trackers)
 
   m_task_timeout.slot() = [this] { do_timeout(); };
   m_task_scrape.slot()  = [this] { do_scrape(); };
+}
+
+TrackerController::TrackerController(TrackerList* trackers, download::DownloadContext* context, DownloadInfo* info, FileList* file_list)
+  : TrackerController(trackers) {
+  context->do_start.emplace_back([this, info, file_list](uint32_t flags) {
+      if (flags & runtime::download_start_skip_tracker)
+        enable(enable_dont_reset_stats);
+      else
+        enable();
+
+      if (!(flags & runtime::download_start_keep_baseline)) {
+        info->set_uploaded_baseline(info->up_rate()->total());
+        info->set_completed_baseline(file_list->completed_bytes());
+
+        lt_log_print_info(LOG_TRACKER_EVENTS, info,
+                          "download", "Setting new baseline on start: uploaded:%" PRIu64 " completed:%" PRIu64 ".",
+                          info->uploaded_baseline(), info->completed_baseline());
+      }
+
+      if (!(flags & runtime::download_start_skip_tracker))
+        send_start_event();
+    });
+
+  context->do_stop.emplace_back([this, context](uint32_t flags) {
+      if (context->lifetime().expired())
+        return;
+
+      if (!(flags & runtime::download_stop_skip_tracker))
+        send_stop_event();
+
+      disable();
+    });
 }
 
 TrackerController::~TrackerController() {
@@ -196,8 +231,10 @@ TrackerController::send_stop_event() {
   close();
 
   for (auto tracker : *m_tracker_list) {
-    if (!tracker.is_in_use())
+    if (!tracker.is_in_use()) {
+      tracker.set_disownable();
       continue;
+    }
 
     m_tracker_list->send_event(tracker, tracker::TrackerState::EVENT_STOPPED);
   }

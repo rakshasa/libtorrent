@@ -15,10 +15,12 @@
 #include "data/chunk.h"
 #include "data/memory_chunk.h"
 #include "data/socket_file.h"
+#include "download/download_context.h"
 #include "torrent/exceptions.h"
 #include "torrent/path.h"
 #include "torrent/data/file.h"
 #include "torrent/data/file_manager.h"
+#include "torrent/runtime/runtime.h"
 #include "torrent/utils/file_stat.h"
 #include "torrent/utils/log.h"
 
@@ -50,6 +52,25 @@ verify_file_list(const FileList* fl) {
 } // namespace anonymous
 
 FileList::FileList() = default;
+
+void
+FileList::register_events(download::DownloadContext* context) {
+  context->do_open.emplace_back([this](uint32_t flags) {
+      int file_flags = File::flag_create_queued | File::flag_resize_queued;
+
+      if (flags & runtime::download_open_enable_fallocate)
+        file_flags |= File::flag_fallocate;
+
+      int file_flags_mask = File::flag_create_queued | File::flag_resize_queued | File::flag_fallocate;
+
+      for (auto& file : *this) {
+        file->set_flags(file_flags);
+        file->unset_flags(file_flags_mask & ~file_flags);
+      }
+    });
+
+  context->do_start.emplace_back([this](uint32_t) { m_data.verify_wanted_chunks("Download::start(...)"); });
+}
 
 FileList::~FileList() {
   // Can we skip close()?

@@ -11,11 +11,16 @@
 namespace torrent {
 class ChunkListNode;
 class ChunkSelector;
-namespace download { class Download; }
-namespace download { class DownloadCore; }
 class FileList;
+class DownloadProtocol;
 
-class download_data {
+namespace download {
+class Download;
+class DownloadCore;
+struct DownloadContext;
+}
+
+class DownloadData {
 public:
   using priority_ranges = ext::ranges<uint32_t>;
 
@@ -48,6 +53,7 @@ public:
 protected:
   friend class ChunkList;
   friend class ChunkSelector;
+  friend class DownloadProtocol;
   friend class download::Download;
   friend class download::DownloadCore;
   friend class FileList;

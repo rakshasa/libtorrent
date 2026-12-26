@@ -21,10 +21,12 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "dht/dht_bucket.h"
 #include "dht/dht_router.h"
+#include "dht/dht_server.h"
 #include "dht/dht_transaction.h"
 #include "dht/transactions/dht_search.h"
 #include "dht/udp_router.h"
@@ -41,6 +43,7 @@
 #include "torrent/utils/functional.h"
 #include "tracker/tracker_dht.h"
 #include "tracker/udp_router.h"
+#include "test/helpers/mock_function.h"
 
 CPPUNIT_TEST_SUITE_REGISTRATION(TestDhtAnnounceWalk);
 
@@ -49,7 +52,40 @@ CPPUNIT_TEST_SUITE_REGISTRATION(TestDhtAnnounceWalk);
 
 namespace {
 
-constexpr uint16_t dht_port = 43841;
+uint16_t dht_port{};
+
+void
+start_with_ephemeral_port(const std::function<void()>& start) {
+  uint16_t port{};
+  auto thread_id = std::this_thread::get_id();
+
+  mock_redirect(torrent::fd__bind, std::function<int(int, const sockaddr*, socklen_t)>(
+    [&](int fd, const sockaddr* address, socklen_t length) {
+      int result = ::bind(fd, address, length);
+
+      if (result == 0 && std::this_thread::get_id() == thread_id &&
+          (address->sa_family == AF_INET || address->sa_family == AF_INET6) && torrent::sa_port(address) == 0) {
+        sockaddr_storage bound{};
+        socklen_t        bound_length = sizeof(bound);
+
+        if (::getsockname(fd, reinterpret_cast<sockaddr*>(&bound), &bound_length) != 0)
+          throw std::runtime_error("Could not read the DHT socket port");
+
+        port = torrent::sa_port(reinterpret_cast<sockaddr*>(&bound));
+      }
+
+      return result;
+    }));
+
+  torrent::utils::scope_guard restore_bind([] {
+    mock_redirect(torrent::fd__bind, std::function<int(int, const sockaddr*, socklen_t)>(
+      [](int fd, const sockaddr* address, socklen_t length) { return ::bind(fd, address, length); }));
+  });
+
+  start();
+  CPPUNIT_ASSERT(port != 0);
+  dht_port = port;
+}
 
 class TestTrackerUdpRouter : public torrent::tracker::UdpRouter {
 public:
@@ -64,6 +100,7 @@ public:
 
   void enqueue(key_type key, torrent::c_sa_shared_ptr address, connection_params params);
   void write_queued();
+  bool refresh_socket_address();
 };
 
 void
@@ -75,6 +112,11 @@ TestDhtUdpRouter::enqueue(key_type key, torrent::c_sa_shared_ptr address, connec
 void
 TestDhtUdpRouter::write_queued() {
   event_write();
+}
+
+bool
+TestDhtUdpRouter::refresh_socket_address() {
+  return update_socket_address();
 }
 
 torrent::HashString
@@ -103,23 +145,30 @@ struct Query {
 
 class FakeNode {
 public:
-  explicit FakeNode(uint8_t distance)
-    : m_id(node_id_at(distance)),
+  explicit FakeNode(uint8_t distance, int family = AF_INET)
+    : m_family(family),
+      m_id(node_id_at(distance)),
       m_token("tk" + std::to_string(distance)) {
 
-    m_fd = ::socket(AF_INET, SOCK_DGRAM, 0);
+    m_fd = ::socket(family, SOCK_DGRAM, 0);
 
-    sockaddr_in sa{};
-    sa.sin_family      = AF_INET;
-    sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    sockaddr_in6 sa{};
+    socklen_t    len = family == AF_INET6 ? sizeof(sockaddr_in6) : sizeof(sockaddr_in);
+
+    if (family == AF_INET6) {
+      sa.sin6_family = AF_INET6;
+      sa.sin6_addr   = in6addr_loopback;
+    } else {
+      reinterpret_cast<sockaddr_in*>(&sa)->sin_family      = AF_INET;
+      reinterpret_cast<sockaddr_in*>(&sa)->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    }
 
     if (m_fd == -1 || ::fcntl(m_fd, F_SETFL, O_NONBLOCK) != 0 ||
-        ::bind(m_fd, reinterpret_cast<sockaddr*>(&sa), sizeof(sa)) != 0)
+        ::bind(m_fd, reinterpret_cast<sockaddr*>(&sa), len) != 0)
       throw std::runtime_error("FakeNode: could not bind a loopback UDP socket");
 
-    socklen_t len = sizeof(sa);
     ::getsockname(m_fd, reinterpret_cast<sockaddr*>(&sa), &len);
-    m_port = ntohs(sa.sin_port);
+    m_port = family == AF_INET6 ? ntohs(sa.sin6_port) : ntohs(reinterpret_cast<sockaddr_in*>(&sa)->sin_port);
   }
 
   ~FakeNode() { ::close(m_fd); }
@@ -165,7 +214,11 @@ public:
     uint32_t    addr = htonl(INADDR_LOOPBACK);
     uint16_t    port = htons(m_port);
 
-    node.append(reinterpret_cast<const char*>(&addr), 4);
+    if (m_family == AF_INET6)
+      node.append(reinterpret_cast<const char*>(&in6addr_loopback), 16);
+    else
+      node.append(reinterpret_cast<const char*>(&addr), 4);
+
     node.append(reinterpret_cast<const char*>(&port), 2);
     return node;
   }
@@ -190,6 +243,7 @@ public:
 private:
   static std::string target_string() { return std::string(walk_target().data(), torrent::HashString::size_data); }
 
+  int                 m_family;
   int                 m_fd{-1};
   uint16_t            m_port{0};
   torrent::HashString m_id;
@@ -201,9 +255,9 @@ FakeNode::service() {
   char buffer[2048];
 
   while (true) {
-    sockaddr_in from{};
-    socklen_t   from_len = sizeof(from);
-    ssize_t     size     = ::recvfrom(m_fd, buffer, sizeof(buffer), 0, reinterpret_cast<sockaddr*>(&from), &from_len);
+    sockaddr_in6 from{};
+    socklen_t    from_len = sizeof(from);
+    ssize_t      size     = ::recvfrom(m_fd, buffer, sizeof(buffer), 0, reinterpret_cast<sockaddr*>(&from), &from_len);
 
     if (size <= 0)
       return;
@@ -245,7 +299,7 @@ FakeNode::service() {
     r.insert_key("id", std::string(m_id.data(), torrent::HashString::size_data));
 
     if (query.method == "find_node" || query.method == "get_peers")
-      r.insert_key("nodes", nodes);
+      r.insert_key(m_family == AF_INET6 ? "nodes6" : "nodes", nodes);
 
     if (query.method == "get_peers")
       r.insert_key("token", m_token);
@@ -261,27 +315,32 @@ FakeNode::service() {
   }
 }
 
-// A DhtRouter on 127.0.0.1 whose table holds the given fake nodes.
+// A DhtRouter on 127.0.0.1, or ::1, whose table holds the given fake nodes.
 class Walk {
 public:
-  explicit Walk(const std::vector<FakeNode*>& cached) {
+  explicit Walk(const std::vector<FakeNode*>& cached, int family = AF_INET) {
     torrent::HashString self_id;
     self_id.clear(0x55);
 
     auto cache = torrent::Object::create_map();
     cache.insert_key("self_id", self_id.str());
 
-    auto& cache_nodes = cache.insert_key("nodes", torrent::Object::create_map());
+    auto& cache_nodes = cache.insert_key(family == AF_INET6 ? "nodes6" : "nodes", torrent::Object::create_map());
 
     for (auto node : cached) {
       auto& entry = cache_nodes.insert_key(node->id().str(), torrent::Object::create_map());
-      entry.insert_key("i", int64_t{0x7f000001});
+
+      if (family == AF_INET6)
+        entry.insert_key("i6", std::string(reinterpret_cast<const char*>(&in6addr_loopback), 16));
+      else
+        entry.insert_key("i", int64_t{0x7f000001});
+
       entry.insert_key("p", int64_t{node->port()});
       entry.insert_key("t", int64_t{0});
     }
 
-    m_router = std::make_unique<torrent::DhtRouter>(torrent::runtime::network_manager()->dht_controller(), cache);
-    m_router->start(dht_port);
+    m_router = std::make_unique<torrent::DhtRouter>(torrent::runtime::network_manager()->dht_controller(), cache, family);
+    start_with_ephemeral_port([&] { m_router->start(0); });
   }
 
   ~Walk() { m_router->stop(); }
@@ -290,7 +349,10 @@ public:
   void announce(std::weak_ptr<torrent::TrackerDht> tracker, bool primary) { m_router->announce(walk_target(), std::move(tracker), primary); }
   void cancel() { m_router->cancel_announce(walk_target(), std::weak_ptr<torrent::TrackerDht>()); }
   unsigned int queries_sent() const { return m_router->get_statistics().queries_sent; }
+  unsigned int queries_retried() const { return m_router->get_statistics().queries_retried; }
+  unsigned int replies_sent() const { return m_router->get_statistics().replies_sent; }
   unsigned int replies_received() const { return m_router->get_statistics().replies_received; }
+  void reset_statistics() { m_router->reset_statistics(); }
 
   // Run the router's socket and the fake nodes until `done` holds or `limit` passes.
   static bool pump(const std::vector<FakeNode*>& fakes, const std::function<bool()>& done, std::chrono::milliseconds limit) {
@@ -409,6 +471,22 @@ TestDhtAnnounceWalk::test_empty_announce_reports_primary_failure() {
 }
 
 void
+TestDhtAnnounceWalk::test_walk_avoids_fixed_port() {
+  int fd = ::socket(AF_INET, SOCK_DGRAM, 0);
+  CPPUNIT_ASSERT(fd != -1);
+  torrent::utils::scope_guard close_socket([&] { ::close(fd); });
+  sockaddr_in address{};
+  address.sin_family = AF_INET;
+  address.sin_addr.s_addr = htonl(INADDR_ANY);
+  address.sin_port = htons(43841);
+
+  int result = ::bind(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address));
+  CPPUNIT_ASSERT(result == 0 || errno == EADDRINUSE);
+  Walk walk({});
+  CPPUNIT_ASSERT(dht_port != 43841);
+}
+
+void
 TestDhtAnnounceWalk::test_empty_announce_does_not_report_secondary_failure() {
   CPPUNIT_ASSERT(empty_announce_failures(false).empty());
 }
@@ -524,9 +602,25 @@ TestDhtAnnounceWalk::test_oversized_token_keeps_walking() {
 }
 
 void
+TestDhtAnnounceWalk::test_walk_reads_nodes6() {
+  // The IPv6 router reads a 38-byte node from a "nodes6" reply, and walks on to it.
+  FakeNode far(0x40, AF_INET6), near(1, AF_INET6);
+  far.nodes = near.compact();
+
+  std::vector<FakeNode*> all{ &far, &near };
+  Walk                   walk({ &far }, AF_INET6);
+
+  walk.announce();
+  Walk::pump(all, [&] { return near.count("announce_peer") == 1; }, std::chrono::milliseconds(2000));
+
+  CPPUNIT_ASSERT_EQUAL(1u, near.count("get_peers"));
+  CPPUNIT_ASSERT_EQUAL(1u, near.count("announce_peer"));
+}
+
+void
 TestDhtAnnounceWalk::test_incoming_ping_after_invalid_datagram() {
   FakeNode node(1);
-  Walk walk({});
+  Walk walk({&node});
 
   auto ping = torrent::Object::create_map();
   ping.insert_key("a", torrent::Object::create_map()).insert_key("id", node.id().str());
@@ -555,6 +649,29 @@ TestDhtAnnounceWalk::test_incoming_ping_after_invalid_datagram() {
 
   CPPUNIT_ASSERT_EQUAL(std::string("r"), reply.get_key_string("y"));
   CPPUNIT_ASSERT_EQUAL(std::string("xy"), reply.get_key_string("t"));
+  CPPUNIT_ASSERT_EQUAL(0u, walk.queries_sent());
+  CPPUNIT_ASSERT_EQUAL(0u, walk.queries_retried());
+  CPPUNIT_ASSERT_EQUAL(1u, walk.replies_sent());
+
+  for (auto seconds : {16, 31, 46}) {
+    m_main_thread->test_add_cached_time(std::chrono::seconds(seconds));
+    m_main_thread->test_process_events_without_cached_time();
+  }
+
+  while (true) {
+    auto size = node.receive(buffer, sizeof(buffer));
+
+    if (size < 0)
+      break;
+
+    torrent::Object packet;
+    torrent::object_read_bencode_c(buffer, buffer + size, &packet);
+    CPPUNIT_ASSERT(packet.get_key_string("y") != "r" || packet.get_key_string("t") != "xy");
+  }
+
+  CPPUNIT_ASSERT_EQUAL(1u, walk.replies_sent());
+  walk.reset_statistics();
+  CPPUNIT_ASSERT_EQUAL(0u, walk.replies_sent());
 }
 
 void
@@ -590,6 +707,9 @@ TestDhtAnnounceWalk::test_incoming_get_peers_without_nodes() {
   CPPUNIT_ASSERT_EQUAL(size_t{2}, error.size());
   CPPUNIT_ASSERT_EQUAL(int64_t{201}, error.front().as_value());
   CPPUNIT_ASSERT_EQUAL(std::string("No peers nor nodes"), error.back().as_string());
+  CPPUNIT_ASSERT_EQUAL(0u, walk.queries_sent());
+  CPPUNIT_ASSERT_EQUAL(0u, walk.queries_retried());
+  CPPUNIT_ASSERT_EQUAL(1u, walk.replies_sent());
 
   Walk::pump({}, [] { return false; }, std::chrono::milliseconds(100));
   CPPUNIT_ASSERT_EQUAL(ssize_t{-1}, node.receive(buffer, sizeof(buffer)));
@@ -979,7 +1099,7 @@ TestDhtAnnounceWalk::test_tracker_udp_router_hostname() {
     [](auto, auto&) { return true; },
     [&](auto, int, int gai_error) { ++failures; failure_error = gai_error; },
     [&](auto value) { id = value; },
-    [&](auto) { ++sent; }
+    [&](auto, auto) { ++sent; }
   };
 
   router.connect("127.0.0.1", node.port(), params);
@@ -1034,14 +1154,17 @@ TestDhtAnnounceWalk::test_udp_router_network_config() {
 
   unsigned int dht_cancellations = 0;
   unsigned int tracker_failures = 0;
-  torrent::dht::UdpRouter dht_router;
+  TestDhtUdpRouter dht_router;
   torrent::tracker::UdpRouter tracker_router;
   torrent::utils::scope_guard close_routers([&] { dht_router.close(); tracker_router.close(); });
 
-  dht_router.open(AF_INET, dht_port);
+  dht_router.open(AF_INET, 0);
   tracker_router.open(AF_INET);
   CPPUNIT_ASSERT(dht_router.is_open());
   CPPUNIT_ASSERT(tracker_router.is_open());
+  CPPUNIT_ASSERT(dht_router.refresh_socket_address());
+  auto port = torrent::sa_port(dht_router.socket_address());
+  CPPUNIT_ASSERT(port != 0);
 
   auto address = torrent::sa_make_inet_h(INADDR_LOOPBACK, node.port());
   auto key = torrent::DhtTransaction::key(address.get(), 1);
@@ -1066,7 +1189,7 @@ TestDhtAnnounceWalk::test_udp_router_network_config() {
 
   CPPUNIT_ASSERT(dht_router.is_open());
   CPPUNIT_ASSERT(tracker_router.is_open());
-  CPPUNIT_ASSERT_EQUAL(dht_port, torrent::sa_port(dht_router.socket_address()));
+  CPPUNIT_ASSERT_EQUAL(port, torrent::sa_port(dht_router.socket_address()));
   CPPUNIT_ASSERT_EQUAL(std::string("127.0.0.1"), torrent::sa_addr_str(dht_router.socket_address()));
   CPPUNIT_ASSERT_EQUAL(std::string("127.0.0.1"), torrent::sa_addr_str(tracker_router.socket_address()));
   CPPUNIT_ASSERT_EQUAL(1u, dht_cancellations);
@@ -1203,12 +1326,14 @@ TestDhtAnnounceWalk::test_retry_and_reply() {
 
   CPPUNIT_ASSERT(Walk::pump({&node}, [&] { return node.count("get_peers") == 1; }, std::chrono::milliseconds(1000)));
   auto initial = node.queries.front();
+  CPPUNIT_ASSERT_EQUAL(0u, walk.queries_retried());
   CPPUNIT_ASSERT_EQUAL(size_t{2}, initial.transaction_id.size());
   m_main_thread->test_add_cached_time(std::chrono::seconds(16));
   m_main_thread->test_process_events_without_cached_time();
   Walk::pump({&node}, [&] { return node.count("get_peers") >= 2; }, std::chrono::milliseconds(1000));
   CPPUNIT_ASSERT_EQUAL(2u, node.count("get_peers"));
-  CPPUNIT_ASSERT_EQUAL(static_cast<unsigned int>(node.queries.size()), walk.queries_sent());
+  CPPUNIT_ASSERT_EQUAL(static_cast<unsigned int>(node.queries.size()), walk.queries_sent() + walk.queries_retried());
+  CPPUNIT_ASSERT_EQUAL(1u, walk.queries_retried());
   auto retry = std::find_if(node.queries.begin() + 1, node.queries.end(), [](const auto& query) { return query.method == "get_peers"; });
   CPPUNIT_ASSERT(retry != node.queries.end());
   CPPUNIT_ASSERT_EQUAL(initial.transaction_id, retry->transaction_id);
@@ -1220,6 +1345,9 @@ TestDhtAnnounceWalk::test_retry_and_reply() {
   m_main_thread->test_process_events_without_cached_time();
   Walk::pump({&node}, [] { return false; }, std::chrono::milliseconds(100));
   CPPUNIT_ASSERT_EQUAL(2u, node.count("get_peers"));
+  walk.reset_statistics();
+  CPPUNIT_ASSERT_EQUAL(0u, walk.queries_sent());
+  CPPUNIT_ASSERT_EQUAL(0u, walk.queries_retried());
 }
 
 void
@@ -1264,7 +1392,7 @@ TestDhtAnnounceWalk::test_sent_transaction_timeout_marks_node_inactive() {
 
   torrent::DhtRouter router(torrent::runtime::network_manager()->dht_controller(), cache);
   torrent::DhtServer server(&router);
-  server.start(dht_port);
+  start_with_ephemeral_port([&] { server.start(0); });
   auto address = torrent::sa_make_inet_h(INADDR_LOOPBACK, node.port());
 
   server.ping(node.id(), address.get());
@@ -1418,7 +1546,7 @@ TestDhtAnnounceWalk::test_udp_router_priority() {
       [](auto, auto&) { return true; },
       [](auto, int error, int) { if (error != ECANCELED) CPPUNIT_FAIL("Unexpected router failure"); },
       {},
-      [&](auto key) { sent.push_back(key); },
+      [&](auto key, auto) { sent.push_back(key); },
       priority
     };
   };
@@ -1436,13 +1564,50 @@ TestDhtAnnounceWalk::test_udp_router_priority() {
 
   sent.clear();
   auto reply = params(Info::priority_reply);
-  reply.packet_sent = [&](auto key) {
+  reply.packet_sent = [&](auto key, auto) {
     sent.push_back(key);
     router.connect(21, torrent::sa_copy(address.get()), params(Info::priority_high));
   };
   router.enqueue(20, torrent::sa_copy(address.get()), std::move(reply));
   router.write_queued();
   CPPUNIT_ASSERT(sent == std::vector<uint64_t>({20, 21}));
+}
+
+void
+TestDhtAnnounceWalk::test_udp_router_one_shot() {
+  FakeNode node(1);
+  TestDhtUdpRouter router;
+  torrent::utils::scope_guard close_router([&] { router.close(); });
+  router.open(AF_INET, 0);
+  auto address = torrent::sa_make_inet_h(INADDR_LOOPBACK, node.port());
+  std::vector<unsigned int> retries;
+
+  auto params = torrent::dht::UdpRouter::connection_params{
+    [](auto, auto& buffer) { buffer.write_8('x'); },
+    {},
+    [](auto, int error, int) { if (error != ECANCELED) CPPUNIT_FAIL("Unexpected router failure"); },
+    {},
+    [&](auto, unsigned int retry_count) { retries.push_back(retry_count); }
+  };
+
+  router.reply(1, torrent::sa_copy(address.get()), params);
+  CPPUNIT_ASSERT(!router.has_connection_id(1));
+  CPPUNIT_ASSERT(retries == std::vector<unsigned int>({0}));
+
+  router.enqueue(2, torrent::sa_copy(address.get()), params);
+  router.reply(3, torrent::sa_copy(address.get()), params);
+  CPPUNIT_ASSERT(router.has_connection_id(3));
+  router.write_queued();
+  CPPUNIT_ASSERT(!router.has_connection_id(3));
+  CPPUNIT_ASSERT(retries == std::vector<unsigned int>({0, 0, 0}));
+  router.disconnect(2);
+
+  for (auto seconds : {16, 31, 46}) {
+    m_main_thread->test_add_cached_time(std::chrono::seconds(seconds));
+    m_main_thread->test_process_events_without_cached_time();
+  }
+
+  CPPUNIT_ASSERT_EQUAL(size_t{3}, retries.size());
 }
 
 void
@@ -1453,6 +1618,7 @@ TestDhtAnnounceWalk::test_retry_deadline_order() {
   unsigned int terminal_sends = 0;
   unsigned int terminal_errors = 0;
   unsigned int removed_sends = 0;
+  std::vector<unsigned int> terminal_retries;
   int terminal_errno = 0;
   torrent::dht::UdpRouter router;
   torrent::utils::scope_guard close_router([&] { router.close(); });
@@ -1471,7 +1637,7 @@ TestDhtAnnounceWalk::test_retry_deadline_order() {
       [](auto, auto&) { return true; },
       [](auto, int error, int) { if (error != ECANCELED) CPPUNIT_FAIL("Unexpected router failure"); },
       {},
-      [&sends](auto) { ++sends; }
+      [&sends](auto, auto) { ++sends; }
     });
   };
 
@@ -1496,7 +1662,7 @@ TestDhtAnnounceWalk::test_retry_deadline_order() {
     [](auto, auto&) { return true; },
     [&](auto, int err, int) { if (err != ECANCELED) { ++terminal_errors; terminal_errno = err; } },
     {},
-    [&](auto) { ++terminal_sends; }
+    [&](auto, unsigned int retry_count) { ++terminal_sends; terminal_retries.push_back(retry_count); }
   });
   for (auto seconds : {16, 31, 46}) {
     m_main_thread->test_add_cached_time(std::chrono::seconds(seconds));
@@ -1509,7 +1675,7 @@ TestDhtAnnounceWalk::test_retry_deadline_order() {
     [](auto, auto&) { return true; },
     [](auto, int error, int) { if (error != ECANCELED) CPPUNIT_FAIL("Unexpected router failure"); },
     [](auto, unsigned int) { return false; },
-    [&](auto) { ++removed_sends; }
+    [&](auto, auto) { ++removed_sends; }
   });
   m_main_thread->test_add_cached_time(std::chrono::seconds(16));
   m_main_thread->test_process_events_without_cached_time();
@@ -1520,6 +1686,7 @@ TestDhtAnnounceWalk::test_retry_deadline_order() {
   CPPUNIT_ASSERT_EQUAL(2u, first_sends);
   CPPUNIT_ASSERT_EQUAL(2u, second_sends);
   CPPUNIT_ASSERT_EQUAL(3u, terminal_sends);
+  CPPUNIT_ASSERT(terminal_retries == std::vector<unsigned int>({0, 1, 2}));
   CPPUNIT_ASSERT_EQUAL(1u, terminal_errors);
   CPPUNIT_ASSERT_EQUAL(ETIMEDOUT, terminal_errno);
   CPPUNIT_ASSERT_EQUAL(1u, removed_sends);
@@ -1547,7 +1714,7 @@ TestDhtAnnounceWalk::test_tracker_retry_deadline_order() {
       [](auto, auto&) { return false; },
       [](auto, int, int) { CPPUNIT_FAIL("Unexpected tracker timeout"); },
       [&id](auto value) { id = value; },
-      [&sends](auto) { ++sends; }
+      [&sends](auto, auto) { ++sends; }
     });
   };
 
@@ -1610,4 +1777,139 @@ TestDhtAnnounceWalk::test_late_reply_after_timeout() {
   CPPUNIT_ASSERT(node.reply_to_query(node.queries.front()) > 0);
   Walk::pump({}, [] { return false; }, std::chrono::milliseconds(100));
   CPPUNIT_ASSERT_EQUAL(0u, walk.replies_received());
+}
+
+namespace {
+
+// Hands a datagram to a DhtRouter's own socket code, at the function that gets it from the socket: an ordinary
+// socket cannot send from every address these tests need.
+void deliver(torrent::DhtRouter& router, sockaddr* from, torrent::dht::UdpRouter::buffer_type& buffer);
+
+template <auto Server, auto Udp, auto Process>
+struct DatagramEntry {
+  friend void deliver(torrent::DhtRouter& router, sockaddr* from, torrent::dht::UdpRouter::buffer_type& buffer) {
+    (((router.*Server).*Udp).*Process)(from, buffer, buffer.size_end());
+  }
+};
+
+template struct DatagramEntry<&torrent::DhtRouter::m_server, &torrent::DhtServer::m_udp_router, &torrent::dht::UdpRouter::process_datagram>;
+
+// A DhtRouter of one family on the loopback address, with an empty table: it pings every node that queries it.
+class LoopbackRouter {
+public:
+  explicit LoopbackRouter(int family)
+    : m_inet(torrent::runtime::network_config()->bind_inet_address_str()),
+      m_inet6(torrent::runtime::network_config()->bind_inet6_address_str()) {
+
+    torrent::runtime::network_config()->set_bind_inet_address("127.0.0.1");
+    torrent::runtime::network_config()->set_bind_inet6_address("::1");
+
+    m_router = std::make_unique<torrent::DhtRouter>(torrent::runtime::network_manager()->dht_controller(), torrent::Object::create_map(), family);
+    m_router->start(dht_port);
+  }
+
+  ~LoopbackRouter() {
+    m_router->stop();
+    torrent::runtime::network_config()->set_bind_inet_address(m_inet);
+    torrent::runtime::network_config()->set_bind_inet6_address(m_inet6);
+  }
+
+  torrent::DhtRouter* operator->() { return m_router.get(); }
+
+  void receive_ping(const char* address, uint16_t port) {
+    auto ping = torrent::Object::create_map();
+    ping.insert_key("a", torrent::Object::create_map()).insert_key("id", node_id_at(1).str());
+    ping.insert_key("q", std::string("ping"));
+    ping.insert_key("t", std::string("xy"));
+    ping.insert_key("y", std::string("q"));
+
+    std::ostringstream stream;
+    torrent::object_write_bencode(&stream, &ping);
+    auto data = stream.str();
+
+    torrent::dht::UdpRouter::buffer_type buffer;
+    buffer.reset();
+    std::copy(data.begin(), data.end(), buffer.begin());
+    buffer.set_end(data.size());
+
+    auto from = std::get<0>(torrent::sa_lookup_numeric(address, m_router->family()));
+    CPPUNIT_ASSERT(from != nullptr);
+    torrent::sap_set_port(from, port);
+
+    deliver(*m_router, from.get(), buffer);
+  }
+
+private:
+  std::string                         m_inet;
+  std::string                         m_inet6;
+  std::unique_ptr<torrent::DhtRouter> m_router;
+};
+
+void
+check_unanswerable_query(int family, const char* address) {
+  LoopbackRouter router(family);
+  CPPUNIT_ASSERT(router->is_active());
+
+  CPPUNIT_ASSERT_NO_THROW(router.receive_ping(address, 0));
+  CPPUNIT_ASSERT_EQUAL(0u, router->get_statistics().queries_received);
+  CPPUNIT_ASSERT_EQUAL(0u, router->get_statistics().queries_sent);
+
+  // the router still takes the next query, and at least pings the new node
+  CPPUNIT_ASSERT_NO_THROW(router.receive_ping(address, dht_port));
+  CPPUNIT_ASSERT_EQUAL(1u, router->get_statistics().queries_received);
+  CPPUNIT_ASSERT(router->get_statistics().queries_sent > 0);
+}
+
+void
+check_contact_without_port(int family, const char* address) {
+  LoopbackRouter router(family);
+  CPPUNIT_ASSERT(router->is_active());
+
+  auto peer = std::get<0>(torrent::sa_lookup_numeric(address, family));
+
+  CPPUNIT_ASSERT_NO_THROW(router->contact(peer.get(), 0));
+  CPPUNIT_ASSERT_EQUAL(0u, router->get_statistics().queries_sent);
+
+  CPPUNIT_ASSERT_NO_THROW(router->contact(peer.get(), dht_port));
+  CPPUNIT_ASSERT_EQUAL(1u, router->get_statistics().queries_sent);
+}
+
+} // namespace
+
+void
+TestDhtAnnounceWalk::test_incoming_query_that_cannot_be_answered() {
+  check_unanswerable_query(AF_INET, "127.0.0.1");
+}
+
+void
+TestDhtAnnounceWalk::test_incoming_query_that_cannot_be_answered_inet6() {
+  check_unanswerable_query(AF_INET6, "::1");
+}
+
+void
+TestDhtAnnounceWalk::test_contact_without_port() {
+  check_contact_without_port(AF_INET, "127.0.0.1");
+}
+
+void
+TestDhtAnnounceWalk::test_contact_without_port_inet6() {
+  check_contact_without_port(AF_INET6, "::1");
+}
+
+void
+TestDhtAnnounceWalk::test_incoming_query_with_empty_address_hash() {
+  LoopbackRouter router(AF_INET6);
+  CPPUNIT_ASSERT(router->is_active());
+
+  auto address = std::get<0>(torrent::sa_lookup_numeric("2001:db8::2:1887:c7bd", AF_INET6));
+  auto other   = std::get<0>(torrent::sa_lookup_numeric("2001:db8::2:1887:c7be", AF_INET6));
+
+  CPPUNIT_ASSERT_NO_THROW(router.receive_ping("2001:db8::2:1887:c7bd", dht_port));
+  CPPUNIT_ASSERT_EQUAL(1u, router->get_statistics().queries_received);
+
+  auto key = torrent::DhtTransaction::key(address.get(), 7);
+  CPPUNIT_ASSERT((key >> 32) != 0);
+  CPPUNIT_ASSERT_EQUAL(uint64_t{7}, key & 0xffff);
+  CPPUNIT_ASSERT(torrent::DhtTransaction::key_match(key, address.get()));
+  CPPUNIT_ASSERT(!torrent::DhtTransaction::key_match(key, other.get()));
 }

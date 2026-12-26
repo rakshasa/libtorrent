@@ -4,7 +4,8 @@
 
 #include <algorithm>
 
-#include "download/download_main.h"
+#include "download/download_context.h"
+#include "download/download_protocol.h"
 #include "net/address_list.h"
 #include "protocol/peer_connection_base.h"
 #include "torrent/exceptions.h"
@@ -25,8 +26,28 @@
 
 namespace torrent {
 
-ConnectionList::ConnectionList(DownloadMain* download) :
+ConnectionList::ConnectionList(DownloadProtocol* download) :
     m_download(download) {
+}
+
+void
+ConnectionList::register_events(download::DownloadContext* context) {
+  context->do_cleanup.emplace_back([this] { clear(); });
+  context->do_tick.emplace_back([this](uint32_t ticks) {
+      if (!m_download->info()->is_open() || ticks % 4 != 0)
+        return;
+
+      for (auto itr = begin(); itr != end();) {
+        int flags = (*itr)->m_ptr()->receive_keepalive();
+
+        if (flags != 0) {
+          itr = erase(itr, flags);
+          continue;
+        }
+
+        itr++;
+      }
+    });
 }
 
 void
@@ -90,7 +111,7 @@ ConnectionList::erase(iterator pos, int flags) {
   if (flags & disconnect_delayed) {
     m_disconnectQueue.push_back((*pos)->id());
 
-    this_thread::scheduler()->update_wait_for(&m_download->delay_disconnect_peers(), 0us);
+    main_thread::replace_callback(m_download->callback_disconnect_peers(), [this] { disconnect_queued(); });
     return pos;
   }
 

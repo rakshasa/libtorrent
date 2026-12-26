@@ -9,6 +9,7 @@
 #include "data/hash_check_queue.h"
 #include "data/hash_chunk.h"
 #include "data/thread_disk.h"
+#include "download/download_context.h"
 #include "torrent/data/download_data.h"
 #include "torrent/exceptions.h"
 #include "torrent/system/callbacks.h"
@@ -19,6 +20,11 @@
   lt_log_print_hash(LOG_STORAGE_DEBUG, data->hash(), "hash_queue : " log_fmt, __VA_ARGS__);
 
 namespace torrent {
+
+void
+HashQueue::register_events(download::DownloadContext* context, HashQueueNode::id_type id) {
+  context->do_close.emplace_back([this, id] { remove(id); });
+}
 
 struct HashQueueEqual {
   HashQueueEqual(HashQueueNode::id_type id, uint32_t index) : m_id(id), m_index(index) {}

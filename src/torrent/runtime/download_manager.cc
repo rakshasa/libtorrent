@@ -11,8 +11,9 @@
 #include "thread_main.h"
 #include "data/chunk_list.h"
 #include "data/chunk_manager.h"
+#include "download/download_context.h"
 #include "download/download_constructor.h"
-#include "download/download_main.h"
+#include "download/download_protocol.h"
 #include "download/download_core.h"
 #include "protocol/peer_factory.h"
 #include "torrent/data/file.h"
@@ -144,11 +145,14 @@ DownloadManager::remove(download::Download download) {
   if (itr == end() || itr->get() != d)
     throw internal_error("Tried to remove a torrent that doesn't exist");
 
-  if (d->lifetime().expired())
+  if (d->context()->lifetime().expired())
     throw internal_error("Tried to remove a torrent that is already being removed.");
 
-  d->release_lifetime();
-  d->main()->stop();
+  d->context()->release_lifetime();
+
+  if (d->info()->is_active())
+    download::DownloadContext::dispatch(d->context()->do_stop, 0);
+
   d->close();
 
   manager->resource_manager()->erase(d->main());

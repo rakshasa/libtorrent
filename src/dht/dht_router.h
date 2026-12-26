@@ -106,7 +106,7 @@ public:
   raw_string          make_token(const sockaddr* sa, char* buffer) const;
   bool                token_valid(raw_string token, const sockaddr* sa) const;
 
-  tracker::DhtController::statistics_type get_statistics() const;
+  tracker::DhtController::protocol_statistics_type get_statistics() const;
   void                                    reset_statistics()  { m_server.reset_statistics(); }
 
 private:

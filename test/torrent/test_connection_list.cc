@@ -9,7 +9,7 @@
 CPPUNIT_TEST_SUITE_NAMED_REGISTRATION(test_connection_list, "torrent");
 
 // Only the mutators that never dereference the download are covered here;
-// insert and the erase paths that free a connection need a real DownloadMain.
+// insert and the erase paths that free a connection need a real DownloadProtocol.
 
 void
 test_connection_list::test_basic() {

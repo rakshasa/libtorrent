@@ -13,7 +13,7 @@
 namespace torrent {
 
 class HandshakeManager;
-class DownloadMain;
+class DownloadProtocol;
 class ThrottleList;
 
 namespace net::proxy {
@@ -33,6 +33,8 @@ public:
 
   static constexpr uint32_t protocol_bitfield  = 5;
   static constexpr uint32_t protocol_port      = 9;
+  static constexpr uint32_t protocol_have_all  = 14;
+  static constexpr uint32_t protocol_have_none = 15;
   static constexpr uint32_t protocol_extension = 20;
 
   static constexpr uint32_t enc_negotiation_size = 8 + 4 + 2;
@@ -114,11 +116,11 @@ public:
   void                set_proxy(net::proxy_ptr proxy);
 
   void                initialize_incoming(HandshakeManager* handshake_manager, int fd, const sockaddr* sa, EncryptionPolicy policy);
-  void                initialize_outgoing(HandshakeManager* handshake_manager, int fd, const sockaddr* sa, EncryptionPolicy policy, DownloadMain* d, PeerInfo* peerInfo);
+  void                initialize_outgoing(HandshakeManager* handshake_manager, int fd, const sockaddr* sa, EncryptionPolicy policy, DownloadProtocol* d, PeerInfo* peerInfo);
 
   const sockaddr*     socket_address() const        { return m_address.get(); }
 
-  DownloadMain*       download()                    { return m_download; }
+  DownloadProtocol*   download()                    { return m_download; }
   Bitfield*           bitfield()                    { return &m_bitfield; }
 
   void                release_connection();
@@ -161,6 +163,7 @@ protected:
   bool                read_info();
   bool                read_peer();
   bool                read_bitfield();
+  void                read_have_all_or_none();
   bool                read_extension();
   bool                read_port();
 
@@ -169,6 +172,8 @@ protected:
   void                prepare_handshake();
   void                prepare_peer_info();
   void                prepare_bitfield();
+  void                prepare_have_all_or_none(bool have_all);
+  void                prepare_keepalive();
   void                prepare_post_handshake(bool must_write);
 
   void                write_done();
@@ -188,7 +193,7 @@ protected:
   HandshakeManager*   m_manager;
 
   PeerInfo*           m_peerInfo{};
-  DownloadMain*       m_download{};
+  DownloadProtocol*   m_download{};
   bool                m_download_counted{};
   net::proxy_ptr      m_proxy;
 

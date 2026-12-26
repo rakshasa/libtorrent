@@ -280,7 +280,7 @@ TrackerUdp::process_connect(int family, uint32_t id, buffer_type& buffer) {
     [this, family](auto id, auto& buffer)               { return process_announce(family, id, buffer); },
     [this, family](auto id, int errno_err, int gai_err) { handle_udp_error(family, id, errno_err, gai_err); },
     [this, family](auto id)                             { state_for_family(family).transaction_id = id; },
-    [this, family](auto id)                             { process_announce_packet_sent(family, id); },
+    [this, family](auto id, auto)                       { process_announce_packet_sent(family, id); },
   };
 
   router_for_family(family)->transfer(id, params);

@@ -15,6 +15,7 @@ namespace torrent {
 
 class HashChunk;
 class ThreadDisk;
+namespace download { struct DownloadContext; }
 
 // Calculating hash of incore memory is blindingly fast, it's always
 // the loading from swap/disk that takes time. So with the exception
@@ -42,6 +43,8 @@ public:
 
   HashQueue() = default;
   ~HashQueue() { clear(); }
+
+  void                register_events(download::DownloadContext* context, HashQueueNode::id_type id);
 
   void                push_back(ChunkHandle handle, HashQueueNode::id_type id, slot_done_type d);
 

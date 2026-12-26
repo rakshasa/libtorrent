@@ -14,7 +14,7 @@
 namespace torrent {
 
 class FileList;
-class DownloadMain;
+class DownloadProtocol;
 
 // This will become a Download 'handle' of kinds.
 
@@ -89,6 +89,15 @@ public:
   void                set_private()                                { set_flags(flag_private); unset_flags(flag_pex_enabled); }
   void                set_pex_enabled()                            { if (!is_private()) set_flags(flag_pex_enabled); }
 
+  auto                downloading_duration() const { return m_downloading_duration; }
+  auto                seeding_duration() const      { return m_seeding_duration; }
+  auto                active_duration() const      { return m_downloading_duration + m_seeding_duration; }
+  auto                last_active_time() const      { return m_last_active_time; }
+
+  void                set_downloading_duration(std::chrono::seconds value) const { m_downloading_duration = value; }
+  void                set_seeding_duration(std::chrono::seconds value) const      { m_seeding_duration = value; }
+  void                set_last_active_time(std::chrono::seconds value) const      { m_last_active_time = value; }
+
   const Rate*         up_rate() const                              { return &m_up_rate; }
   const Rate*         down_rate() const                            { return &m_down_rate; }
   const Rate*         skip_rate() const                            { return &m_skip_rate; }
@@ -147,7 +156,7 @@ public:
   slot_stat_type&     slot_completed()                             { return m_slot_stat_completed; }
 
 protected:
-  friend class DownloadMain;
+  friend class DownloadProtocol;
   friend class Handshake;
 
   void                set_load_date(uint32_t d)                    { m_load_date = d; }
@@ -162,6 +171,10 @@ private:
   HashString          m_local_id{HashString::new_zero()};
 
   mutable int         m_flags{flag_accepting_new_peers | flag_accepting_seeders | flag_pex_enabled | flag_pex_active};
+
+  mutable std::chrono::seconds m_downloading_duration{};
+  mutable std::chrono::seconds m_seeding_duration{};
+  mutable std::chrono::seconds m_last_active_time{};
 
   mutable Rate        m_up_rate{60};
   mutable Rate        m_down_rate{60};

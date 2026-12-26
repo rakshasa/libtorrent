@@ -14,11 +14,13 @@ class PeerList;
 
 namespace download {
 
+struct DownloadContext;
+
 class PeerExchange {
 public:
   using pex_list = std::vector<SocketAddressCompact>;
 
-  PeerExchange(DownloadInfo* info, ConnectionList* connection_list, PeerList* peer_list);
+  PeerExchange(DownloadContext* context, DownloadInfo* info, ConnectionList* connection_list, PeerList* peer_list);
   ~PeerExchange();
 
   PeerExchange(const PeerExchange&) = delete;

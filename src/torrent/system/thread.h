@@ -3,6 +3,7 @@
 
 #include <atomic>
 #include <functional>
+#include <initializer_list>
 #include <map>
 #include <mutex>
 #include <pthread.h>
@@ -61,10 +62,15 @@ public:
 
   void                callback(std::function<void ()>&& fn);
   void                callback(system::callback_id& id, std::function<void ()>&& fn);
+  // The next callback processed for the ID clears the ensure flag.
+  void                ensure_callback(system::callback_id& id, std::function<void ()>&& fn);
   void                callback_interrupt(std::function<void ()>&& fn);
   void                callback_interrupt(system::callback_id& id, std::function<void ()>&& fn);
 
+  void                replace_callback(system::callback_id& id, std::function<void ()>&& fn);
+  void                replace_callback_interrupt(system::callback_id& id, std::function<void ()>&& fn);
   void                cancel_callback(system::callback_id& id);
+  void                cancel_callbacks(std::initializer_list<std::reference_wrapper<system::callback_id>> ids);
   void                cancel_callback_and_wait(system::callback_id& id);
   void                cancel_callback_and_wait(callback_id& id, Thread* other_thread);
 
@@ -114,7 +120,7 @@ protected:
   };
 
   void                callback(bool is_interrupt, std::function<void ()>&& fn);
-  void                callback(bool is_interrupt, system::callback_id& id, std::function<void ()>&& fn);
+  void                callback(bool is_interrupt, system::callback_id& id, std::function<void ()>&& fn, bool ensured = false);
 
   static thread_local Thread*  m_self;
 
@@ -153,6 +159,7 @@ protected:
 
 inline void Thread::callback(std::function<void ()>&& fn)                                    { callback(false, std::move(fn)); }
 inline void Thread::callback(system::callback_id& id, std::function<void ()>&& fn)           { callback(false, id, std::move(fn)); }
+inline void Thread::ensure_callback(system::callback_id& id, std::function<void ()>&& fn)    { callback(false, id, std::move(fn), true); }
 inline void Thread::callback_interrupt(std::function<void ()>&& fn)                          { callback(true, std::move(fn)); }
 inline void Thread::callback_interrupt(system::callback_id& id, std::function<void ()>&& fn) { callback(true, id, std::move(fn)); }
 

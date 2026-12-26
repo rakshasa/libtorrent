@@ -6,7 +6,19 @@ class test_torrent : public test_fixture {
   CPPUNIT_TEST(test_download_lifetime);
   CPPUNIT_TEST(test_download_lifecycle_callbacks);
   CPPUNIT_TEST(test_download_internal_callbacks);
+  CPPUNIT_TEST(test_download_close_cleanup);
+  CPPUNIT_TEST(test_download_initial_hash_results);
+  CPPUNIT_TEST(test_download_protocol_callbacks);
+  CPPUNIT_TEST(test_download_tracker_callbacks_cleanup);
+  CPPUNIT_TEST(test_download_open_hash_ranges);
+  CPPUNIT_TEST(test_download_open_file_flags);
+  CPPUNIT_TEST(test_download_tick_callbacks);
+  CPPUNIT_TEST(test_download_tick_offsets);
   CPPUNIT_TEST(test_download_lifecycle_removal);
+  CPPUNIT_TEST(test_download_start_stop_callbacks);
+  CPPUNIT_TEST(test_download_start_stop_removal);
+  CPPUNIT_TEST(test_download_initial_seeding);
+  CPPUNIT_TEST(test_download_start_wanted_chunks);
   CPPUNIT_TEST(test_meta_download_trust_and_name);
   CPPUNIT_TEST(test_download_add_zero_info_hash);
   CPPUNIT_TEST(test_download_find_unknown_hash);
@@ -20,6 +32,7 @@ class test_torrent : public test_fixture {
   CPPUNIT_TEST(test_resume_extra_tracker);
   CPPUNIT_TEST(test_resume_extra_tracker_unavailable);
   CPPUNIT_TEST(test_single_file_name_utf8);
+  CPPUNIT_TEST(test_padding_files_with_same_path);
   CPPUNIT_TEST_SUITE_END();
 
 public:
@@ -30,7 +43,19 @@ public:
   void test_download_lifetime();
   void test_download_lifecycle_callbacks();
   void test_download_internal_callbacks();
+  void test_download_close_cleanup();
+  void test_download_initial_hash_results();
+  void test_download_protocol_callbacks();
+  void test_download_tracker_callbacks_cleanup();
+  void test_download_open_hash_ranges();
+  void test_download_open_file_flags();
+  void test_download_tick_callbacks();
+  void test_download_tick_offsets();
   void test_download_lifecycle_removal();
+  void test_download_start_stop_callbacks();
+  void test_download_start_stop_removal();
+  void test_download_initial_seeding();
+  void test_download_start_wanted_chunks();
   void test_meta_download_trust_and_name();
   void test_download_add_zero_info_hash();
   void test_download_find_unknown_hash();
@@ -44,4 +69,5 @@ public:
   void test_resume_extra_tracker();
   void test_resume_extra_tracker_unavailable();
   void test_single_file_name_utf8();
+  void test_padding_files_with_same_path();
 };

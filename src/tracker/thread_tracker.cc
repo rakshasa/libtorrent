@@ -21,7 +21,10 @@ std::thread::id thread_id()                                                    {
 
 void            callback(std::function<void ()>&& fn)                          { ThreadTracker::thread_base()->callback(std::move(fn)); }
 void            callback(system::callback_id& id, std::function<void ()>&& fn) { ThreadTracker::thread_base()->callback(id, std::move(fn)); }
+void            ensure_callback(system::callback_id& id, std::function<void ()>&& fn) { ThreadTracker::thread_base()->ensure_callback(id, std::move(fn)); }
+void            replace_callback(system::callback_id& id, std::function<void ()>&& fn) { ThreadTracker::thread_base()->replace_callback(id, std::move(fn)); }
 void            cancel_callback(system::callback_id& id)                       { ThreadTracker::thread_base()->cancel_callback(id); }
+void            cancel_callbacks(std::initializer_list<std::reference_wrapper<system::callback_id>> ids) { ThreadTracker::thread_base()->cancel_callbacks(ids); }
 void            cancel_callback_and_wait(system::callback_id& id)              { ThreadTracker::thread_base()->cancel_callback_and_wait(id); }
 
 tracker::Manager* manager()                                                    { return ThreadTracker::thread_tracker()->tracker_manager(); }

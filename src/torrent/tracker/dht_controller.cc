@@ -226,25 +226,11 @@ DhtController::get_statistics() {
   if (!m_router)
     throw internal_error("DhtController::get_statistics() called but DHT not initialized.");
 
-  bool active4 = m_router->is_active();
-  bool active6 = m_router6 && m_router6->is_active();
+  statistics_type stats;
+  stats.v4 = m_router->get_statistics();
 
-  // The main fields stay the IPv4 DHT's (rtorrent's firewall checks read them) unless only IPv6 runs.
-  auto stats = (!active4 && active6) ? m_router6->get_statistics() : m_router->get_statistics();
-
-  if (m_router6) {
-    auto stats6 = m_router6->get_statistics();
-
-    stats.active6           = active6;
-    stats.cycle6            = stats6.cycle;
-    stats.queries_received6 = stats6.queries_received;
-    stats.queries_sent6     = stats6.queries_sent;
-    stats.replies_received6 = stats6.replies_received;
-    stats.num_nodes6        = stats6.num_nodes;
-    stats.num_buckets6      = stats6.num_buckets;
-    stats.num_peers6        = stats6.num_peers;
-    stats.num_trackers6     = stats6.num_trackers;
-  }
+  if (m_router6)
+    stats.v6 = m_router6->get_statistics();
 
   return stats;
 }

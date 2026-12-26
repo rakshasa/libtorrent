@@ -15,6 +15,8 @@ class ResourceManager;
 
 class Manager {
 public:
+  static constexpr auto tick_interval = 30s;
+
   Manager();
   ~Manager();
 

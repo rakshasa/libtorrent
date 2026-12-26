@@ -139,7 +139,9 @@ DhtRouter::stop() {
   if (!is_active())
     return;
 
-  LT_LOG_THIS("stopping", 0);
+  LT_LOG_THIS("stopping : family:%d queries_received:%u queries_sent:%u queries_retried:%u replies_sent:%u replies_received:%u",
+              m_family, m_server.queries_received(), m_server.queries_sent(), m_server.queries_retried(),
+              m_server.replies_sent(), m_server.replies_received());
 
   this_thread::resolver()->cancel(m_resolver_callback_id);
   this_thread::scheduler()->erase(&m_task_timeout);
@@ -253,6 +255,12 @@ DhtRouter::contact(const sockaddr* sa, int port) {
 
   if (sap_is_any(sa_tmp)) {
     LT_LOG_THIS("not contacting node, any address : %s", sa_addr_str(sa_tmp.get()).c_str());
+    return;
+  }
+
+  // The port comes from the peer's own message.
+  if (port <= 0 || port > 65535) {
+    LT_LOG_THIS("not contacting node, invalid port : %s:%d", sa_addr_str(sa_tmp.get()).c_str(), port);
     return;
   }
 
@@ -372,9 +380,9 @@ DhtRouter::store_cache(Object* container) const {
   return container;
 }
 
-tracker::DhtController::statistics_type
+tracker::DhtController::protocol_statistics_type
 DhtRouter::get_statistics() const {
-  tracker::DhtController::statistics_type stats;
+  tracker::DhtController::protocol_statistics_type stats;
 
   if (!m_server.is_active())
     stats.cycle = 0;
@@ -385,6 +393,8 @@ DhtRouter::get_statistics() const {
 
   stats.queries_received = m_server.queries_received();
   stats.queries_sent     = m_server.queries_sent();
+  stats.queries_retried  = m_server.queries_retried();
+  stats.replies_sent     = m_server.replies_sent();
   stats.replies_received = m_server.replies_received();
   stats.errors_received  = m_server.errors_received();
   stats.errors_caught    = m_server.errors_caught();

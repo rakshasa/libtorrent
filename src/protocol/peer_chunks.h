@@ -2,7 +2,9 @@
 #define LIBTORRENT_PROTOCOL_PEER_CHUNKS_H
 
 #include <algorithm>
+#include <deque>
 #include <list>
+#include <vector>
 
 #include "net/throttle_node.h"
 #include "torrent/bitfield.h"
@@ -21,6 +23,9 @@ class PeerInfo;
 class PeerChunks {
 public:
   using piece_list_type = torrent::ext::linked_unordered_set<Piece>;
+
+  // Clients allow five to ten chunks.
+  static constexpr size_t max_allowed_fast = 16;
 
   bool                is_seeder() const             { return m_bitfield.is_all_set(); }
 
@@ -46,6 +51,15 @@ public:
 
   // End of the requests that follow 'piece' without a gap.
   uint32_t            upload_queue_end(const Piece& piece) const;
+
+  // The peer's requests that will not be answered with a piece, one reject each.
+  auto*               reject_queue()                { return &m_reject_queue; }
+
+  // The chunks the peer sends while it chokes us, in order and without duplicates.
+  const auto*         allowed_fast() const          { return &m_allowed_fast; }
+  bool                is_allowed_fast(uint32_t index) const;
+  void                insert_allowed_fast(uint32_t index);
+  void                erase_allowed_fast(uint32_t index);
 
   // Timer used to figure out what HAVE_PIECE messages have not been
   // sent.
@@ -81,6 +95,9 @@ private:
 
   piece_list_type     m_uploadQueue;
   piece_list_type     m_cancelQueue;
+  std::deque<Piece>   m_reject_queue;
+
+  std::vector<uint32_t> m_allowed_fast;
 
   ext::unordered_vector<upload_cache_entry> m_upload_cache;
 
@@ -158,6 +175,30 @@ PeerChunks::upload_cache_remove(const Piece& piece) {
     m_upload_cache.erase(itr);
   else if (itr->end == piece.offset() + piece.length())
     itr->begin = itr->end = 0;
+}
+
+inline bool
+PeerChunks::is_allowed_fast(uint32_t index) const {
+  return std::binary_search(m_allowed_fast.begin(), m_allowed_fast.end(), index);
+}
+
+inline void
+PeerChunks::insert_allowed_fast(uint32_t index) {
+  if (index >= m_bitfield.size_bits() || m_allowed_fast.size() >= max_allowed_fast)
+    return;
+
+  auto itr = std::lower_bound(m_allowed_fast.begin(), m_allowed_fast.end(), index);
+
+  if (itr == m_allowed_fast.end() || *itr != index)
+    m_allowed_fast.insert(itr, index);
+}
+
+inline void
+PeerChunks::erase_allowed_fast(uint32_t index) {
+  auto itr = std::lower_bound(m_allowed_fast.begin(), m_allowed_fast.end(), index);
+
+  if (itr != m_allowed_fast.end() && *itr == index)
+    m_allowed_fast.erase(itr);
 }
 
 } // namespace torrent

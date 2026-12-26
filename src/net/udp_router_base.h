@@ -32,7 +32,7 @@ public:
   using failure_func      = std::function<void(key_type, int, int)>;
   using unknown_func      = std::function<void(key_type, sockaddr*, buffer_type&)>;
   using connected_func    = std::function<void(key_type)>;
-  using packet_sent_func  = std::function<void(key_type)>;
+  using packet_sent_func  = std::function<void(key_type, unsigned int)>;
   using timeout_func      = std::function<bool(key_type, unsigned int)>;
 
   static constexpr size_t       max_retries        = 3;
@@ -53,6 +53,8 @@ public:
 
   template <typename T = Info>
   void                connect(key_type id, c_sa_shared_ptr address, connection_params params);
+  template <typename T = Info>
+  void                reply(key_type id, c_sa_shared_ptr address, connection_params params);
   template <typename T = Info>
   void                connect(c_sa_shared_ptr address, connection_params params);
   template <typename T = Info>
@@ -87,6 +89,7 @@ protected:
 
     unsigned int         retry_count{};
     unsigned int         priority{};
+    bool                 one_shot{};
 
     connection_info**    queue_ptr{};
     connection_info**    timeout_ptr{};
@@ -96,7 +99,7 @@ protected:
   using write_queue_type   = ext::deque_buckets<std::pair<key_type, connection_info*>, Info::write_queue_buckets>;
   using timeout_queue_type = ext::list_buckets<std::tuple<key_type, std::chrono::seconds, connection_info*>, max_retries>;
 
-  void                              connect_address(key_type id, c_sa_shared_ptr address, connection_params params);
+  void                              connect_address(key_type id, c_sa_shared_ptr address, connection_params params, bool one_shot = false);
   void                              connect_hostname(const std::string& hostname, uint16_t port, connection_params params);
   typename connection_map::iterator connect_unsafe(key_type id, c_sa_shared_ptr address, connection_params params);
 
@@ -190,6 +193,14 @@ inline void
 UdpRouterBase<Info>::connect(key_type id, c_sa_shared_ptr address, connection_params params) {
   static_assert(Info::require_external_transaction_id && std::is_same_v<T, Info>, "This router generates transaction IDs.");
   connect_address(id, std::move(address), std::move(params));
+}
+
+template <typename Info>
+template <typename T>
+inline void
+UdpRouterBase<Info>::reply(key_type id, c_sa_shared_ptr address, connection_params params) {
+  static_assert(Info::require_external_transaction_id && std::is_same_v<T, Info>, "This router generates transaction IDs.");
+  connect_address(id, std::move(address), std::move(params), true);
 }
 
 template <typename Info>

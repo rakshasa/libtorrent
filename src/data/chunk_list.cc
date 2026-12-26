@@ -4,6 +4,7 @@
 
 #include "data/chunk.h"
 #include "data/chunk_manager.h"
+#include "download/download_context.h"
 #include "torrent/exceptions.h"
 #include "torrent/data/download_data.h"
 #include "torrent/runtime/memory_manager.h"
@@ -16,6 +17,13 @@
   lt_log_print_hash(LOG_STORAGE_EVENTS, m_data->hash(), "chunk_list : " log_fmt, __VA_ARGS__);
 
 namespace torrent {
+
+void
+ChunkList::register_events(download::DownloadContext* context) {
+  context->do_close.emplace_back([this] {
+      sync_chunks_no_cache(sync_all | sync_force | sync_sloppy | sync_ignore_error);
+    });
+}
 
 struct chunk_list_earliest_modified {
   void operator () (ChunkListNode* node) {
@@ -62,9 +70,10 @@ ChunkList::clear() {
     clear_chunk(chunk, release_default);
   }
 
-  runtime::memory_manager()->release_sync_queue(m_queue.size(), m_chunk_size);
-
-  m_queue.clear();
+  if (!m_queue.empty()) {
+    runtime::memory_manager()->release_sync_queue(m_queue.size(), m_chunk_size);
+    m_queue.clear();
+  }
 
   if (std::any_of(begin(), end(), std::mem_fn(&ChunkListNode::chunk)))
     throw internal_error("ChunkList::clear() called but a node with a valid chunk was found.");

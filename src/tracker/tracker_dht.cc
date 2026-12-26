@@ -193,6 +193,8 @@ TrackerDht::update_requesting_state() {
     state().m_flags |= tracker::TrackerState::flag_requesting;
   else
     state().m_flags &= ~tracker::TrackerState::flag_requesting;
+
+  state().m_flags |= tracker::TrackerState::flag_disownable;
 }
 
 } // namespace torrent

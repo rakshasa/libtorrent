@@ -1,5 +1,5 @@
-#ifndef LIBTORRENT_DOWNLOAD_MAIN_H
-#define LIBTORRENT_DOWNLOAD_MAIN_H
+#ifndef LIBTORRENT_DOWNLOAD_PROTOCOL_H
+#define LIBTORRENT_DOWNLOAD_PROTOCOL_H
 
 #include <deque>
 #include <functional>
@@ -11,6 +11,7 @@
 #include "torrent/data/file_list.h"
 #include "torrent/download/group_entry.h"
 #include "torrent/peer/peer_list.h"
+#include "torrent/system/callbacks.h"
 #include "torrent/system/scheduler.h"
 #include "torrent/tracker/wrappers.h"
 
@@ -24,6 +25,8 @@ class choke_group;
 class ConnectionList;
 namespace download { class DownloadCore; }
 class HandshakeManager;
+class HashQueue;
+namespace data { class HashChecker; }
 class DownloadInfo;
 namespace download { struct DownloadContext; }
 class ThrottleList;
@@ -31,15 +34,15 @@ class InitialSeeding;
 class StallWatch;
 namespace download { class PeerExchange; }
 
-class DownloadMain {
+class DownloadProtocol {
 public:
   using have_queue_type = std::deque<std::pair<std::chrono::microseconds, uint32_t>>;
 
-  explicit DownloadMain(download::DownloadContext* context);
-  ~DownloadMain();
+  explicit DownloadProtocol(download::DownloadContext* context);
+  ~DownloadProtocol();
 
-  DownloadMain(const DownloadMain&) = delete;
-  DownloadMain& operator=(const DownloadMain&) = delete;
+  DownloadProtocol(const DownloadProtocol&) = delete;
+  DownloadProtocol& operator=(const DownloadProtocol&) = delete;
 
   void                post_initialize();
 
@@ -67,8 +70,10 @@ public:
   have_queue_type*    have_queue()                               { return &m_have_queue; }
 
   InitialSeeding*     initial_seeding()                          { return m_initial_seeding.get(); }
-  bool                start_initial_seeding();
   void                initial_seeding_done(PeerConnectionBase* pcb);
+
+  int                 connection_type() const;
+  void                set_connection_type(int type);
 
   ConnectionList*     connection_list();
   FileList*           file_list()                                { return &m_file_list; }
@@ -101,18 +106,19 @@ public:
   void                stop_stall_watch();
 
   void                receive_chunk_done(unsigned int index);
+  void                receive_initial_hash(data::HashChecker* hash_checker, HashQueue* hash_queue);
+  void                receive_chunk_hash_done(const ChunkHandle& handle, bool matches);
+  void                receive_chunk_hash_succeeded(const ChunkHandle& handle);
   void                receive_corrupt_chunk(PeerInfo* peerInfo);
+  void                receive_update_priorities();
 
+  void                receive_storage_error(const std::string& str);
   void                receive_tracker_success();
   void                receive_tracker_request();
 
   void                update_endgame();
 
-  auto&               delay_download_done()       { return m_delay_download_done; }
-  auto&               delay_partially_done()      { return m_delay_partially_done; }
-  auto&               delay_partially_restarted() { return m_delay_partially_restarted; }
-
-  auto&               delay_disconnect_peers()    { return m_delay_disconnect_peers; }
+  auto&               callback_disconnect_peers() { return m_callback_disconnect_peers; }
 
 private:
   download::DownloadContext* m_context;
@@ -137,6 +143,7 @@ private:
   std::unique_ptr<InitialSeeding> m_initial_seeding;
   std::unique_ptr<StallWatch>     m_stall_watch;
 
+  int                 m_connection_type{};
   std::unique_ptr<ConnectionList> m_connection_list;
   PeerList            m_peer_list;
 
@@ -145,21 +152,21 @@ private:
   ThrottleList*       m_upload_throttle{};
   ThrottleList*       m_download_throttle{};
 
-  system::SchedulerEntry     m_delay_download_done;
-  system::SchedulerEntry     m_delay_partially_done;
-  system::SchedulerEntry     m_delay_partially_restarted;
+  system::callback_id        m_callback_download_done{system::make_callback_id()};
+  system::callback_id        m_callback_partial_state{system::make_callback_id()};
+  system::callback_id        m_callback_disconnect_peers{system::make_callback_id()};
 
-  system::SchedulerEntry     m_delay_disconnect_peers;
   system::SchedulerEntry     m_task_tracker_request;
 };
 
-inline TrackerList*            DownloadMain::tracker_list()     { return m_tracker_list.get(); }
-inline DownloadInfo*           DownloadMain::info()             { return m_info.get(); }
-inline ChunkList*              DownloadMain::chunk_list()       { return m_chunk_list.get(); }
-inline ChunkSelector*          DownloadMain::chunk_selector()   { return m_chunk_selector.get(); }
-inline ChunkStatistics*        DownloadMain::chunk_statistics() { return m_chunk_statistics.get(); }
-inline ConnectionList*         DownloadMain::connection_list()  { return m_connection_list.get(); }
-inline auto*                   DownloadMain::peer_exchange()    { return m_peer_exchange.get(); }
+inline TrackerList*            DownloadProtocol::tracker_list()     { return m_tracker_list.get(); }
+inline DownloadInfo*           DownloadProtocol::info()             { return m_info.get(); }
+inline ChunkList*              DownloadProtocol::chunk_list()       { return m_chunk_list.get(); }
+inline ChunkSelector*          DownloadProtocol::chunk_selector()   { return m_chunk_selector.get(); }
+inline ChunkStatistics*        DownloadProtocol::chunk_statistics() { return m_chunk_statistics.get(); }
+inline ConnectionList*         DownloadProtocol::connection_list()  { return m_connection_list.get(); }
+inline int                     DownloadProtocol::connection_type() const { return m_connection_type; }
+inline auto*                   DownloadProtocol::peer_exchange()    { return m_peer_exchange.get(); }
 
 } // namespace torrent
 

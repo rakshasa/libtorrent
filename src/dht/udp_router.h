@@ -20,7 +20,7 @@ struct UdpRouterInfo {
     std::function<bool(key_type, buffer_type&)> process;
     std::function<void(key_type, int, int)>     failure;
     std::function<bool(key_type, unsigned int)> timeout;
-    std::function<void(key_type)>               packet_sent;
+    std::function<void(key_type, unsigned int)> packet_sent;
     unsigned int                               priority = priority_low;
   };
 

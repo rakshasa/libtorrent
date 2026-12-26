@@ -23,7 +23,7 @@ namespace torrent {
 // inheritance or member instances?
 
 class choke_queue;
-class DownloadMain;
+class DownloadProtocol;
 
 class PeerConnectionBase : public Peer, public SocketStream {
 public:
@@ -42,7 +42,7 @@ public:
 
   const char*         type_name() const override      { return "pcb"; }
 
-  void                initialize(DownloadMain* download, PeerInfo* p, int fd, Bitfield* bitfield, EncryptionInfo* encryptionInfo, ProtocolExtension* extensions);
+  void                initialize(DownloadProtocol* download, PeerInfo* p, int fd, Bitfield* bitfield, EncryptionInfo* encryptionInfo, ProtocolExtension* extensions);
   void                cleanup();
 
   const auto&         up() const                      { return m_up; }
@@ -64,7 +64,7 @@ public:
   choke_status*       up_choke()                      { return &m_up.choke; }
   choke_status*       down_choke()                    { return &m_down.choke; }
 
-  DownloadMain*       download()                      { return m_download; }
+  DownloadProtocol*   download()                      { return m_download; }
   RequestList*        request_list()                  { return &m_request_list; }
   const RequestList*  request_list() const            { return &m_request_list; }
 
@@ -111,6 +111,17 @@ protected:
   void                read_request_piece(const Piece& p);
   void                read_cancel_piece(const Piece& p);
 
+  // Throws if the peer sent a fast extension message without having announced the extension.
+  void                require_fast_support() const;
+
+  void                read_allowed_fast(uint32_t index);
+  void                read_rejected_request(const Piece& piece);
+
+  // A peer with the fast extension gets an answer to every request, the piece or a reject.
+  void                reject_request(const Piece& piece);
+  void                reject_upload_queue();
+  void                write_rejected_requests();
+
   void                write_prepare_piece();
   void                write_prepare_extension(int type, const DataBuffer& message);
 
@@ -136,12 +147,13 @@ protected:
   void                up_chunk_release();
 
   bool                should_request();
+  bool                should_request_allowed_fast();
   bool                try_request_pieces();
 
   bool                send_pex_message();
   bool                send_pending_extension();
 
-  DownloadMain*       m_download{};
+  DownloadProtocol*   m_download{};
 
   PeerChunks          m_peer_chunks;
 

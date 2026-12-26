@@ -58,6 +58,7 @@ protected:
   friend class Manager;
   friend class TrackerControllerWrapper;
   friend class torrent::ThreadTracker;
+  friend class torrent::TrackerController;
   friend class torrent::TrackerList;
   friend class ::TrackerTest;
 
@@ -71,6 +72,8 @@ protected:
   void                close();
 
   void                clear_stats();
+
+  void                set_disownable();
 
 private:
   std::shared_ptr<torrent::TrackerWorker> m_worker;
