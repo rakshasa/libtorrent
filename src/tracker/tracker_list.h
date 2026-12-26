@@ -129,7 +129,7 @@ private:
   std::atomic<int32_t> m_numwant{-1};
 
   std::shared_ptr<void>             m_lifetime_keeper;
-  tracker::TrackerControllerWrapper m_controller;
+  tracker::TrackerController m_controller;
 };
 
 inline auto TrackerList::controller() const { return m_controller; }

@@ -8,9 +8,6 @@
 #include "torrent/system/scheduler.h"
 #include "torrent/tracker/tracker_state.h"
 
-// TODO: Remove all unused functions and slots, move to src/tracker. Then add a
-// TrackerControllerWrapper that download and api uses.
-
 namespace torrent {
 
 namespace download {

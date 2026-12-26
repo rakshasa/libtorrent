@@ -104,10 +104,10 @@ libtorrent_torrent_la_SOURCES = \
 	tracker/manager.h \
 	tracker/tracker.cc \
 	tracker/tracker.h \
+	tracker/tracker_controller.cc \
 	tracker/tracker_controller.h \
 	tracker/tracker_state.cc \
 	tracker/tracker_state.h \
-	tracker/wrappers.cc \
 \
 	types/string_utf8.cc \
 	types/string_utf8.h \
