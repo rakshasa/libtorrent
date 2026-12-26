@@ -35,7 +35,7 @@ struct download_with_peer {
   download_with_peer() : download(&context) {
     (download.file_list()->*&file_list_access::initialize)(uint64_t{chunk_count} << 14, 1 << 14);
 
-    auto completed = const_cast<torrent::Bitfield*>(download.file_list()->bitfield());
+    auto* completed = const_cast<torrent::Bitfield*>(download.file_list()->bitfield());
     completed->allocate();
     completed->unset_all();
 
@@ -79,8 +79,8 @@ struct download_with_peer {
 
   // The message as the peer decrypts it: length, type and the bitfield.
   std::string bitfield_message() {
-    auto bitfield = download.file_list()->bitfield();
-    auto size     = htonl(bitfield_size + 1);
+    auto* bitfield = download.file_list()->bitfield();
+    auto  size     = htonl(bitfield_size + 1);
 
     return std::string(reinterpret_cast<const char*>(&size), 4) + '\x05' +
            std::string(reinterpret_cast<const char*>(bitfield->begin()), bitfield_size);
