@@ -223,9 +223,42 @@ PeerList::available_list_size() const {
   return m_available_list->size();
 }
 
+// The entry of an earlier connection from the address that is over, or range.second when the caller gets a new one.
+PeerList::iterator
+PeerList::find_disconnected(range_type range, const char* peer_id) {
+  if (peer_id != nullptr) {
+    auto itr = std::find_if(range.first, range.second, [peer_id](const auto& entry) {
+        return !entry.second->is_connected() && entry.second->id().equal_to(peer_id);
+      });
+
+    if (itr != range.second)
+      return itr;
+  }
+
+  // One that was banned may return with another id, so its entry stands for every id that is new.
+  auto itr = std::find_if(range.first, range.second, [peer_id](const auto& entry) {
+      return peer_id != nullptr && !entry.second->is_connected() && entry.second->failed_counter() != 0;
+    });
+
+  if (itr != range.second)
+    return itr;
+
+  // The address stands for the peer, but its idle drop is not held against another client.
+  auto now = static_cast<uint32_t>(this_thread::cached_seconds().count());
+
+  itr = std::find_if(range.first, range.second, [peer_id, now](const auto& entry) {
+      const auto& peer_info = entry.second;
+
+      return peer_id == nullptr || !peer_info->is_idle_dropped() ||
+             now - peer_info->last_connection() >= idle_refuse_seconds;
+    });
+
+  return itr != range.second && !itr->second->is_connected() ? itr : range.second;
+}
+
 // TODO: Rename connecting:
 PeerInfo*
-PeerList::connected(const sockaddr* sa, int flags) {
+PeerList::connected(const sockaddr* sa, int flags, const char* peer_id) {
   // TODO: Rewrite to use new socket address api after fixing bug.
 
   // TODO: Handle 4in6 addresses.
@@ -262,6 +295,7 @@ PeerList::connected(const sockaddr* sa, int flags) {
 
   PeerInfo* peer_info;
   range_type range = base_type::equal_range(sock_key);
+  auto       itr   = find_disconnected(range, peer_id);
 
   if (range.first == range.second) {
     // Create a new entry.
@@ -270,9 +304,9 @@ PeerList::connected(const sockaddr* sa, int flags) {
 
     base_type::insert(range.second, value_type(sock_key, peer_info));
 
-  } else if (!range.first->second->is_connected()) {
+  } else if (itr != range.second) {
     // Use an old entry.
-    peer_info = range.first->second.get();
+    peer_info = itr->second.get();
 
     if (peer_info->is_idle_dropped()) {
       auto since = static_cast<uint32_t>(this_thread::cached_seconds().count()) - peer_info->last_connection();
@@ -299,7 +333,7 @@ PeerList::connected(const sockaddr* sa, int flags) {
     //     range.first->second->socket_address()->port() != address->port())
     //   m_available_list->buffer()->push_back(*address);
 
-    LT_LOG_EVENTS("connecting peer rejected: already connected (buggy, fixme) : %s", sa_pretty_str(sa).c_str());
+    LT_LOG_EVENTS("connecting peer: another one has the address : %s", sa_pretty_str(sa).c_str());
 
     // TODO: Verify this works properly, possibly add a check/flag
     // that allows the handshake manager to notify peer list if the

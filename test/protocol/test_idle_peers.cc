@@ -79,6 +79,32 @@ public:
   using torrent::PeerList::set_info;
 };
 
+// The handshake writes the id into the entry, which is not open to a test.
+struct handshaked_peer : public torrent::PeerInfo {
+  static void set_id(torrent::PeerInfo* peer, const std::string& id) {
+    (peer->*&handshaked_peer::mutable_id)().assign(id.c_str());
+  }
+};
+
+// A client that calls in: its connection's entry, or null when it is refused.
+torrent::PeerInfo*
+call_in(peer_list& list, const sockaddr_in& sa, const std::string& id) {
+  CPPUNIT_ASSERT_EQUAL(size_t{20}, id.size());
+
+  auto peer = list.connected(reinterpret_cast<const sockaddr*>(&sa), torrent::PeerList::connect_incoming, id.c_str());
+
+  if (peer != nullptr)
+    handshaked_peer::set_id(peer, id);
+
+  return peer;
+}
+
+const std::string first_id  = "-XX0001-aaaaaaaaaaaa";
+const std::string second_id = "-XX0001-bbbbbbbbbbbb";
+const std::string third_id  = "-XX0001-cccccccccccc";
+
+constexpr int idle_drop = torrent::PeerList::disconnect_set_time | torrent::PeerList::disconnect_idle;
+
 sockaddr_in
 address(const char* ip, uint16_t port) {
   sockaddr_in sa{};
@@ -294,6 +320,92 @@ test_idle_peers::test_plain_disconnect_not_refused() {
 
   auto again = address("198.18.1.1", 40002);
   CPPUNIT_ASSERT(list.connected(reinterpret_cast<sockaddr*>(&again), torrent::PeerList::connect_incoming) == peer);
+}
+
+// Two clients behind one router: the first one is dropped as idle and the second one calls in.
+void
+test_idle_peers::test_idle_drop_does_not_refuse_another_client() {
+  torrent::DownloadInfo info;
+  peer_list             list;
+  list.set_info(&info);
+
+  auto first = call_in(list, address("198.18.1.1", 40001), first_id);
+  CPPUNIT_ASSERT(first != nullptr);
+  list.disconnected(first, idle_drop);
+
+  CPPUNIT_ASSERT(call_in(list, address("198.18.1.1", 40002), first_id) == nullptr);
+
+  auto second = call_in(list, address("198.18.1.1", 40003), second_id);
+  CPPUNIT_ASSERT(second != nullptr);
+  CPPUNIT_ASSERT(second != first);
+
+  // Both are out now, and a third one is not.
+  list.disconnected(second, idle_drop);
+  CPPUNIT_ASSERT(call_in(list, address("198.18.1.1", 40004), first_id) == nullptr);
+  CPPUNIT_ASSERT(call_in(list, address("198.18.1.1", 40005), second_id) == nullptr);
+  CPPUNIT_ASSERT(call_in(list, address("198.18.1.1", 40006), third_id) != nullptr);
+
+  m_main_thread->test_add_cached_time(std::chrono::seconds(torrent::PeerList::idle_refuse_seconds));
+  CPPUNIT_ASSERT(call_in(list, address("198.18.1.1", 40007), second_id) == second);
+  CPPUNIT_ASSERT(!second->is_idle_dropped());
+}
+
+// A client that takes a new id must not get around the ban.
+void
+test_idle_peers::test_ban_holds_for_the_address() {
+  torrent::DownloadInfo info;
+  peer_list             list;
+  list.set_info(&info);
+
+  auto first = call_in(list, address("198.18.1.1", 40001), first_id);
+  first->set_failed_counter(64);
+  list.disconnected(first, torrent::PeerList::disconnect_set_time);
+
+  CPPUNIT_ASSERT(call_in(list, address("198.18.1.1", 40002), second_id) == first);
+  list.disconnected(first, idle_drop);
+
+  CPPUNIT_ASSERT(call_in(list, address("198.18.1.1", 40003), third_id) == nullptr);
+}
+
+// Another client from the address is connected, or its entry stands before the banned one.
+void
+test_idle_peers::test_ban_holds_beside_another_client() {
+  torrent::DownloadInfo info;
+  peer_list             list;
+  list.set_info(&info);
+
+  auto first  = call_in(list, address("198.18.1.1", 40001), first_id);
+  auto second = call_in(list, address("198.18.1.1", 40002), second_id);
+
+  second->set_failed_counter(64);
+  list.disconnected(second, torrent::PeerList::disconnect_set_time);
+
+  CPPUNIT_ASSERT(call_in(list, address("198.18.1.1", 40003), third_id) == second);
+  list.disconnected(second, torrent::PeerList::disconnect_set_time);
+  list.disconnected(first, torrent::PeerList::disconnect_set_time);
+
+  CPPUNIT_ASSERT(call_in(list, address("198.18.1.1", 40004), second_id) == second);
+  list.disconnected(second, torrent::PeerList::disconnect_set_time);
+
+  // The one that did nothing wrong gets its own entry.
+  CPPUNIT_ASSERT(call_in(list, address("198.18.1.1", 40005), first_id) == first);
+  CPPUNIT_ASSERT_EQUAL(size_t{2}, list.size());
+}
+
+void
+test_idle_peers::test_same_client_beside_a_connected_one() {
+  torrent::DownloadInfo info;
+  peer_list             list;
+  list.set_info(&info);
+
+  CPPUNIT_ASSERT(call_in(list, address("198.18.1.1", 40001), first_id) != nullptr);
+
+  auto second = call_in(list, address("198.18.1.1", 40002), second_id);
+  list.disconnected(second, idle_drop);
+
+  CPPUNIT_ASSERT(call_in(list, address("198.18.1.1", 40003), second_id) == nullptr);
+  CPPUNIT_ASSERT(call_in(list, address("198.18.1.1", 40004), third_id) != nullptr);
+  CPPUNIT_ASSERT_EQUAL(size_t{3}, list.size());
 }
 
 // StallWatch: the download's received total, read once every 30 seconds.

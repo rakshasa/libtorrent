@@ -100,7 +100,7 @@ private:
 
   // Replace id with a char buffer, or a cheap struct?
   int                 m_flags{0};
-  HashString          m_id;
+  HashString          m_id{};
   char                m_id_hex[40];
 
   ClientInfo          m_clientInfo;
