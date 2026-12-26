@@ -70,6 +70,8 @@ LibTorrent_Test_Protocol_SOURCES = $(LibTorrent_Test_Common) \
 	protocol/test_extensions.h \
 	protocol/test_handshake.cc \
 	protocol/test_handshake.h \
+	protocol/test_fast_extension.cc \
+	protocol/test_fast_extension.h \
 	protocol/test_pex_added6.cc \
 	protocol/test_pex_added6.h \
 	protocol/test_idle_peers.cc \
@@ -192,6 +194,8 @@ LibTorrent_Test_Net_SOURCES = $(LibTorrent_Test_Common) \
 	net/test_udns_stdrr.h \
 	net/test_curl_get.cc \
 	net/test_curl_get.h \
+	net/test_throttle.cc \
+	net/test_throttle.h \
 	net/test_udns_parse.cc \
 	net/test_udns_parse.h \
 	net/test_udns_resolver.cc \
