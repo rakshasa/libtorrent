@@ -2,7 +2,6 @@
 
 #include "test/protocol/test_handshake.h"
 
-#include <arpa/inet.h>
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <string>
