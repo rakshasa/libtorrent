@@ -17,6 +17,11 @@ Delegator::delegate(PeerChunks* peerChunks, std::optional<uint32_t> affinity, ui
   std::vector<BlockTransfer*> new_transfers;
   PeerInfo* peerInfo = peerChunks->peer_info();
 
+  // Every piece being downloaded is mapped in whole. With large pieces and many peers, a new piece
+  // for each peer needs more than the memory limit, and a peer whose piece cannot be mapped is
+  // dropped. So when memory is short, finish the pieces already started before starting more.
+  bool started_first = m_slot_memory_short();
+
   // Find piece with same index as affinity. This affinity should ensure that we
   // never start another piece while the chunk this peer used to download is still
   // in progress.
@@ -42,7 +47,8 @@ Delegator::delegate(PeerChunks* peerChunks, std::optional<uint32_t> affinity, ui
         delegate_from_blocklist(new_transfers, maxPieces, itr, peerInfo);
     }
 
-    delegate_new_chunks(new_transfers, maxPieces, peerChunks);
+    if (!started_first)
+      delegate_new_chunks(new_transfers, maxPieces, peerChunks);
   }
 
   if (new_transfers.size() >= maxPieces)
@@ -58,7 +64,8 @@ Delegator::delegate(PeerChunks* peerChunks, std::optional<uint32_t> affinity, ui
   }
 
   // Create new pieces.
-  delegate_new_chunks(new_transfers, maxPieces, peerChunks);
+  if (!started_first)
+    delegate_new_chunks(new_transfers, maxPieces, peerChunks);
 
   // Find existing normal priority pieces.
   for (BlockList* itr : m_transfers) {
@@ -68,6 +75,9 @@ Delegator::delegate(PeerChunks* peerChunks, std::optional<uint32_t> affinity, ui
     if (itr->priority() == PRIORITY_NORMAL && peerChunks->bitfield()->get(itr->index()))
       delegate_from_blocklist(new_transfers, maxPieces, itr, peerInfo);
   }
+
+  if (started_first)
+    delegate_new_chunks(new_transfers, maxPieces, peerChunks);
 
   if (!m_aggressive)
     return new_transfers;
