@@ -345,19 +345,15 @@ WebSeedList::reserve(WebSeed* seed) {
   auto itr = transfer_list->find(index);
 
   if (itr == transfer_list->end()) {
-    auto* data    = file_list->data();
-    bool  is_high = data->high_priority()->has(index);
+    auto wanted = m_download->chunk_selector()->find_wanted(index);
 
-    if (offset != 0 ||
-        !seed->available.get(index) ||
-        !data->untouched_bitfield()->get(index) ||
-        (!is_high && !data->normal_priority()->has(index)))
+    if (offset != 0 || !seed->available.get(index) || wanted.index == ChunkSelector::invalid_chunk)
       return false;
 
     itr = transfer_list->insert(Piece(index, 0, file_list->chunk_index_size(index)), Delegator::block_size);
 
     (*itr)->set_by_seeder(true);
-    (*itr)->set_priority(is_high ? PRIORITY_HIGH : PRIORITY_NORMAL);
+    (*itr)->set_priority(wanted.high ? PRIORITY_HIGH : PRIORITY_NORMAL);
   }
 
   auto block      = (*itr)->begin() + offset / Delegator::block_size;
@@ -596,9 +592,9 @@ WebSeedList::finish_block(WebSeed* seed) {
   auto* file_list     = m_download->file_list();
   auto* transfer_list = m_download->delegator()->transfer_list();
 
-  uint32_t index        = seed->position / file_list->chunk_size();
-  uint32_t offset       = seed->position % file_list->chunk_size();
-  uint32_t block_index  = offset / Delegator::block_size;
+  uint32_t index       = seed->position / file_list->chunk_size();
+  uint32_t offset      = seed->position % file_list->chunk_size();
+  uint32_t block_index = offset / Delegator::block_size;
 
   auto itr = transfer_list->find(index);
 

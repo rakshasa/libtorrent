@@ -35,23 +35,20 @@ public:
   static constexpr uint32_t max_requests = 3;
   static constexpr size_t   max_buffered = 1 << 20;
 
-  static constexpr std::chrono::seconds poll_interval   = std::chrono::seconds(2);
-  static constexpr std::chrono::seconds stall_timeout   = std::chrono::seconds(30);
-  static constexpr std::chrono::seconds first_retry     = std::chrono::seconds(30);
-  static constexpr std::chrono::seconds last_retry      = std::chrono::hours(1);
+  static constexpr std::chrono::seconds poll_interval = std::chrono::seconds(2);
+  static constexpr std::chrono::seconds stall_timeout = std::chrono::seconds(30);
+  static constexpr std::chrono::seconds first_retry   = std::chrono::seconds(30);
+  static constexpr std::chrono::seconds last_retry    = std::chrono::hours(1);
 
   // The paths are the names the torrent gives its files, one per file in the file list, escaped for
   // use in an url. They are added to the urls that end with a slash.
   WebSeedList(DownloadProtocol* download, std::vector<std::string> urls, std::vector<std::string> file_paths);
   ~WebSeedList();
 
-  WebSeedList(const WebSeedList&) = delete;
-  WebSeedList& operator=(const WebSeedList&) = delete;
-
   static bool         is_supported_url(const std::string& url);
   static std::string  escape_path_component(const std::string& name);
 
-  const auto&         seeds() const { return m_seeds; }
+  const auto&         seeds() const;
   std::string         request_url(const WebSeed& seed, uint32_t file_index) const;
 
   void                start();
@@ -64,6 +61,9 @@ public:
   bool                receive_corrupt(PeerInfo* peer_info);
 
 private:
+  WebSeedList(const WebSeedList&) = delete;
+  WebSeedList& operator=(const WebSeedList&) = delete;
+
   void                update();
 
   bool                try_activate(WebSeed* seed);
@@ -104,6 +104,8 @@ private:
 
   system::SchedulerEntry m_task_update;
 };
+
+inline const auto& WebSeedList::seeds() const { return m_seeds; }
 
 } // namespace torrent::download
 
