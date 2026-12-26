@@ -27,6 +27,7 @@ namespace torrent {
 
 class choke_queue;
 class DownloadProtocol;
+class ThrottleList;
 
 class PeerConnectionBase : public Peer, public SocketStream {
 public:
@@ -47,9 +48,6 @@ public:
 
   void                initialize(DownloadProtocol* download, PeerInfo* p, int fd, Bitfield* bitfield, EncryptionInfo* encryptionInfo, ProtocolExtension* extensions);
   void                cleanup();
-
-  // The connection sends by itself without a writer, also when there is no thread for it.
-  void                create_writer();
 
   const auto&         up() const                      { return m_up; }
   const auto&         down() const                    { return m_down; }
@@ -115,8 +113,17 @@ protected:
   static constexpr uint32_t max_block_bytes_ahead   = 1 << 20;
   static constexpr uint32_t max_quota_ahead         = 64 << 10;
 
+  // The main thread sends to the peers without help up to about what a gigabit line carries. Below
+  // that a writer costs more in wakeups than it saves, and with a slow disk it is no faster.
+  static constexpr uint32_t min_rate_for_writer     = 128 << 20;
+
   auto&               down_mutable();
 
+  // The connection sends by itself without a writer, also when there is no thread for it. One is
+  // only created between two messages, and kept until the connection is closed.
+  static bool         is_writer_worthwhile(const ThrottleList* throttle);
+  bool                should_create_writer() const;
+  void                create_writer();
   void                cleanup_writer();
 
   PeerWriter::Report  take_writer_report();

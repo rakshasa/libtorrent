@@ -336,6 +336,36 @@ PeerConnectionBase::receive_download_choke(bool choke) {
   return true;
 }
 
+// With a limit it is the writer that shares the quota evenly between the connections.
+bool
+PeerConnectionBase::is_writer_worthwhile(const ThrottleList* throttle) {
+  if (throttle->is_enabled())
+    return true;
+
+  return throttle->rate_slow()->rate() >= min_rate_for_writer;
+}
+
+bool
+PeerConnectionBase::should_create_writer() const {
+  if (m_writer != nullptr)
+    return false;
+
+  if (m_download->info()->is_meta_download())
+    return false;
+
+  if (m_up.protocol->get_state() != ProtocolWrite::IDLE)
+    return false;
+
+  // What is in the buffer might have been encrypted already.
+  if (m_up.protocol->buffer()->remaining() != 0)
+    return false;
+
+  if (m_peer_chunks.upload_queue()->empty())
+    return false;
+
+  return is_writer_worthwhile(m_up.protocol->throttle());
+}
+
 void
 PeerConnectionBase::create_writer() {
   auto writer = std::make_shared<PeerWriter>(file_descriptor(), m_encryption, [this]() {
@@ -346,6 +376,7 @@ PeerConnectionBase::create_writer() {
     return;
 
   m_writer = std::move(writer);
+  m_encrypt_buffer = nullptr;
 
   this_thread::poll()->remove_write(this);
   insert_write();

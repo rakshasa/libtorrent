@@ -267,10 +267,6 @@ HandshakeManager::receive_succeeded(Handshake* ptr) {
   manager->client_list()->retrieve_id(&peer_info->mutable_client_info(), peer_info->id());
   pcb->peer_chunks()->set_have_timer(handshake->initialized_time());
 
-  // The pool might open sockets, so not while transferring the event.
-  if (!download->info()->is_meta_download())
-    pcb->create_writer();
-
   LT_LOG_SA(peer_info->socket_address(), "handshake success: type:%s id:%s", peer_type, hash_str.c_str());
 
   if (handshake->unread_size() != 0) {

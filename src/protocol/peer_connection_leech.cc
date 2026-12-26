@@ -746,6 +746,13 @@ PeerConnection<type>::event_write() {
       switch (m_up.protocol->get_state()) {
       case ProtocolWrite::IDLE:
 
+        if (should_create_writer()) {
+          create_writer();
+
+          if (m_writer != nullptr)
+            return;
+        }
+
         fill_write_buffer();
 
         if (m_up.protocol->buffer()->remaining() == 0) {

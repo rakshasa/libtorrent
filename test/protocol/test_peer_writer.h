@@ -26,6 +26,7 @@ class TestPeerWriter : public TestFixtureWithMainThread {
   CPPUNIT_TEST(test_stop_returns_blocks);
   CPPUNIT_TEST(test_peer_closes);
   CPPUNIT_TEST(test_many_writers);
+  CPPUNIT_TEST(test_worthwhile);
 
   CPPUNIT_TEST_SUITE_END();
 
@@ -48,6 +49,7 @@ public:
   void test_stop_returns_blocks();
   void test_peer_closes();
   void test_many_writers();
+  void test_worthwhile();
 
 private:
   struct Connection;
