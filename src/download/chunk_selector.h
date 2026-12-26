@@ -52,6 +52,9 @@ public:
 
   find_result         find(PeerChunks* pc);
 
+  // The chunk with its priority if it is wanted and not requested yet, else 'invalid_chunk'.
+  find_result         find_wanted(uint32_t index) const;
+
   // Call this to set the index as being downloaded, finished etc,
   // thus ignored. Propably should find a better name for this.
   void                using_index(uint32_t index);

@@ -126,6 +126,20 @@ ChunkSelector::find(PeerChunks* pc) {
   return {entry.index, entry.high_priority};
 }
 
+ChunkSelector::find_result
+ChunkSelector::find_wanted(uint32_t index) const {
+  if (!m_data->untouched_bitfield()->get(index))
+    return {invalid_chunk, false};
+
+  if (m_data->high_priority()->has(index))
+    return {index, true};
+
+  if (m_data->normal_priority()->has(index))
+    return {index, false};
+
+  return {invalid_chunk, false};
+}
+
 void
 ChunkSelector::using_index(uint32_t index) {
   if (index >= size())
@@ -167,17 +181,13 @@ ChunkSelector::not_using_index(uint32_t index) {
 // start downloading.
 bool
 ChunkSelector::received_have_chunk(PeerChunks* pc, uint32_t index) {
-  if (!m_data->untouched_bitfield()->get(index))
-    return false;
+  auto wanted = find_wanted(index);
 
-  bool has_high = m_data->high_priority()->has(index);
-
-  // Also check if the peer only has high-priority chunks.
-  if (!has_high && !m_data->normal_priority()->has(index))
+  if (wanted.index == invalid_chunk)
     return false;
 
   if (pc->download_cache()->is_enabled())
-    pc->download_cache()->insert(m_statistics->rarity(index), index, has_high);
+    pc->download_cache()->insert(m_statistics->rarity(index), index, wanted.high);
 
   return true;
 }

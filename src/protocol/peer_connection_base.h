@@ -110,6 +110,17 @@ protected:
   void                read_request_piece(const Piece& p);
   void                read_cancel_piece(const Piece& p);
 
+  // Throws if the peer sent a fast extension message without having announced the extension.
+  void                require_fast_support() const;
+
+  void                read_allowed_fast(uint32_t index);
+  void                read_rejected_request(const Piece& piece);
+
+  // A peer with the fast extension gets an answer to every request, the piece or a reject.
+  void                reject_request(const Piece& piece);
+  void                reject_upload_queue();
+  void                write_rejected_requests();
+
   void                write_prepare_piece();
   void                write_prepare_extension(int type, const DataBuffer& message);
 
@@ -135,6 +146,7 @@ protected:
   void                up_chunk_release();
 
   bool                should_request();
+  bool                should_request_allowed_fast();
   bool                try_request_pieces();
 
   bool                send_pex_message();

@@ -608,14 +608,16 @@ Handshake::read_peer() {
   // we're sending it (if it can't be sent in one write() call).
   m_initialized_time = this_thread::cached_time();
 
-  // The download is just starting so we're not sending any
-  // bitfield. Pretend we wrote it already.
-  if (m_download->file_list()->bitfield()->is_all_unset() || m_download->initial_seeding() != NULL) {
-    m_writePos = m_download->file_list()->bitfield()->size_bytes();
-    m_writeBuffer.write_32(0);
+  if (m_download->file_list()->bitfield()->is_all_unset() || m_download->initial_seeding() != nullptr) {
+    // The download is just starting, or initial seeding announces its
+    // pieces one by one, so we're not sending any bitfield.
+    if (m_peerInfo->supports_fast())
+      prepare_have_all_or_none(false);
+    else
+      prepare_keepalive();
 
-    if (m_encryption.info()->is_encrypted())
-      m_encryption.info()->encrypt(m_writeBuffer.end() - 4, 4);
+  } else if (m_download->file_list()->bitfield()->is_all_set() && m_peerInfo->supports_fast()) {
+    prepare_have_all_or_none(true);
 
   } else {
     prepare_bitfield();
@@ -644,6 +646,24 @@ Handshake::read_bitfield() {
   }
 
   return m_readPos == m_bitfield.size_bytes();
+}
+
+// The fast extension's HAVE_ALL and HAVE_NONE take the place of the bitfield.
+void
+Handshake::read_have_all_or_none() {
+  if (!m_bitfield.empty() || m_readBuffer.read_32() != 1)
+    throw handshake_error(handshake_failed, e_handshake_invalid_value);
+
+  m_bitfield.set_size_bits(m_download->file_list()->bitfield()->size_bits());
+  m_bitfield.allocate();
+
+  if (m_readBuffer.read_8() == protocol_have_all)
+    m_bitfield.set_all();
+  else
+    m_bitfield.unset_all();
+
+  // All of the bitfield is known, so read_bitfield() has nothing left to read.
+  m_readPos = m_bitfield.size_bytes();
 }
 
 bool
@@ -905,6 +925,11 @@ restart:
 
         m_state = READ_BITFIELD;
 
+      } else if (m_peerInfo->supports_fast() &&
+                 (m_readBuffer.peek_8_at(4) == protocol_have_all || m_readBuffer.peek_8_at(4) == protocol_have_none)) {
+        read_have_all_or_none();
+        m_state = READ_BITFIELD;
+
       } else if (m_readBuffer.peek_8_at(4) == protocol_extension && m_extensions->is_initial_handshake()) {
         m_readPos = 0;
         m_state = READ_EXT;
@@ -1149,6 +1174,9 @@ Handshake::prepare_handshake() {
   // Supports extension protocol.
   *(m_writeBuffer.end()+5) |= 0x10;
 
+  // Supports the fast extension.
+  *(m_writeBuffer.end()+7) |= 0x04;
+
   // Send PORT message.
   if (runtime::network_manager()->is_dht_active())
     *(m_writeBuffer.end()+7) |= 0x01;
@@ -1205,6 +1233,29 @@ Handshake::prepare_bitfield() {
     m_encryption.info()->encrypt(m_writeBuffer.end() - 5, 5);
 
   m_writePos = 0;
+}
+
+void
+Handshake::prepare_have_all_or_none(bool have_all) {
+  m_writeBuffer.write_32(1);
+  m_writeBuffer.write_8(have_all ? protocol_have_all : protocol_have_none);
+
+  if (m_encryption.info()->is_encrypted())
+    m_encryption.info()->encrypt(m_writeBuffer.end() - 5, 5);
+
+  // Pretend we wrote the bitfield already.
+  m_writePos = m_download->file_list()->bitfield()->size_bytes();
+}
+
+void
+Handshake::prepare_keepalive() {
+  m_writeBuffer.write_32(0);
+
+  if (m_encryption.info()->is_encrypted())
+    m_encryption.info()->encrypt(m_writeBuffer.end() - 4, 4);
+
+  // Pretend we wrote the bitfield already.
+  m_writePos = m_download->file_list()->bitfield()->size_bytes();
 }
 
 void
