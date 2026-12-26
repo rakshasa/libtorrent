@@ -99,6 +99,7 @@ struct download_with_peer {
     download.delegator()->slot_chunk_find() = [](auto*) { return torrent::ChunkSelector::find_result{0, false}; };
     download.delegator()->slot_chunk_size() = [](uint32_t) { return chunk_size; };
     download.delegator()->slot_chunk_find_wanted() = [](uint32_t index) { return torrent::ChunkSelector::find_result{index, false}; };
+    download.delegator()->slot_memory_short() = [] { return false; };
 
     download.delegator()->transfer_list()->slot_queued()   = [](uint32_t) {};
     download.delegator()->transfer_list()->slot_canceled() = [](uint32_t) {};
