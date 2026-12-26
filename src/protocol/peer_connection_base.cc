@@ -148,7 +148,7 @@ PeerConnectionBase::cleanup() {
   down_chunk_release();
 
   m_download->info()->set_upload_unchoked(m_download->info()->upload_unchoked() - !m_up.is_choked());
-  m_download->info()->set_download_unchoked(m_download->info()->download_unchoked() - m_down.is_local_unchoked());
+  m_download->info()->set_download_unchoked(m_download->info()->download_unchoked() - m_down.is_unchoked_local());
 
   m_download->choke_group()->up_queue()->disconnected(this, &m_up.choke);
   m_download->choke_group()->down_queue()->disconnected(this, &m_down.choke);
@@ -227,7 +227,7 @@ PeerConnectionBase::receive_upload_choke(bool choke) {
 
 bool
 PeerConnectionBase::receive_download_choke(bool choke) {
-  if (choke != m_down.is_local_unchoked())
+  if (choke != m_down.is_unchoked_local())
     throw internal_error("PeerConnectionBase::receive_download_choke(...) already set to the same state.");
 
   write_insert_poll_safe();
@@ -287,7 +287,7 @@ PeerConnectionBase::receive_download_choke(bool choke) {
     m_down.schedule_request();
     m_down.clear_interest_withheld();
 
-    if (!m_down.is_interested()) {
+    if (m_down.is_uninterested()) {
       // We were marked as not interested by the cycling choke and
       // kept in the queue, thus the peer should have some pieces of
       // interest.
@@ -469,7 +469,7 @@ PeerConnectionBase::down_chunk_finished() {
 
   // If we were choked by choke_manager but still had queued pieces,
   // then we might still be in the throttle.
-  if (!m_down.is_local_unchoked() && request_list()->queued_empty())
+  if (m_down.is_choked_local() && request_list()->queued_empty())
     m_down.protocol->throttle()->erase(m_peer_chunks.download_throttle());
 
   write_insert_poll_safe();
@@ -886,7 +886,7 @@ PeerConnectionBase::read_rejected_request(const Piece& piece) {
 
   down_chunk_release();
 
-  if (!m_down.is_local_unchoked())
+  if (m_down.is_choked_local())
     m_down.protocol->throttle()->erase(m_peer_chunks.download_throttle());
 }
 
@@ -971,7 +971,7 @@ PeerConnectionBase::write_prepare_extension(int type, const DataBuffer& message)
 // from high stall counts when we are doing decent speeds.
 bool
 PeerConnectionBase::should_request() {
-  if (!m_down.is_local_unchoked() || !m_down.is_interested() || m_down.is_choked())
+  if (m_down.is_choked_local() || m_down.is_uninterested() || m_down.is_choked())
     // || m_down.protocol->get_state() == ProtocolRead::READ_SKIP_PIECE)
     return false;
 
