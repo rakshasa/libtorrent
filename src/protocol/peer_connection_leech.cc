@@ -229,7 +229,7 @@ PeerConnection<type>::read_message() {
 
     // Some peers unchoke us even though we're not interested, so we
     // need to ensure it doesn't get added to the queue.
-    if (!m_down.is_interested())
+    if (m_down.is_uninterested())
       return true;
 
     request_list()->unchoked();
@@ -663,7 +663,7 @@ PeerConnection<type>::fill_write_buffer() {
   }
 
   if (!send_pending_extension() &&
-      !m_up.is_choked() &&
+      m_up.is_unchoked() &&
       !m_peer_chunks.upload_queue()->empty() &&
       m_up.protocol->can_write_piece() &&
       (type != download::Download::CONNECTION_INITIAL_SEED || should_upload())) {
@@ -799,7 +799,7 @@ PeerConnection<type>::read_have_chunk(uint32_t index) {
   if (!m_download->chunk_selector()->received_have_chunk(&m_peer_chunks, index))
     return;
 
-  if (!m_down.is_interested()) {
+  if (m_down.is_uninterested()) {
     m_down.mark_interested_and_schedule_if_changed();
 
     // Keep an unchoked peer in the choke manager queue.
