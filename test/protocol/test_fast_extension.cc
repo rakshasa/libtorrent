@@ -10,6 +10,7 @@
 #include <unistd.h>
 #include <vector>
 
+#include "data/chunk_list.h"
 #include "data/chunk_manager.h"
 #include "download/chunk_selector.h"
 #include "download/download_context.h"
