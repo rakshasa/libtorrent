@@ -16,6 +16,7 @@
 #include "torrent/utils/log.h"
 #include "torrent/utils/option_strings.h"
 #include "tracker/thread_tracker.h"
+#include "tracker/tracker_controller.h"
 #include "tracker/tracker_dht.h"
 #include "tracker/tracker_http.h"
 #include "tracker/tracker_udp.h"
@@ -42,6 +43,31 @@ TrackerList::~TrackerList() {
 void
 TrackerList::register_events(download::DownloadContext* context) {
   context->do_cleanup.emplace_back([this] { clear(); });
+  context->do_cleanup.emplace_back([this] {
+      if (!m_controller.is_valid())
+        return;
+
+      m_controller.close();
+      tracker_thread::manager()->remove_controller(m_controller);
+      m_controller.get_shared().reset();
+    });
+}
+
+TrackerController*
+TrackerList::initialize_controller(download::DownloadContext* context, FileList* file_list) {
+  auto controller = std::make_shared<TrackerController>(this, context, m_info, file_list);
+
+  m_slot_success          = [controller](const auto& t, auto al)         { return controller->receive_success(t, al); };
+  m_slot_failed           = [controller](const auto& t, const auto& str) { controller->receive_failure(t, str); };
+  m_slot_scrape_success   = [controller](const auto& t)                  { controller->receive_scrape(t); };
+  m_slot_new_peers        = [controller](auto al)                        { return controller->receive_new_peers(al); };
+  m_slot_tracker_enabled  = [controller](const auto& t)                  { controller->receive_tracker_enabled(t); };
+  m_slot_tracker_disabled = [controller](const auto& t)                  { controller->receive_tracker_disabled(t); };
+
+  auto* result = controller.get();
+
+  m_controller = tracker_thread::manager()->add_controller(m_info, std::move(controller));
+  return result;
 }
 
 bool

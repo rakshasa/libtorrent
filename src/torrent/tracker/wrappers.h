@@ -68,6 +68,7 @@ protected:
   friend class torrent::download::Download;
   friend class torrent::DownloadProtocol;
   friend class torrent::download::DownloadCore;
+  friend class torrent::TrackerList;
   friend class Manager;
 
   TrackerController*       get()        { return m_ptr.get(); }

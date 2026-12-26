@@ -9,6 +9,7 @@
 #include <memory>
 #include <vector>
 #include <torrent/tracker/tracker.h>
+#include <torrent/tracker/wrappers.h>
 
 struct TestTrackerListWrapper;
 
@@ -51,7 +52,9 @@ public:
   TrackerList();
   ~TrackerList();
 
-  void                register_events(download::DownloadContext* context);
+  void                              register_events(download::DownloadContext* context);
+  TrackerController*                initialize_controller(download::DownloadContext* context, FileList* file_list);
+  tracker::TrackerControllerWrapper controller() const;
 
   bool                has_active() const;
   bool                has_active_not_dht() const;
@@ -141,8 +144,14 @@ private:
   std::function<void(tracker::Tracker)>                     m_slot_tracker_enabled;
   std::function<void(tracker::Tracker)>                     m_slot_tracker_disabled;
 
-  std::shared_ptr<void> m_lifetime_keeper;
+  std::shared_ptr<void>             m_lifetime_keeper;
+  tracker::TrackerControllerWrapper m_controller;
 };
+
+inline tracker::TrackerControllerWrapper
+TrackerList::controller() const {
+  return m_controller;
+}
 
 } // namespace torrent
 

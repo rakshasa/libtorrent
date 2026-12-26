@@ -55,7 +55,7 @@ public:
   class choke_group*       choke_group()                           { return m_choke_group; }
   void                     set_choke_group(class choke_group* grp) { m_choke_group = grp; }
 
-  tracker::TrackerControllerWrapper tracker_controller()           { return m_tracker_controller; }
+  tracker::TrackerControllerWrapper tracker_controller();
   TrackerList*                      tracker_list();
 
   DownloadInfo*       info();
@@ -125,7 +125,6 @@ private:
 
   std::unique_ptr<DownloadInfo> m_info;
 
-  tracker::TrackerControllerWrapper m_tracker_controller;
   std::unique_ptr<TrackerList>      m_tracker_list;
 
   class choke_group*  m_choke_group{};
