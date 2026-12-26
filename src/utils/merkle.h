@@ -25,10 +25,10 @@ const Sha256Digest& merkle_padding(uint32_t layer);
 // Calculates a root from the nodes of one layer, added from left to right, without keeping the whole tree.
 class MerkleRoot {
 public:
-  explicit MerkleRoot(uint32_t layer = 0) : m_layer(layer) {}
+  explicit MerkleRoot(uint32_t layer = 0);
 
-  void                clear()                              { m_size = 0; }
-  uint64_t            size() const                         { return m_size; }
+  void                clear();
+  uint64_t            size() const;
 
   void                insert(Sha256Digest node);
 
@@ -37,7 +37,7 @@ public:
 
 private:
   uint32_t            m_layer;
-  uint64_t            m_size{0};
+  uint64_t            m_size{};
 
   // One finished subtree for each bit set in 'm_size'.
   std::array<Sha256Digest, merkle_max_layers> m_subtrees;
@@ -46,7 +46,7 @@ private:
 // Calculates a root from the data of a file, or of a part of it that starts at a multiple of the tree's size.
 class MerkleHash {
 public:
-  explicit MerkleHash(uint32_t height) : m_height(height) {}
+  explicit MerkleHash(uint32_t height);
 
   void                init();
   void                update(const void* data, uint32_t length);
@@ -56,9 +56,16 @@ private:
   uint32_t            m_height;
 
   Sha256              m_block;
-  uint32_t            m_block_position{0};
+  uint32_t            m_block_position{};
   MerkleRoot          m_root;
 };
+
+inline MerkleRoot::MerkleRoot(uint32_t layer) : m_layer(layer) {}
+
+inline void     MerkleRoot::clear()      { m_size = 0; }
+inline uint64_t MerkleRoot::size() const { return m_size; }
+
+inline MerkleHash::MerkleHash(uint32_t height) : m_height(height) {}
 
 } // namespace torrent
 

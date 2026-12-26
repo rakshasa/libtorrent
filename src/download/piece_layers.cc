@@ -159,7 +159,10 @@ const Sha256Digest&
 PieceLayers::File::node(uint32_t layer, uint64_t index) const {
   const auto& nodes = layers.at(layer);
 
-  return index < nodes.size() ? nodes[index] : merkle_padding(chunk_height + layer);
+  if (index >= nodes.size())
+    return merkle_padding(chunk_height + layer);
+
+  return nodes[index];
 }
 
 const PieceLayers::File&

@@ -9,7 +9,10 @@ namespace torrent {
 
 uint32_t
 merkle_height(uint64_t count) {
-  return count <= 1 ? 0 : std::bit_width(count - 1);
+  if (count <= 1)
+    return 0;
+
+  return std::bit_width(count - 1);
 }
 
 Sha256Digest
@@ -39,7 +42,7 @@ merkle_padding(uint32_t layer) {
 
 void
 MerkleRoot::insert(Sha256Digest node) {
-  uint32_t height = 0;
+  uint32_t height{};
 
   for (; (m_size >> height) & 1; height++)
     node = merkle_parent(m_subtrees.at(height), node);
@@ -78,7 +81,7 @@ MerkleHash::init() {
 
 void
 MerkleHash::update(const void* data, uint32_t length) {
-  auto position = static_cast<const char*>(data);
+  auto* position = static_cast<const char*>(data);
 
   while (length != 0) {
     uint32_t size = std::min(length, merkle_block_size - m_block_position);

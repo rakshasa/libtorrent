@@ -148,7 +148,10 @@ uint32_t
 LayerRequests::answer_size(const HashRequest& request) {
   uint32_t height = merkle_height(request.length);
 
-  return request.length + (request.proof_layers >= height ? request.proof_layers - height + 1 : 0);
+  if (request.proof_layers < height)
+    return request.length;
+
+  return request.length + request.proof_layers - height + 1;
 }
 
 std::vector<LayerRequests::Run>::iterator

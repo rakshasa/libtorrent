@@ -169,33 +169,14 @@ FileList::chunk_index_size(uint32_t index) const {
 uint32_t
 FileList::chunk_request_size(uint32_t index, uint32_t block_size) const {
   uint32_t size = chunk_index_size(index);
+  auto     itr  = m_padding_chunks.find(index);
 
-  if (!m_padding_chunks.contains(index))
+  if (itr == m_padding_chunks.end())
     return size;
 
-  uint64_t position = chunk_index_position(index);
-  uint64_t data_end = position + size;
+  uint32_t blocks = (itr->second + block_size - 1) / block_size;
 
-  auto itr = std::partition_point(begin(), end(), [data_end](const auto& file) { return file->offset() < data_end; });
-
-  while (itr != begin()) {
-    --itr;
-
-    if ((*itr)->size_bytes() == 0)
-      continue;
-
-    if (!(*itr)->is_padding())
-      break;
-
-    data_end = (*itr)->offset();
-  }
-
-  if (data_end <= position)
-    return size;
-
-  uint64_t blocks = (std::min<uint64_t>(data_end - position, size) + block_size - 1) / block_size;
-
-  return std::min<uint64_t>(blocks * block_size, size);
+  return std::min(blocks * block_size, size);
 }
 
 void
@@ -359,9 +340,32 @@ void
 FileList::update_padding_chunks() {
   m_padding_chunks.clear();
 
+  uint64_t data_end{};
+  uint32_t last_index{Piece::invalid_index};
+
   for (const auto& file : *this) {
-    if (file->is_padding() && file->size_bytes() != 0)
-      m_padding_chunks.insert(m_padding_chunks.end(), file->offset() / m_chunk_size);
+    if (file->size_bytes() == 0)
+      continue;
+
+    if (file->is_padding()) {
+      uint32_t index = data_end / m_chunk_size;
+
+      // Either already added, or the data ends together with its chunk.
+      if (index == last_index || data_end % m_chunk_size == 0)
+        continue;
+
+      m_padding_chunks.emplace_hint(m_padding_chunks.end(), index, data_end % m_chunk_size);
+      last_index = index;
+      continue;
+    }
+
+    // Offsets only increase, so this can only be more data in the last chunk that was added.
+    if (file->offset() / m_chunk_size == last_index) {
+      m_padding_chunks.erase(std::prev(m_padding_chunks.end()));
+      last_index = Piece::invalid_index;
+    }
+
+    data_end = file->offset() + file->size_bytes();
   }
 }
 

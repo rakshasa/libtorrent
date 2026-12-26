@@ -1530,7 +1530,10 @@ test_torrent::test_v2_download_missing_layer() {
       std::array<char, 1024> buffer;
       auto length = ::read(fds[1], buffer.data(), buffer.size());
 
-      return length > 0 ? std::string(buffer.data(), length) : std::string();
+      if (length <= 0)
+        return std::string();
+
+      return std::string(buffer.data(), length);
     };
   auto send = [&](const std::string& data) {
       CPPUNIT_ASSERT_EQUAL(static_cast<ssize_t>(data.size()), ::write(fds[1], data.data(), data.size()));
