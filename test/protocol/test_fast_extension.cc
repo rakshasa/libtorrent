@@ -23,11 +23,14 @@
 #include "protocol/peer_writer.h"
 #include "protocol/protocol_base.h"
 #include "test/helpers/network.h"
+#include "test/helpers/test_utils.h"
 #include "torrent/data/block_list.h"
 #include "torrent/download/choke_group.h"
 #include "torrent/download/choke_queue.h"
 #include "torrent/exceptions.h"
 #include "torrent/peer/peer_info.h"
+#include "torrent/runtime/socket_manager.h"
+#include "torrent/system/thread_pool.h"
 
 CPPUNIT_TEST_SUITE_REGISTRATION(test_fast_extension);
 
@@ -211,20 +214,26 @@ private:
   torrent::ThrottleList m_throttle;
 };
 
-// A writer whose thread runs only when the test says so.
+// A writer that sends nothing until the test adds it to a pool.
 class stalled_writer : public torrent::PeerWriter {
 public:
   stalled_writer(int fd, const torrent::EncryptionInfo& encryption) : PeerWriter(::dup(fd), encryption, [] {}) {}
+  ~stalled_writer() override { close_socket(); }
 
-  ~stalled_writer() override {
-    if (is_polling())
-      torrent::this_thread::poll()->remove_and_close(this);
+protected:
+  void event_removed() override {
+    torrent::this_thread::poll()->remove_and_close(this);
+    close_socket();
+  }
+
+private:
+  void close_socket() {
+    if (!is_open())
+      return;
 
     ::close(file_descriptor());
     reset_file_descriptor();
   }
-
-  using PeerWriter::event_woken;
 };
 
 class leech_connection : public torrent::PeerConnection<torrent::download::Download::CONNECTION_LEECH> {
@@ -657,14 +666,27 @@ test_fast_extension::test_blocks_of_writer_are_rejected() {
   connection.choke_upload(false);
   connection.event_write();
   connection.event_write();
-  writer->event_woken();
 
   auto rejects =
     piece_message(ProtocolBase::REJECT_REQUEST, queued) +
     piece_message(ProtocolBase::REJECT_REQUEST, first) +
     piece_message(ProtocolBase::REJECT_REQUEST, second);
 
-  CPPUNIT_ASSERT(rig.peer_receives() == choke + rejects + unchoke);
+  auto expected = choke + rejects + unchoke;
+  auto received = std::string();
+
+  torrent::runtime::socket_manager()->set_max_size_and_adjust(1024);
+
+  torrent::system::ThreadPool pool("test-write", 1);
+  CPPUNIT_ASSERT(pool.add_event(writer));
+
+  auto is_received = wait_for_true([&] { received += rig.peer_receives(); return received.size() >= expected.size(); });
+
+  pool.remove_event(writer);
+  pool.stop_threads();
+
+  CPPUNIT_ASSERT(is_received);
+  CPPUNIT_ASSERT(received == expected);
   CPPUNIT_ASSERT(connection.peer_chunks()->reject_queue()->empty());
 }
 
