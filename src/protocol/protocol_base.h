@@ -29,6 +29,12 @@ public:
     CANCEL,
     PORT, // = 9
 
+    SUGGEST_PIECE = 13, // The fast extension, BEP 6
+    HAVE_ALL,
+    HAVE_NONE,
+    REJECT_REQUEST,
+    ALLOWED_FAST, // = 17
+
     EXTENSION_PROTOCOL = 20,
 
     HASH_REQUEST = 21,
@@ -81,6 +87,7 @@ public:
   void                write_cancel(const Piece& p);
   void                write_piece(const Piece& p);
   void                write_port(uint16_t port);
+  void                write_reject_request(const Piece& piece);
   void                write_extension(uint8_t id, uint32_t length);
 
   // The hashes of a HASHES message are not written, only counted in its length.
@@ -100,6 +107,10 @@ public:
   static constexpr size_type sizeof_piece_body   = 8;
   static constexpr size_type sizeof_port         = 7;
   static constexpr size_type sizeof_port_body    = 2;
+  static constexpr size_type sizeof_reject_request      = 17;
+  static constexpr size_type sizeof_reject_request_body = 12;
+  static constexpr size_type sizeof_suggest_piece_body  = 4;
+  static constexpr size_type sizeof_allowed_fast_body   = 4;
   static constexpr size_type sizeof_extension    = 6;
   static constexpr size_type sizeof_extension_body=1;
   static constexpr size_type sizeof_hash_request = 53;
@@ -114,6 +125,7 @@ public:
   bool                can_write_cancel() const                { return m_buffer.reserved_left() >= sizeof_cancel; }
   bool                can_write_piece() const                 { return m_buffer.reserved_left() >= sizeof_piece; }
   bool                can_write_port() const                  { return m_buffer.reserved_left() >= sizeof_port; }
+  bool                can_write_reject_request() const        { return m_buffer.reserved_left() >= sizeof_reject_request; }
   bool                can_write_extension() const             { return m_buffer.reserved_left() >= sizeof_extension; }
   bool                can_write_hash_message() const          { return m_buffer.reserved_left() >= sizeof_hash_request; }
 
@@ -124,6 +136,9 @@ public:
   bool                can_read_cancel_body() const            { return m_buffer.remaining() >= sizeof_request_body; }
   bool                can_read_piece_body() const             { return m_buffer.remaining() >= sizeof_piece_body; }
   bool                can_read_port_body() const              { return m_buffer.remaining() >= sizeof_port_body; }
+  bool                can_read_reject_request_body() const    { return m_buffer.remaining() >= sizeof_reject_request_body; }
+  bool                can_read_suggest_piece_body() const     { return m_buffer.remaining() >= sizeof_suggest_piece_body; }
+  bool                can_read_allowed_fast_body() const      { return m_buffer.remaining() >= sizeof_allowed_fast_body; }
   bool                can_read_extension_body() const         { return m_buffer.remaining() >= sizeof_extension_body; }
   bool                can_read_hash_request_body() const      { return m_buffer.remaining() >= sizeof_hash_request_body; }
 
@@ -227,6 +242,15 @@ ProtocolBase::write_port(uint16_t port) {
   m_buffer.write_32(3);
   write_command(PORT);
   m_buffer.write_16(port);
+}
+
+inline void
+ProtocolBase::write_reject_request(const Piece& piece) {
+  m_buffer.write_32(13);
+  write_command(REJECT_REQUEST);
+  m_buffer.write_32(piece.index());
+  m_buffer.write_32(piece.offset());
+  m_buffer.write_32(piece.length());
 }
 
 inline void

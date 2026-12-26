@@ -50,7 +50,7 @@ public:
   struct entry { uint64_t size; bool padding; };
 
   void set_files(const std::vector<entry>& entries, uint32_t chunk_size) {
-    uint64_t total = 0;
+    uint64_t total{};
 
     for (const auto& e : entries)
       total += e.size;

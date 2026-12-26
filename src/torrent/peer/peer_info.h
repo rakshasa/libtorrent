@@ -69,6 +69,7 @@ public:
 
   bool                supports_dht() const                  { return m_options[7] & 0x01; }
   bool                supports_extensions() const           { return m_options[5] & 0x10; }
+  bool                supports_fast() const                 { return m_options[7] & 0x04; }
 
   //
   // Internal to libTorrent:
@@ -104,7 +105,7 @@ private:
 
   ClientInfo          m_clientInfo;
 
-  char                m_options[8];
+  char                m_options[8]{};
 
   uint32_t            m_failedCounter{0};
   uint32_t            m_transferCounter{0};

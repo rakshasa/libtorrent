@@ -57,7 +57,7 @@ HashQueue::push_back(ChunkHandle handle, HashQueueNode::id_type id, slot_done_ty
   if (!handle.is_loaded())
     throw internal_error("HashQueue::add(...) received an invalid chunk");
 
-  auto hash_chunk = new HashChunk(handle, std::move(hash));
+  auto* hash_chunk = new HashChunk(handle, std::move(hash));
 
   base_type::push_back(HashQueueNode(id, hash_chunk, std::move(d)));
 

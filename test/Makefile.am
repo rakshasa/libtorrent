@@ -33,6 +33,8 @@ LibTorrent_Test_Common = \
 	main.cc \
 	helpers/expect_fd.h \
 	helpers/expect_utils.h \
+	helpers/loopback_http_server.cc \
+	helpers/loopback_http_server.h \
 	helpers/mock_compare.h \
 	helpers/mock_function.cc \
 	helpers/mock_function.h \
@@ -66,6 +68,8 @@ LibTorrent_Test_Protocol_SOURCES = $(LibTorrent_Test_Common) \
 	protocol/test_upload_slot_rotation.h \
 	protocol/test_extensions.cc \
 	protocol/test_extensions.h \
+	protocol/test_fast_extension.cc \
+	protocol/test_fast_extension.h \
 	protocol/test_hash_requests.cc \
 	protocol/test_hash_requests.h \
 	protocol/test_pex_added6.cc \
@@ -192,6 +196,8 @@ LibTorrent_Test_Net_SOURCES = $(LibTorrent_Test_Common) \
 	net/test_udns_stdrr.h \
 	net/test_curl_get.cc \
 	net/test_curl_get.h \
+	net/test_throttle.cc \
+	net/test_throttle.h \
 	net/test_udns_parse.cc \
 	net/test_udns_parse.h \
 	net/test_udns_resolver.cc \
