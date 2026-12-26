@@ -373,3 +373,68 @@ TestRequestList::test_choke_unchoke_transfer() {
 
   CLEAR_TRANSFERS();
 }
+
+void
+TestRequestList::test_rejected_requests() {
+  SETUP_ALL_WITH_3(basic);
+
+  CPPUNIT_ASSERT_EQUAL(uint32_t{3}, peer_info->transfer_counter());
+
+  const torrent::Piece rejected_piece = *piece_2;
+
+  CPPUNIT_ASSERT(request_list->rejected(rejected_piece));
+  VERIFY_QUEUE_SIZES(2, 0, 0, 0);
+  CPPUNIT_ASSERT_EQUAL(uint32_t{2}, peer_info->transfer_counter());
+
+  // The block waits for nobody, so any peer can be asked for it.
+  auto* block_list = *delegator->transfer_list()->find(rejected_piece.index());
+  CPPUNIT_ASSERT(block_list->begin()->is_stalled());
+
+  // Neither a second reject nor one for a piece never requested changes anything.
+  CPPUNIT_ASSERT(!request_list->rejected(rejected_piece));
+  CPPUNIT_ASSERT(!request_list->rejected(torrent::Piece(piece_1->index(), 1 << 14, 1 << 10)));
+  VERIFY_QUEUE_SIZES(2, 0, 0, 0);
+
+  CPPUNIT_ASSERT(request_list->downloading(*piece_1));
+  request_list->skipped();
+  CPPUNIT_ASSERT(request_list->downloading(*piece_3));
+  request_list->skipped();
+
+  CLEAR_TRANSFERS();
+}
+
+void
+TestRequestList::test_rejected_unordered_request() {
+  SETUP_ALL_WITH_3(basic);
+
+  CPPUNIT_ASSERT(request_list->downloading(*piece_3));
+  request_list->skipped();
+  VERIFY_QUEUE_SIZES(0, 2, 0, 0);
+
+  CPPUNIT_ASSERT(request_list->rejected(*piece_1));
+  VERIFY_QUEUE_SIZES(0, 1, 0, 0);
+
+  // The timer drops the one that is left.
+  test_main_thread->test_set_cached_time(61s);
+  test_main_thread->test_process_events_without_cached_time();
+  VERIFY_QUEUE_SIZES(0, 0, 0, 0);
+
+  CLEAR_TRANSFERS();
+}
+
+void
+TestRequestList::test_rejected_after_choke() {
+  SETUP_ALL_WITH_3(basic);
+
+  request_list->choked();
+  VERIFY_QUEUE_SIZES(0, 0, 0, 3);
+
+  // No need to wait for the six seconds of the choked queue.
+  CPPUNIT_ASSERT(request_list->rejected(*piece_1));
+  CPPUNIT_ASSERT(request_list->rejected(*piece_2));
+  CPPUNIT_ASSERT(request_list->rejected(*piece_3));
+  VERIFY_QUEUE_SIZES(0, 0, 0, 0);
+  CPPUNIT_ASSERT_EQUAL(uint32_t{0}, peer_info->transfer_counter());
+
+  CLEAR_TRANSFERS();
+}
