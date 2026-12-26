@@ -94,9 +94,13 @@ PeerConnectionMetadata::read_message() {
   case ProtocolBase::UNCHOKE:
   case ProtocolBase::INTERESTED:
   case ProtocolBase::NOT_INTERESTED:
+  case ProtocolBase::HAVE_ALL:
+  case ProtocolBase::HAVE_NONE:
     return true;
 
   case ProtocolBase::HAVE:
+  case ProtocolBase::SUGGEST_PIECE:
+  case ProtocolBase::ALLOWED_FAST:
     if (!m_down.protocol->can_read_have_body())
       break;
 
@@ -104,6 +108,7 @@ PeerConnectionMetadata::read_message() {
     return true;
 
   case ProtocolBase::REQUEST:
+  case ProtocolBase::REJECT_REQUEST:
     if (!m_down.protocol->can_read_request_body())
       break;
 

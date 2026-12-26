@@ -35,6 +35,22 @@
 namespace torrent {
 
 void
+resume_load_statistics(download::Download download, const Object& object) {
+  auto* info = download.info();
+  info->set_downloading_duration(object.get_key_value_or_zero("time_downloading") * 1s);
+  info->set_seeding_duration(object.get_key_value_or_zero("time_seeding") * 1s);
+  info->set_last_active_time(object.get_key_value_or_zero("last_active") * 1s);
+}
+
+void
+resume_save_statistics(download::Download download, Object& object) {
+  auto* info = download.info();
+  object.insert_key("time_downloading", info->downloading_duration().count());
+  object.insert_key("time_seeding", info->seeding_duration().count());
+  object.insert_key("last_active", info->last_active_time().count());
+}
+
+void
 resume_load_progress(download::Download download, const Object& object) {
   if (!object.has_key_list("files")) {
     LT_LOG_LOAD("could not find 'files' key", 0);

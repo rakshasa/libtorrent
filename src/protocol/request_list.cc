@@ -128,8 +128,16 @@ RequestList::~RequestList() {
 
 std::vector<const Piece*>
 RequestList::delegate(uint32_t maxPieces) {
-  std::vector<BlockTransfer*> transfers = m_delegator->delegate(m_peer_chunks, m_affinity, maxPieces);
+  return queue_transfers(m_delegator->delegate(m_peer_chunks, m_affinity, maxPieces));
+}
 
+std::vector<const Piece*>
+RequestList::delegate_allowed_fast(uint32_t max_pieces) {
+  return queue_transfers(m_delegator->delegate_allowed_fast(m_peer_chunks, max_pieces));
+}
+
+std::vector<const Piece*>
+RequestList::queue_transfers(const std::vector<BlockTransfer*>& transfers) {
   std::vector<const Piece*> pieces;
 
   if (transfers.empty())
@@ -171,10 +179,15 @@ RequestList::stall_prolonged() {
 
 void
 RequestList::choked() {
-  if (m_queues.empty(bucket_queued) && m_queues.empty(bucket_unordered) && m_queues.empty(bucket_stalled))
+  // The peer still answers the requests for the chunks it allowed, those stay queued.
+  auto first_dropped = std::stable_partition(m_queues.begin(bucket_queued), m_queues.end(bucket_queued), [this](auto* transfer) {
+      return m_peer_chunks->is_allowed_fast(transfer->index());
+    });
+
+  if (first_dropped == m_queues.end(bucket_queued) && m_queues.empty(bucket_unordered) && m_queues.empty(bucket_stalled))
     return;
 
-  move_requests(m_queues, bucket_queued, bucket_choked);
+  move_requests(m_queues, bucket_queued, first_dropped, m_queues.end(bucket_queued), bucket_choked);
   move_requests(m_queues, bucket_unordered, bucket_choked);
   move_requests(m_queues, bucket_stalled, bucket_choked);
 
@@ -193,6 +206,25 @@ RequestList::unchoked() {
     torrent::this_thread::scheduler()->update_wait_for_ceil_seconds(&m_delay_remove_choked, timeout_remove_choked);
   else
     torrent::this_thread::scheduler()->erase(&m_delay_remove_choked);
+}
+
+bool
+RequestList::rejected(const Piece& piece) {
+  auto [bucket, itr] = ext::find_if_in_buckets(m_queues, request_list_same_piece(piece));
+
+  if (bucket == queues_type::bucket_count)
+    return false;
+
+  if (bucket == bucket_unordered &&
+      std::distance(m_queues.begin(bucket), itr) < static_cast<std::ptrdiff_t>(m_last_unordered_position))
+    m_last_unordered_position--;
+
+  Block::release(take_request(m_queues, bucket, itr));
+
+  if (m_queues.empty(bucket_choked))
+    torrent::this_thread::scheduler()->erase(&m_delay_remove_choked);
+
+  return true;
 }
 
 void
