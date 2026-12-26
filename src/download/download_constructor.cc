@@ -15,6 +15,7 @@
 #include "torrent/data/file.h"
 #include "torrent/data/file_list.h"
 #include "torrent/runtime/client_config.h"
+#include "torrent/utils/magnet_uri.h"
 #include "torrent/utils/string_manip.h"
 #include "tracker/tracker_list.h"
 
@@ -324,148 +325,23 @@ DownloadConstructor::create_path(const Object::list_type& plist) {
   return p;
 }
 
-static const char*
-parse_base32_sha1(const char* pos, const char* end, HashString& hash) {
-  HashString::iterator hashItr = hash.begin();
-
-  static constexpr int base_shift = 8+8-5;
-  int shift = base_shift;
-  uint16_t decoded = 0;
-
-  while (pos != end) {
-    char c = *pos++;
-    uint16_t value;
-
-    if (c >= 'A' && c <= 'Z')
-      value = c - 'A';
-    else if (c >= 'a' && c <= 'z')
-      value = c - 'a';
-    else if (c >= '2' && c <= '7')
-      value = 26 + c - '2';
-    else if (c == '&')
-      break;
-    else
-      return NULL;
-
-    decoded |= (value << shift);
-    if (shift <= 8) {
-      // Too many characters for a base32 SHA1.
-      if (hashItr == hash.end())
-        return NULL;
-
-      *hashItr++ = (decoded >> 8);
-      decoded <<= 8;
-      shift += 3;
-    } else {
-      shift -= 5;
-    }
-  }
-
-  return hashItr != hash.end() || shift != base_shift ? NULL : pos;
-}
-
 void
 DownloadConstructor::parse_magnet_uri(Object& b, const std::string& uri) {
-  if (uri.compare(0, 8, "magnet:?") != 0)
-    throw input_error("Invalid magnet URI.");
-
-  const char* pos = uri.c_str() + 8;
-  const char* end = uri.c_str() + uri.size();
-
-  Object trackers(Object::create_list());
-  HashString hash;
-  bool hashValid = false;
-
-  while (pos != end) {
-    const char* tagStart = pos;
-
-    while (pos != end && *pos != '=')
-      pos++;
-
-    if (pos == end)
-      throw input_error("Invalid magnet URI.");
-
-    raw_string tag(tagStart, pos - tagStart);
-    pos++;
-
-    // skip exact topics other than urn:btih, such as the urn:btmh a hybrid torrent adds
-    bool is_btih = raw_bencode_equal_c_str(tag, "xt") &&
-                   end - pos >= 9 && std::memcmp(pos, "urn:btih:", 9) == 0;
-
-    // hash may be base32 encoded (optional in BEP 0009 and common practice)
-    if (is_btih) {
-      pos += 9;
-
-      const char* nextPos = parse_base32_sha1(pos, end, hash);
-
-      if (nextPos != NULL) {
-        pos       = nextPos;
-        hashValid = true;
-        continue;
-      }
-    }
-
-    // everything else, including sometimes the hash, is url encoded.
-    std::string decoded;
-
-    while (pos != end) {
-      char c = *pos++;
-      if (c == '%') {
-        if (end - pos < 2)
-          throw input_error("Invalid magnet URI.");
-
-        char high = utils::hex_to_value_or_error(pos[0]);
-        char low  = utils::hex_to_value_or_error(pos[1]);
-
-        if (high == static_cast<char>(-1) || low == static_cast<char>(-1))
-          throw input_error("Invalid magnet URI.");
-
-        c = (high << 4) | low;
-        pos += 2;
-
-      } else if (c == '&') {
-        break;
-      }
-
-      decoded.push_back(c);
-    }
-
-    if (is_btih) {
-      if (decoded.length() == torrent::HashString::size_data) {
-        // url-encoded hash as per magnet URN specs
-
-        hash      = *HashString::cast_from(decoded);
-        hashValid = true;
-
-      } else if (decoded.length() == torrent::HashString::size_data * 2) {
-        // hex-encoded hash as per BEP 0009
-
-        if (utils::transform_from_hex(decoded, hash) != hash.end())
-          throw input_error("Invalid magnet URI.");
-
-        hashValid = true;
-
-      } else {
-        throw input_error("Invalid magnet URI.");
-      }
-
-    } else if (raw_bencode_equal_c_str(tag, "tr")) {
-      trackers.insert_back(Object::create_list()).insert_back(decoded);
-    }
-    // could also handle "dn" = display name (torrent name), but we can't really use that
-  }
-
-  if (!hashValid)
-    throw input_error("Invalid magnet URI.");
+  auto magnet = utils::parse_magnet_uri(uri);
 
   Object& info = b.insert_key("info", Object::create_map());
 
-  info.insert_key("pieces", hash.str());
-  info.insert_key("name", utils::transform_to_hex_str(hash) + ".meta");
+  info.insert_key("pieces", magnet.hash.str());
+  info.insert_key("name", utils::transform_to_hex_str(magnet.hash) + ".meta");
   info.insert_key("meta_download", static_cast<int64_t>(1));
 
-  if (!trackers.as_list().empty()) {
-    b.insert_preserve_copy("announce", trackers.as_list().begin()->as_list().begin()->as_string());
+  if (!magnet.trackers.empty()) {
+    Object trackers(Object::create_list());
+
+    for (const auto& tracker : magnet.trackers)
+      trackers.insert_back(Object::create_list()).insert_back(tracker);
+
+    b.insert_preserve_copy("announce", magnet.trackers.front());
     b.insert_preserve_type("announce-list", trackers);
   }
 }

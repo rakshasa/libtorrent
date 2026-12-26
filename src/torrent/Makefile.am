@@ -130,6 +130,8 @@ libtorrent_torrent_la_SOURCES = \
 	utils/log.h \
 	utils/log_buffer.cc \
 	utils/log_buffer.h \
+	utils/magnet_uri.cc \
+	utils/magnet_uri.h \
 	utils/option_strings.cc \
 	utils/option_strings.h \
 	utils/random.cc \
@@ -264,6 +266,7 @@ libtorrent_torrent_utils_include_HEADERS = \
 	utils/functional.h \
 	utils/log.h \
 	utils/log_buffer.h \
+	utils/magnet_uri.h \
 	utils/option_strings.h \
 	utils/random.h \
 	utils/resume.h \
