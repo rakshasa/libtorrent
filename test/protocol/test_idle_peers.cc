@@ -91,7 +91,7 @@ torrent::PeerInfo*
 call_in(peer_list& list, const sockaddr_in& sa, const std::string& id) {
   CPPUNIT_ASSERT_EQUAL(size_t{20}, id.size());
 
-  auto peer = list.connected(reinterpret_cast<const sockaddr*>(&sa), torrent::PeerList::connect_incoming, id.c_str());
+  auto* peer = list.connected(reinterpret_cast<const sockaddr*>(&sa), torrent::PeerList::connect_incoming, id.c_str());
 
   if (peer != nullptr)
     handshaked_peer::set_id(peer, id);
@@ -329,13 +329,13 @@ test_idle_peers::test_idle_drop_does_not_refuse_another_client() {
   peer_list             list;
   list.set_info(&info);
 
-  auto first = call_in(list, address("198.18.1.1", 40001), first_id);
+  auto* first = call_in(list, address("198.18.1.1", 40001), first_id);
   CPPUNIT_ASSERT(first != nullptr);
   list.disconnected(first, idle_drop);
 
   CPPUNIT_ASSERT(call_in(list, address("198.18.1.1", 40002), first_id) == nullptr);
 
-  auto second = call_in(list, address("198.18.1.1", 40003), second_id);
+  auto* second = call_in(list, address("198.18.1.1", 40003), second_id);
   CPPUNIT_ASSERT(second != nullptr);
   CPPUNIT_ASSERT(second != first);
 
@@ -357,7 +357,7 @@ test_idle_peers::test_ban_holds_for_the_address() {
   peer_list             list;
   list.set_info(&info);
 
-  auto first = call_in(list, address("198.18.1.1", 40001), first_id);
+  auto* first = call_in(list, address("198.18.1.1", 40001), first_id);
   first->set_failed_counter(64);
   list.disconnected(first, torrent::PeerList::disconnect_set_time);
 
@@ -374,8 +374,8 @@ test_idle_peers::test_ban_holds_beside_another_client() {
   peer_list             list;
   list.set_info(&info);
 
-  auto first  = call_in(list, address("198.18.1.1", 40001), first_id);
-  auto second = call_in(list, address("198.18.1.1", 40002), second_id);
+  auto* first  = call_in(list, address("198.18.1.1", 40001), first_id);
+  auto* second = call_in(list, address("198.18.1.1", 40002), second_id);
 
   second->set_failed_counter(64);
   list.disconnected(second, torrent::PeerList::disconnect_set_time);
@@ -400,7 +400,7 @@ test_idle_peers::test_same_client_beside_a_connected_one() {
 
   CPPUNIT_ASSERT(call_in(list, address("198.18.1.1", 40001), first_id) != nullptr);
 
-  auto second = call_in(list, address("198.18.1.1", 40002), second_id);
+  auto* second = call_in(list, address("198.18.1.1", 40002), second_id);
   list.disconnected(second, idle_drop);
 
   CPPUNIT_ASSERT(call_in(list, address("198.18.1.1", 40003), second_id) == nullptr);

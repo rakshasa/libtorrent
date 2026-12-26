@@ -226,18 +226,24 @@ PeerList::available_list_size() const {
 // The entry of an earlier connection from the address that is over, or range.second when the caller gets a new one.
 PeerList::iterator
 PeerList::find_disconnected(range_type range, const char* peer_id) {
-  if (peer_id != nullptr) {
-    auto itr = std::find_if(range.first, range.second, [peer_id](const auto& entry) {
-        return !entry.second->is_connected() && entry.second->id().equal_to(peer_id);
-      });
+  // A peer we dial is known by its address alone.
+  if (peer_id == nullptr) {
+    if (range.first == range.second || range.first->second->is_connected())
+      return range.second;
 
-    if (itr != range.second)
-      return itr;
+    return range.first;
   }
 
-  // One that was banned may return with another id, so its entry stands for every id that is new.
   auto itr = std::find_if(range.first, range.second, [peer_id](const auto& entry) {
-      return peer_id != nullptr && !entry.second->is_connected() && entry.second->failed_counter() != 0;
+      return !entry.second->is_connected() && entry.second->id().equal_to(peer_id);
+    });
+
+  if (itr != range.second)
+    return itr;
+
+  // One that was banned may return with another id, so its entry stands for every id that is new.
+  itr = std::find_if(range.first, range.second, [](const auto& entry) {
+      return !entry.second->is_connected() && entry.second->failed_counter() != 0;
     });
 
   if (itr != range.second)
@@ -246,14 +252,14 @@ PeerList::find_disconnected(range_type range, const char* peer_id) {
   // The address stands for the peer, but its idle drop is not held against another client.
   auto now = static_cast<uint32_t>(this_thread::cached_seconds().count());
 
-  itr = std::find_if(range.first, range.second, [peer_id, now](const auto& entry) {
-      const auto& peer_info = entry.second;
-
-      return peer_id == nullptr || !peer_info->is_idle_dropped() ||
-             now - peer_info->last_connection() >= idle_refuse_seconds;
+  itr = std::find_if(range.first, range.second, [now](const auto& entry) {
+      return !entry.second->is_idle_dropped() || now - entry.second->last_connection() >= idle_refuse_seconds;
     });
 
-  return itr != range.second && !itr->second->is_connected() ? itr : range.second;
+  if (itr == range.second || itr->second->is_connected())
+    return range.second;
+
+  return itr;
 }
 
 // TODO: Rename connecting:
