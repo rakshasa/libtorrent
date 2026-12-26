@@ -280,7 +280,10 @@ TestThreadPool::test_stop_threads() {
   CPPUNIT_ASSERT(pool.add_task(task_2));
   CPPUNIT_ASSERT(wait_for_true([&] { return task_1->is_running.load(); }));
 
-  auto unblock_thread = std::thread([&] { usleep(20 * 1000); unblock_task(task_1); });
+  auto unblock_thread = std::thread([&]() {
+      usleep(20 * 1000);
+      unblock_task(task_1);
+    });
 
   pool.stop_threads();
 

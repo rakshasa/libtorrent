@@ -30,7 +30,9 @@ test_event_fd::test_signal() {
   m_main_thread->test_poll_events_without_cached_time();
   CPPUNIT_ASSERT_EQUAL(0, event.read_count);
 
-  std::thread([&event] { event.send_signal(); }).join();
+  std::thread([&event]() {
+      event.send_signal();
+    }).join();
 
   m_main_thread->test_poll_events_without_cached_time();
   CPPUNIT_ASSERT_EQUAL(1, event.read_count);
