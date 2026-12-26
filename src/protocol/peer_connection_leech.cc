@@ -663,7 +663,7 @@ PeerConnection<type>::fill_write_buffer() {
   }
 
   if (!send_pending_extension() &&
-      !m_up.is_choked() &&
+      m_up.is_unchoked() &&
       !m_peer_chunks.upload_queue()->empty() &&
       m_up.protocol->can_write_piece() &&
       (type != download::Download::CONNECTION_INITIAL_SEED || should_upload())) {

@@ -878,7 +878,7 @@ PeerConnectionBase::read_rejected_request(const Piece& piece) {
                       piece.index(), piece.offset(), piece.length());
 
   // Don't ask again for a chunk the peer no longer sends while it chokes us.
-  if (!m_down.is_unchoked())
+  if (m_down.is_choked())
     m_peer_chunks.erase_allowed_fast(piece.index());
 
   if (!request_list()->queued_empty())
@@ -971,7 +971,7 @@ PeerConnectionBase::write_prepare_extension(int type, const DataBuffer& message)
 // from high stall counts when we are doing decent speeds.
 bool
 PeerConnectionBase::should_request() {
-  if (!m_down.is_local_unchoked() || !m_down.is_interested() || !m_down.is_unchoked())
+  if (!m_down.is_local_unchoked() || !m_down.is_interested() || m_down.is_choked())
     // || m_down.protocol->get_state() == ProtocolRead::READ_SKIP_PIECE)
     return false;
 
@@ -989,7 +989,7 @@ PeerConnectionBase::should_request() {
 bool
 PeerConnectionBase::should_request_allowed_fast() {
   return
-    !m_down.is_unchoked() && m_down.is_interested() &&
+    m_down.is_choked() && m_down.is_interested() &&
     !m_peer_chunks.allowed_fast()->empty() &&
     !m_download->choke_group()->down_queue()->is_full();
 }

@@ -38,6 +38,7 @@ struct StateUp : StateBase {
   static constexpr int PEX_DISABLE = (1 << 2);
 
   bool                is_choked() const;
+  bool                is_unchoked() const;
   bool                is_interested() const;
   bool                is_snubbed() const;
 
@@ -69,6 +70,7 @@ struct StateDown : StateBase {
 
   bool                is_interested() const;
   bool                is_interest_withheld() const;
+  bool                is_choked() const;
   bool                is_unchoked() const;
   bool                is_local_unchoked() const;
   bool                is_queued() const;
@@ -121,6 +123,7 @@ private:
 };
 
 inline bool StateUp::is_choked() const                    { return choke.choked(); }
+inline bool StateUp::is_unchoked() const                  { return !is_choked(); }
 inline bool StateUp::is_interested() const                { return choke.queued(); }
 inline bool StateUp::is_snubbed() const                   { return choke.snubbed(); }
 
@@ -141,6 +144,7 @@ inline void StateUp::clear_pending_pex()                  { m_send_pex_mask = 0;
 
 inline bool StateDown::is_interested() const              { return m_interested; }
 inline bool StateDown::is_interest_withheld() const       { return m_interest_withheld; }
+inline bool StateDown::is_choked() const                  { return !is_unchoked(); }
 inline bool StateDown::is_unchoked() const                { return m_unchoked; }
 inline bool StateDown::is_local_unchoked() const          { return choke.unchoked(); }
 inline bool StateDown::is_queued() const                  { return choke.queued(); }
