@@ -33,6 +33,9 @@ bool resume_check_target_files(download::Download download, const Object& object
 void resume_load_file_priorities(download::Download download, const Object& object) LIBTORRENT_EXPORT;
 void resume_save_file_priorities(download::Download download, Object& object) LIBTORRENT_EXPORT;
 
+void resume_load_statistics(download::Download download, const Object& object) LIBTORRENT_EXPORT;
+void resume_save_statistics(download::Download download, Object& object) LIBTORRENT_EXPORT;
+
 void resume_load_addresses(download::Download download, const Object& object) LIBTORRENT_EXPORT;
 void resume_save_addresses(download::Download download, Object& object) LIBTORRENT_EXPORT;
 

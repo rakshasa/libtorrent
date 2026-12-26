@@ -148,7 +148,7 @@ PeerConnectionBase::cleanup() {
   down_chunk_release();
 
   m_download->info()->set_upload_unchoked(m_download->info()->upload_unchoked() - !m_up.is_choked());
-  m_download->info()->set_download_unchoked(m_download->info()->download_unchoked() - m_down.is_local_unchoked());
+  m_download->info()->set_download_unchoked(m_download->info()->download_unchoked() - m_down.is_unchoked_local());
 
   m_download->choke_group()->up_queue()->disconnected(this, &m_up.choke);
   m_download->choke_group()->down_queue()->disconnected(this, &m_down.choke);
@@ -227,7 +227,7 @@ PeerConnectionBase::receive_upload_choke(bool choke) {
 
 bool
 PeerConnectionBase::receive_download_choke(bool choke) {
-  if (choke != m_down.is_local_unchoked())
+  if (choke != m_down.is_unchoked_local())
     throw internal_error("PeerConnectionBase::receive_download_choke(...) already set to the same state.");
 
   write_insert_poll_safe();
@@ -287,7 +287,7 @@ PeerConnectionBase::receive_download_choke(bool choke) {
     m_down.schedule_request();
     m_down.clear_interest_withheld();
 
-    if (!m_down.is_interested()) {
+    if (m_down.is_uninterested()) {
       // We were marked as not interested by the cycling choke and
       // kept in the queue, thus the peer should have some pieces of
       // interest.
@@ -469,7 +469,7 @@ PeerConnectionBase::down_chunk_finished() {
 
   // If we were choked by choke_manager but still had queued pieces,
   // then we might still be in the throttle.
-  if (!m_down.is_local_unchoked() && request_list()->queued_empty())
+  if (m_down.is_choked_local() && request_list()->queued_empty())
     m_down.protocol->throttle()->erase(m_peer_chunks.download_throttle());
 
   write_insert_poll_safe();
@@ -818,9 +818,11 @@ PeerConnectionBase::read_request_piece(const Piece& p) {
       p.length() > (1 << 17)) {
     LT_LOG_PIECE_EVENTS("(up)   request_ignored  %" PRIu32 " %" PRIu32 " %" PRIu32,
                         p.index(), p.offset(), p.length());
+    reject_request(p);
     return;
   }
 
+  // A repeated request gets the answer of the first one.
   if (!upload_queue->insert_back(p)) {
     LT_LOG_PIECE_EVENTS("(up)   request_ignored  %" PRIu32 " %" PRIu32 " %" PRIu32,
                         p.index(), p.offset(), p.length());
@@ -838,9 +840,92 @@ PeerConnectionBase::read_cancel_piece(const Piece& p) {
   if (m_peer_chunks.upload_queue()->erase(p)) {
     LT_LOG_PIECE_EVENTS("(up)   cancel_requested %" PRIu32 " %" PRIu32 " %" PRIu32,
                         p.index(), p.offset(), p.length());
+    reject_request(p);
   } else {
     LT_LOG_PIECE_EVENTS("(up)   cancel_ignored   %" PRIu32 " %" PRIu32 " %" PRIu32,
                         p.index(), p.offset(), p.length());
+  }
+}
+
+void
+PeerConnectionBase::require_fast_support() const {
+  if (!m_peerInfo->supports_fast())
+    throw communication_error("Received a fast extension message from a peer that doesn't support it.");
+}
+
+void
+PeerConnectionBase::read_allowed_fast(uint32_t index) {
+  m_peer_chunks.insert_allowed_fast(index);
+
+  if (!should_request_allowed_fast())
+    return;
+
+  m_down.schedule_request();
+  write_insert_poll_safe();
+}
+
+// The block is free for the other peers from here on. This peer isn't asked for more until its next
+// piece or keepalive tick, as an immediate request could be for the piece it just rejected.
+void
+PeerConnectionBase::read_rejected_request(const Piece& piece) {
+  if (!request_list()->rejected(piece)) {
+    LT_LOG_PIECE_EVENTS("(down) reject_ignored %" PRIu32 " %" PRIu32 " %" PRIu32,
+                        piece.index(), piece.offset(), piece.length());
+    return;
+  }
+
+  LT_LOG_PIECE_EVENTS("(down) rejected %" PRIu32 " %" PRIu32 " %" PRIu32,
+                      piece.index(), piece.offset(), piece.length());
+
+  // Don't ask again for a chunk the peer no longer sends while it chokes us.
+  if (m_down.is_choked())
+    m_peer_chunks.erase_allowed_fast(piece.index());
+
+  if (!request_list()->queued_empty())
+    return;
+
+  down_chunk_release();
+
+  if (m_down.is_choked_local())
+    m_down.protocol->throttle()->erase(m_peer_chunks.download_throttle());
+}
+
+void
+PeerConnectionBase::reject_request(const Piece& piece) {
+  if (!m_peerInfo->supports_fast())
+    return;
+
+  // A full upload queue and as many requests that crossed the choke are the most a well-behaved peer has.
+  if (m_peer_chunks.reject_queue()->size() >= 2 * ProtocolExtension::max_request_queue_size)
+    throw communication_error("Peer keeps sending requests without reading the rejects.");
+
+  m_peer_chunks.reject_queue()->push_back(piece);
+  write_insert_poll_safe();
+}
+
+void
+PeerConnectionBase::reject_upload_queue() {
+  auto* upload_queue = m_peer_chunks.upload_queue();
+
+  if (m_peerInfo->supports_fast())
+    m_peer_chunks.reject_queue()->insert(m_peer_chunks.reject_queue()->end(), upload_queue->begin(), upload_queue->end());
+
+  upload_queue->clear();
+}
+
+void
+PeerConnectionBase::write_rejected_requests() {
+  auto* reject_queue = m_peer_chunks.reject_queue();
+
+  while (!reject_queue->empty() && m_up.protocol->can_write_reject_request()) {
+    auto& piece = reject_queue->front();
+
+    m_up.protocol->write_reject_request(piece);
+
+    LT_LOG_PIECE_EVENTS("(up)   rejected         %" PRIu32 " %" PRIu32 " %" PRIu32,
+                        piece.index(), piece.offset(), piece.length());
+
+    reject_queue->pop_front();
   }
 }
 
@@ -886,7 +971,7 @@ PeerConnectionBase::write_prepare_extension(int type, const DataBuffer& message)
 // from high stall counts when we are doing decent speeds.
 bool
 PeerConnectionBase::should_request() {
-  if (!m_down.is_local_unchoked() || !m_down.is_interested() || !m_down.is_unchoked())
+  if (m_down.is_choked_local() || m_down.is_uninterested() || m_down.is_choked())
     // || m_down.protocol->get_state() == ProtocolRead::READ_SKIP_PIECE)
     return false;
 
@@ -898,6 +983,15 @@ PeerConnectionBase::should_request() {
     // request. If the peer is stalled then we only request if the
     // download rate is below a certain value.
     return m_down.stall <= 1 || m_download->info()->down_rate()->rate() < (10 << 10);
+}
+
+// The connection has no download slot while the peer chokes it, so only use this when there is one to spare.
+bool
+PeerConnectionBase::should_request_allowed_fast() {
+  return
+    m_down.is_choked() && m_down.is_interested() &&
+    !m_peer_chunks.allowed_fast()->empty() &&
+    !m_download->choke_group()->down_queue()->is_full();
 }
 
 bool
@@ -920,7 +1014,13 @@ PeerConnectionBase::try_request_pieces() {
     int maxQueued = pipeSize - request_list()->queued_size();
     int maxPieces = std::max(std::min(maxRequests, maxQueued), 1);
 
-    std::vector<const Piece*> pieces = request_list()->delegate(maxPieces);
+    auto pieces = [this, maxPieces]() {
+      if (m_down.is_unchoked())
+        return request_list()->delegate(maxPieces);
+
+      return request_list()->delegate_allowed_fast(maxPieces);
+    }();
+
     if (pieces.empty()) {
       return false;
     }
