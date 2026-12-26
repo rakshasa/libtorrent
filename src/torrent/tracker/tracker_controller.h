@@ -2,8 +2,8 @@
 //
 // These will be renamed after movimg the old torrent/tracker_* classes to src/tracker.
 
-#ifndef LIBTORRENT_TRACKER_WRAPPER_H
-#define LIBTORRENT_TRACKER_WRAPPER_H
+#ifndef LIBTORRENT_TORRENT_TRACKER_CONTROLLER_H
+#define LIBTORRENT_TORRENT_TRACKER_CONTROLLER_H
 
 #include <functional>
 #include <memory>
@@ -107,4 +107,4 @@ TrackerControllerWrapper::operator<(const TrackerControllerWrapper& rhs) const {
 
 } // namespace torrent::tracker
 
-#endif // LIBTORRENT_TRACKER_TRACKER_WRAPPER_H
+#endif // LIBTORRENT_TORRENT_TRACKER_CONTROLLER_H

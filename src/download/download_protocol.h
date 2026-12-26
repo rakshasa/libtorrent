@@ -13,7 +13,7 @@
 #include "torrent/peer/peer_list.h"
 #include "torrent/system/callbacks.h"
 #include "torrent/system/scheduler.h"
-#include "torrent/tracker/wrappers.h"
+#include "torrent/tracker/tracker_controller.h"
 #include "tracker/tracker_list.h"
 
 namespace torrent {

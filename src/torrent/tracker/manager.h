@@ -7,7 +7,7 @@
 #include <set>
 #include <vector>
 #include <torrent/tracker/tracker.h>
-#include <torrent/tracker/wrappers.h>
+#include <torrent/tracker/tracker_controller.h>
 
 namespace torrent {
 class TrackerWorker;

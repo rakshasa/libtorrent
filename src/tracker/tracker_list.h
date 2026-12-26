@@ -8,7 +8,7 @@
 #include <memory>
 #include <vector>
 #include <torrent/tracker/tracker.h>
-#include <torrent/tracker/wrappers.h>
+#include <torrent/tracker/tracker_controller.h>
 
 struct TestTrackerListWrapper;
 
@@ -52,7 +52,7 @@ public:
   ~TrackerList();
 
   void                register_events(download::DownloadContext* context);
-  auto                initialize_controller(download::DownloadContext* context, FileList* file_list) -> TrackerController*;
+  TrackerController*  initialize_controller(download::DownloadContext* context, FileList* file_list);
   auto                controller() const;
 
   bool                has_active() const;

@@ -2,6 +2,7 @@
 #define LIBTORRENT_TRACKER_CONTROLLER_H
 
 #include <functional>
+#include <memory>
 #include <string>
 
 #include "torrent/system/scheduler.h"
@@ -16,7 +17,7 @@ namespace download {
 struct DownloadContext;
 }
 
-class TrackerController {
+class TrackerController : public std::enable_shared_from_this<TrackerController> {
 public:
   using address_list = AddressList;
 

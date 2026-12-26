@@ -47,8 +47,8 @@ TrackerList::register_events(download::DownloadContext* context) {
     });
 }
 
-auto
-TrackerList::initialize_controller(download::DownloadContext* context, FileList* file_list) -> TrackerController* {
+TrackerController*
+TrackerList::initialize_controller(download::DownloadContext* context, FileList* file_list) {
   m_controller = tracker_thread::manager()->add_controller(m_info, std::make_shared<TrackerController>(this, context, m_info, file_list));
   return m_controller.get();
 }
@@ -429,7 +429,7 @@ TrackerList::receive_success(tracker::Tracker tracker, AddressList* l) {
   if (!m_controller.is_valid())
     return;
 
-  auto new_peers = controller().get()->receive_success(tracker, l);
+  auto new_peers = m_controller.get()->receive_success(tracker, l);
 
   {
     auto guard = tracker.get_worker()->lock_guard();
@@ -459,7 +459,7 @@ TrackerList::receive_failed(tracker::Tracker tracker, const std::string& msg) {
   }
 
   if (m_controller.is_valid())
-    controller().get()->receive_failure(tracker, sanitized_msg);
+    m_controller.get()->receive_failure(tracker, sanitized_msg);
 }
 
 void
@@ -479,7 +479,7 @@ TrackerList::receive_scrape_success(tracker::Tracker tracker) {
   }
 
   if (m_controller.is_valid())
-    controller().get()->receive_scrape(tracker);
+    m_controller.get()->receive_scrape(tracker);
 }
 
 void
@@ -506,7 +506,7 @@ TrackerList::receive_new_peers(AddressList* l) {
   l->sort_and_unique();
 
   if (m_controller.is_valid())
-    controller().get()->receive_new_peers(l);
+    m_controller.get()->receive_new_peers(l);
 
   // auto tracker = tracker::Tracker::from_weak_ptr(weak_ptr);
 
@@ -520,13 +520,13 @@ TrackerList::receive_new_peers(AddressList* l) {
 void
 TrackerList::receive_tracker_enabled(tracker::Tracker tracker) {
   if (m_controller.is_valid())
-    controller().get()->receive_tracker_enabled(tracker);
+    m_controller.get()->receive_tracker_enabled(tracker);
 }
 
 void
 TrackerList::receive_tracker_disabled(tracker::Tracker tracker) {
   if (m_controller.is_valid())
-    controller().get()->receive_tracker_disabled(tracker);
+    m_controller.get()->receive_tracker_disabled(tracker);
 }
 
 } // namespace torrent

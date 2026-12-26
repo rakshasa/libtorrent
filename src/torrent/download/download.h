@@ -12,7 +12,7 @@
 #include <torrent/download/types.h>
 #include <torrent/peer/peer.h>
 #include <torrent/runtime/runtime.h>
-#include <torrent/tracker/wrappers.h>
+#include <torrent/tracker/tracker_controller.h>
 
 namespace torrent {
 

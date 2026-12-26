@@ -1,12 +1,12 @@
 #include "config.h"
 
-#include "torrent/tracker/wrappers.h"
+#include "torrent/tracker/tracker_controller.h"
 
 #include <utility>
 
 #include "torrent/exceptions.h"
 #include "tracker/tracker_list.h"
-#include "tracker/tracker_controller.h"
+#include "../../tracker/tracker_controller.h"
 
 namespace torrent::tracker {
 

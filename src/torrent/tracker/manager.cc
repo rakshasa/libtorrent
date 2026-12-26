@@ -11,7 +11,7 @@
 #include "torrent/system/callbacks.h"
 #include "torrent/system/thread.h"
 #include "torrent/utils/string_manip.h"
-#include "tracker/tracker_controller.h"
+#include "../../tracker/tracker_controller.h"
 #include "tracker/tracker_list.h"
 #include "tracker/tracker_worker.h"
 
