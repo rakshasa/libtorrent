@@ -49,12 +49,8 @@ TrackerList::register_events(download::DownloadContext* context) {
 
 auto
 TrackerList::initialize_controller(download::DownloadContext* context, FileList* file_list) -> TrackerController* {
-  auto controller = std::make_shared<TrackerController>(this, context, m_info, file_list);
-
-  auto* result = controller.get();
-
-  m_controller = tracker_thread::manager()->add_controller(m_info, std::move(controller));
-  return result;
+  m_controller = tracker_thread::manager()->add_controller(m_info, std::make_shared<TrackerController>(this, context, m_info, file_list));
+  return m_controller.get();
 }
 
 bool
@@ -430,12 +426,10 @@ TrackerList::receive_success(tracker::Tracker tracker, AddressList* l) {
     tracker.get_worker()->state().m_latest_sum_peers = l->size();
   }
 
-  auto controller = m_controller.get_shared();
-
-  if (!controller)
+  if (!m_controller.is_valid())
     return;
 
-  auto new_peers = controller->receive_success(tracker, l);
+  auto new_peers = controller().get()->receive_success(tracker, l);
 
   {
     auto guard = tracker.get_worker()->lock_guard();
@@ -464,10 +458,8 @@ TrackerList::receive_failed(tracker::Tracker tracker, const std::string& msg) {
     tracker.get_worker()->set_error_message_unsafe(sanitized_msg);
   }
 
-  auto controller = m_controller.get_shared();
-
-  if (controller)
-    controller->receive_failure(tracker, sanitized_msg);
+  if (m_controller.is_valid())
+    controller().get()->receive_failure(tracker, sanitized_msg);
 }
 
 void
@@ -486,10 +478,8 @@ TrackerList::receive_scrape_success(tracker::Tracker tracker) {
     tracker.get_worker()->state().add_scrape_request(this_thread::cached_seconds());
   }
 
-  auto controller = m_controller.get_shared();
-
-  if (controller)
-    controller->receive_scrape(tracker);
+  if (m_controller.is_valid())
+    controller().get()->receive_scrape(tracker);
 }
 
 void
@@ -515,10 +505,8 @@ TrackerList::receive_new_peers(AddressList* l) {
 
   l->sort_and_unique();
 
-  auto controller = m_controller.get_shared();
-
-  if (controller)
-    controller->receive_new_peers(l);
+  if (m_controller.is_valid())
+    controller().get()->receive_new_peers(l);
 
   // auto tracker = tracker::Tracker::from_weak_ptr(weak_ptr);
 
@@ -531,18 +519,14 @@ TrackerList::receive_new_peers(AddressList* l) {
 
 void
 TrackerList::receive_tracker_enabled(tracker::Tracker tracker) {
-  auto controller = m_controller.get_shared();
-
-  if (controller)
-    controller->receive_tracker_enabled(tracker);
+  if (m_controller.is_valid())
+    controller().get()->receive_tracker_enabled(tracker);
 }
 
 void
 TrackerList::receive_tracker_disabled(tracker::Tracker tracker) {
-  auto controller = m_controller.get_shared();
-
-  if (controller)
-    controller->receive_tracker_disabled(tracker);
+  if (m_controller.is_valid())
+    controller().get()->receive_tracker_disabled(tracker);
 }
 
 } // namespace torrent

@@ -282,6 +282,27 @@ TestTrackerList::test_controller_event_delivery() {
 }
 
 void
+TestTrackerList::test_controller_removed_during_callback() {
+  TRACKER_LIST_SETUP();
+  TRACKER_INSERT(0, tracker);
+  auto marker = std::make_shared<int>();
+  std::weak_ptr<int> lifetime = marker;
+
+  controller->slot_success() = [&, marker](auto*) {
+      TestTrackerListWrapper(&tracker_list).set_controller({});
+      CPPUNIT_ASSERT(!lifetime.expired());
+      return uint32_t{};
+    };
+  marker.reset();
+  controller.reset();
+
+  torrent::AddressList addresses;
+  tracker_list.receive_success(tracker, &addresses);
+  CPPUNIT_ASSERT(lifetime.expired());
+  tracker_list.clear();
+}
+
+void
 TestTrackerList::test_single_closing() {
   TRACKER_LIST_SETUP();
   TRACKER_INSERT(0, tracker_0);

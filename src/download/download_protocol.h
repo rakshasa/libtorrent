@@ -53,11 +53,11 @@ public:
   void                start(int flags);
   void                stop();
 
-  class choke_group*       choke_group()                           { return m_choke_group; }
-  void                     set_choke_group(class choke_group* grp) { m_choke_group = grp; }
+  class choke_group*  choke_group()                           { return m_choke_group; }
+  void                set_choke_group(class choke_group* grp) { m_choke_group = grp; }
 
-  auto                              tracker_controller();
-  TrackerList*                      tracker_list();
+  auto                tracker_controller();
+  TrackerList*        tracker_list();
 
   DownloadInfo*       info();
 
@@ -159,15 +159,15 @@ private:
   system::SchedulerEntry     m_task_tracker_request;
 };
 
-inline TrackerList*            DownloadProtocol::tracker_list()     { return m_tracker_list.get(); }
-inline auto                    DownloadProtocol::tracker_controller() { return m_tracker_list->controller(); }
-inline DownloadInfo*           DownloadProtocol::info()             { return m_info.get(); }
-inline ChunkList*              DownloadProtocol::chunk_list()       { return m_chunk_list.get(); }
-inline ChunkSelector*          DownloadProtocol::chunk_selector()   { return m_chunk_selector.get(); }
-inline ChunkStatistics*        DownloadProtocol::chunk_statistics() { return m_chunk_statistics.get(); }
-inline ConnectionList*         DownloadProtocol::connection_list()  { return m_connection_list.get(); }
-inline int                     DownloadProtocol::connection_type() const { return m_connection_type; }
-inline auto*                   DownloadProtocol::peer_exchange()    { return m_peer_exchange.get(); }
+inline TrackerList*     DownloadProtocol::tracker_list()             { return m_tracker_list.get(); }
+inline auto             DownloadProtocol::tracker_controller()       { return m_tracker_list->controller(); }
+inline DownloadInfo*    DownloadProtocol::info()                     { return m_info.get(); }
+inline ChunkList*       DownloadProtocol::chunk_list()               { return m_chunk_list.get(); }
+inline ChunkSelector*   DownloadProtocol::chunk_selector()           { return m_chunk_selector.get(); }
+inline ChunkStatistics* DownloadProtocol::chunk_statistics()         { return m_chunk_statistics.get(); }
+inline ConnectionList*  DownloadProtocol::connection_list()          { return m_connection_list.get(); }
+inline int              DownloadProtocol::connection_type() const    { return m_connection_type; }
+inline auto*            DownloadProtocol::peer_exchange()            { return m_peer_exchange.get(); }
 
 } // namespace torrent
 

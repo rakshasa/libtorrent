@@ -18,6 +18,7 @@ class TestTrackerList : public TestFixtureWithMainNetTrackerThread {
   CPPUNIT_TEST(test_single_failure);
   CPPUNIT_TEST(test_single_closing);
   CPPUNIT_TEST(test_controller_event_delivery);
+  CPPUNIT_TEST(test_controller_removed_during_callback);
 
   CPPUNIT_TEST(test_multiple_success);
 
@@ -46,6 +47,7 @@ public:
   void test_single_failure();
   void test_single_closing();
   void test_controller_event_delivery();
+  void test_controller_removed_during_callback();
 
   void test_multiple_success();
 
