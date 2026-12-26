@@ -219,12 +219,12 @@ Download::file_list() const {
   return m_ptr->main()->file_list();
 }
 
-tracker::TrackerControllerWrapper
+tracker::TrackerController
 Download::tracker_controller() {
   return m_ptr->main()->tracker_controller();
 }
 
-const tracker::TrackerControllerWrapper
+const tracker::TrackerController
 Download::c_tracker_controller() const {
   return m_ptr->main()->tracker_controller();
 }
