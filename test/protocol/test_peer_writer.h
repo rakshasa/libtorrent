@@ -3,11 +3,10 @@
 
 #include <functional>
 #include <memory>
-#include <string>
-#include <vector>
 
-#include "protocol/peer_writer.h"
+#include "protocol/encryption_info.h"
 #include "test/helpers/test_main_thread.h"
+#include "torrent/system/thread_pool.h"
 
 class TestPeerWriter : public TestFixtureWithMainThread {
   CPPUNIT_TEST_SUITE(TestPeerWriter);

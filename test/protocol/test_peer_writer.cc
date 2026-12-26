@@ -6,15 +6,16 @@
 #include <chrono>
 #include <csignal>
 #include <fcntl.h>
+#include <string>
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#include <vector>
 
 #include "data/chunk.h"
+#include "protocol/peer_writer.h"
 #include "test/helpers/test_utils.h"
-#include "torrent/exceptions.h"
 #include "torrent/runtime/socket_manager.h"
-#include "torrent/system/poll.h"
 #include "utils/rc4.h"
 
 CPPUNIT_TEST_SUITE_REGISTRATION(TestPeerWriter);
