@@ -196,6 +196,46 @@ test_thread_base::test_interrupt() {
 }
 
 void
+test_thread_base::test_interrupt_while_not_polling() {
+  auto thread = test_thread::create();
+
+  try {
+    torrent::RuntimeManager::initialize();
+
+    thread->set_test_flag(test_thread::test_flag_long_timeout);
+
+    thread->init_thread();
+    thread->start_thread();
+
+    std::atomic<bool> in_callback{};
+    std::atomic<bool> is_interrupted{};
+
+    thread->callback([&]() {
+        in_callback = true;
+        wait_for_true([&]() { return is_interrupted.load(); });
+      });
+
+    CPPUNIT_ASSERT(wait_for_true([&]() { return in_callback.load(); }));
+
+    int old_loop_count = thread->loop_count();
+
+    thread->interrupt();
+    is_interrupted = true;
+
+    CPPUNIT_ASSERT(wait_for_true([&]() { return thread->loop_count() != old_loop_count; }));
+
+    thread->stop_thread_wait();
+    torrent::RuntimeManager::destroy();
+
+  } catch (const torrent::internal_error& e) {
+    if (thread && thread->is_active())
+      thread->stop_thread_wait();
+
+    CPPUNIT_FAIL(std::string("Caught internal error: ") + e.what());
+  }
+}
+
+void
 test_thread_base::test_stop() {
   std::unique_ptr<test_thread> thread;
 

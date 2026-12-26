@@ -1,5 +1,6 @@
 #include "config.h"
 
+#include <cstdint>
 #include <sys/mman.h>
 #include <unistd.h>
 
@@ -102,6 +103,30 @@ MemoryChunk::advise(uint32_t offset, uint32_t length, int advice) {
 #else
   return true;
 
+#endif
+}
+
+void
+MemoryChunk::read_into_memory([[maybe_unused]] void* address, [[maybe_unused]] size_t length) {
+#if USE_MADVISE
+  auto bytes_from_page_start = reinterpret_cast<uintptr_t>(address) % m_pagesize;
+  auto first_page            = static_cast<char*>(address) - bytes_from_page_start;
+
+  length += bytes_from_page_start;
+
+  // Start reading the whole range at once, the wait below alone would read it a readahead window,
+  // or with random access advised a page, at a time.
+  //
+  // Linux reads no more than the readahead window of the disk for one call, by default 128 KiB, so
+  // ask again for what may be left.
+  constexpr size_t default_readahead_window = 128 << 10;
+
+  for (size_t offset = 0; offset < length; offset += default_readahead_window)
+    madvise(first_page + offset, length - offset, MADV_WILLNEED);
+
+#ifdef MADV_POPULATE_READ
+  madvise(first_page, length, MADV_POPULATE_READ);
+#endif
 #endif
 }
 

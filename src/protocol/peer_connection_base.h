@@ -9,6 +9,7 @@
 #include "protocol/peer_connection_state.h"
 #include "protocol/protocol_base.h"
 #include "protocol/request_list.h"
+#include "protocol/upload_reader.h"
 #include "torrent/system/poll.h"
 #include "torrent/peer/choke_status.h"
 #include "torrent/peer/peer.h"
@@ -105,6 +106,7 @@ protected:
 
   auto&               down_mutable();
 
+  void                receive_next_block_ready();
   void                load_up_chunk();
 
   void                read_request_piece(const Piece& p);
@@ -152,6 +154,8 @@ protected:
 
   DataBuffer          m_extension_message;
   uint32_t            m_extension_offset;
+
+  UploadReader        m_upload_reader;
 
   std::unique_ptr<EncryptBuffer> m_encrypt_buffer;
 

@@ -6,12 +6,15 @@
 
 #include "data/chunk_iterator.h"
 #include "data/chunk_list.h"
+#include "data/thread_disk.h"
 #include "download/chunk_statistics.h"
 #include "download/download_protocol.h"
 #include "download/peer_exchange.h"
+#include "manager.h"
 #include "protocol/encryption_info.h"
 #include "protocol/extensions.h"
 #include "torrent/data/block.h"
+#include "torrent/data/file_manager.h"
 #include "torrent/download/choke_group.h"
 #include "torrent/download_info.h"
 #include "torrent/net/fd.h"
@@ -96,6 +99,15 @@ PeerConnectionBase::initialize(DownloadProtocol* download, PeerInfo* peerInfo, i
   m_peer_chunks.download_throttle()->set_list_iterator(m_down.protocol->throttle()->end());
   m_peer_chunks.download_throttle()->slot_activate() = [this] { this_thread::poll()->insert_read(this); };
 
+  m_upload_reader.initialize(m_download->chunk_list(), ThreadDisk::thread_disk()->chunk_read_pool());
+  m_upload_reader.slot_is_valid_block()   = [this](const auto& block) {
+      return m_download->file_list()->is_valid_piece(block) && m_download->file_list()->bitfield()->get(block.index());
+    };
+  m_upload_reader.slot_next_block_ready() = [this] { receive_next_block_ready(); };
+
+  if (manager->file_manager()->advise_random())
+    m_upload_reader.set_min_read_length(0);
+
   request_list()->set_delegator(m_download->delegator());
   request_list()->set_peer_chunks(&m_peer_chunks);
 
@@ -144,6 +156,7 @@ PeerConnectionBase::cleanup() {
   // TODO: Verify that transfer counter gets modified by this...
   m_request_list.clear();
 
+  m_upload_reader.clear();
   up_chunk_release();
   down_chunk_release();
 
@@ -305,6 +318,17 @@ PeerConnectionBase::receive_download_choke(bool choke) {
   return true;
 }
 
+// The event of a finished read comes while the poll is going through the sockets, if this one were only
+// inserted here its block would wait until all of them have had another turn.
+void
+PeerConnectionBase::receive_next_block_ready() {
+  if (m_up.protocol->get_state() != ProtocolWrite::IDLE)
+    return;
+
+  this_thread::poll()->insert_write(this);
+  event_write();
+}
+
 void
 PeerConnectionBase::load_up_chunk() {
   if (m_up.chunk.is_valid() && m_up.chunk.index() == m_up.piece.index()) {
@@ -335,6 +359,10 @@ PeerConnectionBase::load_up_chunk() {
     log_mincore_stats_func(m_up.chunk.chunk()->is_incore(m_up.piece.offset(), m_up.piece.length()), true, m_incore_continous);
 
   m_incore_continous = true;
+
+  // Read ahead by m_upload_reader, a preload would only make this thread wait for the disk.
+  if (m_upload_reader.has_block(m_up.piece))
+    return;
 
   // Also check if we've already preloaded in the recent past, even
   // past unmaps.

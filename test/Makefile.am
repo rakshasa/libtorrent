@@ -64,6 +64,8 @@ LibTorrent_Test_Protocol_SOURCES = $(LibTorrent_Test_Common) \
 	protocol/test_buffered_messages.h \
 	protocol/test_download_slot_rotation.cc \
 	protocol/test_download_slot_rotation.h \
+	protocol/test_upload_reader.cc \
+	protocol/test_upload_reader.h \
 	protocol/test_upload_slot_rotation.cc \
 	protocol/test_upload_slot_rotation.h \
 	protocol/test_extensions.cc \
@@ -125,6 +127,8 @@ LibTorrent_Test_Torrent_Utils_SOURCES = $(LibTorrent_Test_Common) \
 	torrent/utils/test_queue_buckets.h \
 	torrent/utils/test_thread_base.cc \
 	torrent/utils/test_thread_base.h \
+	torrent/utils/test_thread_pool.cc \
+	torrent/utils/test_thread_pool.h \
 	torrent/utils/test_uri_parser.cc \
 	torrent/utils/test_uri_parser.h
 
@@ -169,6 +173,8 @@ LibTorrent_Test_Data_SOURCES = $(LibTorrent_Test_Common) \
 	data/test_chunk.h \
 	data/test_chunk_list.cc \
 	data/test_chunk_list.h \
+	data/test_chunk_read_task.cc \
+	data/test_chunk_read_task.h \
 	data/test_file_list.cc \
 	data/test_file_list.h \
 	data/test_file_manager.cc \
