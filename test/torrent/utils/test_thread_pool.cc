@@ -564,9 +564,12 @@ TestThreadPool::test_task_finishes_beside_reported_event() {
       CPPUNIT_ASSERT(wait_for_true([&] { return task_2->is_running && pool.idle_thread_count() == 1; }));
     };
 
+  // Another thread would be started for the task if this one wasn't idle yet.
   CPPUNIT_ASSERT(pool.add_event(event));
-  CPPUNIT_ASSERT(pool.add_task(task_1));
   CPPUNIT_ASSERT(wait_for_true([&] { return event->woken_count == 1 && pool.idle_thread_count() == 1; }));
+
+  CPPUNIT_ASSERT(pool.add_task(task_1));
+  CPPUNIT_ASSERT(wait_for_true([&] { return pool.idle_thread_count() == 1; }));
 
   CPPUNIT_ASSERT(poll_until_true([&] { return task_2->is_finished(); }));
   CPPUNIT_ASSERT(event->reported_count == 1);
