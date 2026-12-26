@@ -9,6 +9,7 @@ class TestRequestList : public test_fixture {
   CPPUNIT_TEST(test_single_request);
   CPPUNIT_TEST(test_single_canceled);
   CPPUNIT_TEST(test_out_of_order_requests);
+  CPPUNIT_TEST(test_delegate_returned_blocks);
 
   CPPUNIT_TEST(test_choke_normal);
   CPPUNIT_TEST(test_choke_stalled);
@@ -25,6 +26,7 @@ public:
   void test_single_request();
   void test_single_canceled();
   void test_out_of_order_requests();
+  void test_delegate_returned_blocks();
 
   void test_choke_normal();
   void test_choke_stalled();

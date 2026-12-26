@@ -1,6 +1,7 @@
 #ifndef LIBTORRENT_BLOCK_LIST_H
 #define LIBTORRENT_BLOCK_LIST_H
 
+#include <algorithm>
 #include <vector>
 #include <torrent/common.h>
 #include <torrent/data/block.h>
@@ -60,6 +61,12 @@ public:
   bool                by_seeder() const             { return m_bySeeder; }
   void                set_by_seeder(bool state)     { m_bySeeder = state; }
 
+  // No block before this one is wanted, so the search for a block to request starts here instead of
+  // walking the whole piece each time.
+  size_type           first_wanted() const;
+  void                set_first_wanted(size_type i);
+  void                set_wanted(const Block* b);
+
   void                do_all_failed();
 
 private:
@@ -69,9 +76,25 @@ private:
   size_type           m_finished{0};
   uint32_t            m_failed{0};
   uint32_t            m_attempt{0};
+  size_type           m_first_wanted{0};
 
   bool                m_bySeeder{false};
 };
+
+inline BlockList::size_type
+BlockList::first_wanted() const {
+  return m_first_wanted;
+}
+
+inline void
+BlockList::set_first_wanted(size_type i) {
+  m_first_wanted = i;
+}
+
+inline void
+BlockList::set_wanted(const Block* b) {
+  m_first_wanted = std::min<size_type>(m_first_wanted, b - data());
+}
 
 } // namespace torrent
 

@@ -1,5 +1,7 @@
 #include "config.h"
 
+#include <algorithm>
+
 #include "torrent/bitfield.h"
 #include "torrent/data/block.h"
 #include "torrent/data/block_list.h"
@@ -125,9 +127,13 @@ Delegator::delegate_new_chunks(std::vector<BlockTransfer*> &transfers, uint32_t 
 
 void
 Delegator::delegate_from_blocklist(std::vector<BlockTransfer*> &transfers, uint32_t maxPieces, BlockList* c, PeerInfo* peerInfo) {
-  for (auto i = c->begin(); i != c->end() && transfers.size() < maxPieces; ++i) {
+  auto first = std::find_if(c->begin() + c->first_wanted(), c->end(), [](const auto& block) { return block.is_wanted(); });
+
+  c->set_first_wanted(first - c->begin());
+
+  for (auto i = first; i != c->end() && transfers.size() < maxPieces; ++i) {
     // If not finished and stalled, and no one is downloading this, then assign
-    if (!i->is_finished() && i->is_stalled() && i->size_all() == 0)
+    if (i->is_wanted() && i->size_all() == 0)
       transfers.push_back(i->insert(peerInfo));
   }
 
@@ -135,8 +141,8 @@ Delegator::delegate_from_blocklist(std::vector<BlockTransfer*> &transfers, uint3
     return;
 
   // Fill any remaining slots with potentially stalled pieces.
-  for (auto i = c->begin(); i != c->end() && transfers.size() < maxPieces; ++i) {
-    if (!i->is_finished() && i->is_stalled()) {
+  for (auto i = first; i != c->end() && transfers.size() < maxPieces; ++i) {
+    if (i->is_wanted()) {
       BlockTransfer* inserted_info = i->insert(peerInfo);
       if (inserted_info != NULL)
         transfers.push_back(inserted_info);
