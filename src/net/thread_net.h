@@ -3,6 +3,7 @@
 
 #include "torrent/common.h"
 #include "torrent/system/thread.h"
+#include "torrent/system/thread_pool.h"
 
 namespace torrent {
 
@@ -28,6 +29,9 @@ public:
   void                init_thread() override;
   void                init_thread_post_local() override;
   void                cleanup_thread() override;
+
+  // Sends to the peers. The pool belongs to the main thread.
+  system::ThreadPool* peer_write_pool()       { return m_peer_write_pool.get(); }
 
 protected:
   friend class ThreadNetInternal;
@@ -57,6 +61,8 @@ private:
   std::unique_ptr<net::DnsBuffer>    m_dns_buffer;
   std::unique_ptr<net::DnsCache>     m_dns_cache;
   std::unique_ptr<net::UdnsResolver> m_dns_resolver;
+
+  std::unique_ptr<system::ThreadPool> m_peer_write_pool;
 };
 
 } // namespace torrent

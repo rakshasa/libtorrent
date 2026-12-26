@@ -7,8 +7,11 @@
 #include "protocol/encryption_info.h"
 #include "protocol/peer_chunks.h"
 #include "protocol/peer_connection_state.h"
+#include "protocol/peer_writer.h"
 #include "protocol/protocol_base.h"
 #include "protocol/request_list.h"
+#include "protocol/upload_reader.h"
+#include "torrent/system/callbacks.h"
 #include "torrent/system/poll.h"
 #include "torrent/peer/choke_status.h"
 #include "torrent/peer/peer.h"
@@ -24,6 +27,7 @@ namespace torrent {
 
 class choke_queue;
 class DownloadProtocol;
+class ThrottleList;
 
 class PeerConnectionBase : public Peer, public SocketStream {
 public:
@@ -103,8 +107,31 @@ protected:
 
   static constexpr uint32_t extension_must_encrypt = ~uint32_t();
 
+  // What a writer is given ahead. The blocks should last until this thread gets to add more, while
+  // quota given to a slow peer is kept from the others.
+  static constexpr uint32_t max_message_bytes_ahead = 4 << 10;
+  static constexpr uint32_t max_block_bytes_ahead   = 1 << 20;
+  static constexpr uint32_t max_quota_ahead         = 64 << 10;
+
+  // The main thread sends to the peers without help up to about what a gigabit line carries. Below
+  // that a writer costs more in wakeups than it saves, and with a slow disk it is no faster.
+  static constexpr uint32_t min_rate_for_writer     = 128 << 20;
+
   auto&               down_mutable();
 
+  // The connection sends by itself without a writer, also when there is no thread for it. One is
+  // only created between two messages, and kept until the connection is closed.
+  static bool         is_writer_worthwhile(const ThrottleList* throttle);
+  bool                should_create_writer() const;
+  void                create_writer();
+  void                cleanup_writer();
+
+  PeerWriter::Report  take_writer_report();
+  uint32_t            take_writer_quota(const PeerWriter::Report& report, uint32_t block_bytes);
+  void                release_writer_blocks(PeerWriter::block_list& blocks);
+
+  void                insert_write();
+  void                receive_next_block_ready();
   void                load_up_chunk();
 
   void                read_request_piece(const Piece& p);
@@ -112,6 +139,11 @@ protected:
 
   void                write_prepare_piece();
   void                write_prepare_extension(int type, const DataBuffer& message);
+
+  // Move what was prepared to the input of the writer.
+  void                move_messages_to_writer(PeerWriter::Input& input);
+  void                move_extension_to_writer(PeerWriter::Input& input);
+  void                move_piece_to_writer(PeerWriter::Input& input);
 
   bool                down_chunk_start(const Piece& p);
   void                down_chunk_finished();
@@ -130,6 +162,7 @@ protected:
   inline uint32_t     up_chunk_encrypt(uint32_t quota);
 
   bool                up_extension();
+  void                up_extension_finished();
 
   void                down_chunk_release();
   void                up_chunk_release();
@@ -152,6 +185,12 @@ protected:
 
   DataBuffer          m_extension_message;
   uint32_t            m_extension_offset;
+
+  UploadReader        m_upload_reader;
+
+  // Everything is sent by the writer if there is one, 'event_write' then only gives it more to send.
+  std::shared_ptr<PeerWriter>    m_writer;
+  system::callback_id            m_callback_write{system::make_callback_id()};
 
   std::unique_ptr<EncryptBuffer> m_encrypt_buffer;
 
@@ -176,7 +215,7 @@ PeerConnectionBase::write_insert_poll_safe() {
   if (m_up.protocol->get_state() != ProtocolWrite::IDLE)
     return;
 
-  this_thread::poll()->insert_write(this);
+  insert_write();
 }
 
 } // namespace torrent

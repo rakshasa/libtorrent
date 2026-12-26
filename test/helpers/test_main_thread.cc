@@ -12,6 +12,7 @@
 #include "torrent/exceptions.h"
 #include "torrent/net/resolver.h"
 #include "torrent/utils/log.h"
+#include "torrent/system/poll.h"
 #include "torrent/system/scheduler.h"
 #include "tracker/thread_tracker.h"
 
@@ -71,6 +72,15 @@ TestMainThread::test_add_cached_time(std::chrono::microseconds t) {
 void
 TestMainThread::test_process_events_without_cached_time() {
   process_events_without_cached_time();
+}
+
+// Doesn't wait for events.
+void
+TestMainThread::test_poll_events_without_cached_time() {
+  auto old_cached_time = cached_time();
+
+  m_poll->do_poll(0us);
+  set_cached_time(old_cached_time);
 }
 
 void

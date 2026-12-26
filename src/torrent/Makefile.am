@@ -96,6 +96,8 @@ libtorrent_torrent_la_SOURCES = \
 	system/system.cc \
 	system/thread.cc \
 	system/thread.h \
+	system/thread_pool.cc \
+	system/thread_pool.h \
 	system/types.h \
 \
 	tracker/dht_controller.cc \
@@ -232,6 +234,7 @@ libtorrent_torrent_system_include_HEADERS = \
 	system/scheduler.h \
 	system/spawn_process.h \
 	system/thread.h \
+	system/thread_pool.h \
 	system/types.h
 
 libtorrent_torrent_tracker_includedir = $(includedir)/torrent/tracker

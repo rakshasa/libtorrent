@@ -6,12 +6,16 @@
 
 #include "data/chunk_iterator.h"
 #include "data/chunk_list.h"
+#include "data/thread_disk.h"
 #include "download/chunk_statistics.h"
 #include "download/download_protocol.h"
 #include "download/peer_exchange.h"
+#include "manager.h"
+#include "net/thread_net.h"
 #include "protocol/encryption_info.h"
 #include "protocol/extensions.h"
 #include "torrent/data/block.h"
+#include "torrent/data/file_manager.h"
 #include "torrent/download/choke_group.h"
 #include "torrent/download_info.h"
 #include "torrent/net/fd.h"
@@ -91,10 +95,19 @@ PeerConnectionBase::initialize(DownloadProtocol* download, PeerInfo* peerInfo, i
   m_down.protocol->set_throttle(m_download->download_throttle());
 
   m_peer_chunks.upload_throttle()->set_list_iterator(m_up.protocol->throttle()->end());
-  m_peer_chunks.upload_throttle()->slot_activate() = [this] { this_thread::poll()->insert_write(this); };
+  m_peer_chunks.upload_throttle()->slot_activate() = [this] { insert_write(); };
 
   m_peer_chunks.download_throttle()->set_list_iterator(m_down.protocol->throttle()->end());
   m_peer_chunks.download_throttle()->slot_activate() = [this] { this_thread::poll()->insert_read(this); };
+
+  m_upload_reader.initialize(m_download->chunk_list(), ThreadDisk::thread_disk()->chunk_read_pool());
+  m_upload_reader.slot_is_valid_block()   = [this](const auto& block) {
+      return m_download->file_list()->is_valid_piece(block) && m_download->file_list()->bitfield()->get(block.index());
+    };
+  m_upload_reader.slot_next_block_ready() = [this] { receive_next_block_ready(); };
+
+  if (manager->file_manager()->advise_random())
+    m_upload_reader.set_min_read_length(0);
 
   request_list()->set_delegator(m_download->delegator());
   request_list()->set_peer_chunks(&m_peer_chunks);
@@ -117,7 +130,7 @@ PeerConnectionBase::initialize(DownloadProtocol* download, PeerInfo* peerInfo, i
 
   this_thread::poll()->open(this);
   this_thread::poll()->insert_read(this);
-  this_thread::poll()->insert_write(this);
+  insert_write();
 
   m_time_last_read = this_thread::cached_time();
 
@@ -144,6 +157,10 @@ PeerConnectionBase::cleanup() {
   // TODO: Verify that transfer counter gets modified by this...
   m_request_list.clear();
 
+  if (m_writer != nullptr)
+    cleanup_writer();
+
+  m_upload_reader.clear();
   up_chunk_release();
   down_chunk_release();
 
@@ -157,11 +174,25 @@ PeerConnectionBase::cleanup() {
   if (!m_extensions->is_default())
     m_extensions->cleanup();
 
-  runtime::socket_manager()->close_event_or_throw(this, [this]() {
-      this_thread::poll()->remove_and_close(this);
+  // The writer closes the socket.
+  if (m_writer != nullptr) {
+    runtime::socket_manager()->transfer_event(this, [this]() {
+        this_thread::poll()->remove_and_close(this);
 
-      fd_close_and_clear(file_descriptor_ref());
-    });
+        reset_file_descriptor();
+        return m_writer.get();
+      });
+
+    ThreadNet::thread_net()->peer_write_pool()->remove_event(m_writer);
+    m_writer = nullptr;
+
+  } else {
+    runtime::socket_manager()->close_event_or_throw(this, [this]() {
+        this_thread::poll()->remove_and_close(this);
+
+        fd_close_and_clear(file_descriptor_ref());
+      });
+  }
 
   m_up.protocol->throttle()->erase(m_peer_chunks.upload_throttle());
   m_down.protocol->throttle()->erase(m_peer_chunks.download_throttle());
@@ -305,6 +336,127 @@ PeerConnectionBase::receive_download_choke(bool choke) {
   return true;
 }
 
+// With a limit it is the writer that shares the quota evenly between the connections.
+bool
+PeerConnectionBase::is_writer_worthwhile(const ThrottleList* throttle) {
+  if (throttle->is_enabled())
+    return true;
+
+  return throttle->rate_slow()->rate() >= min_rate_for_writer;
+}
+
+bool
+PeerConnectionBase::should_create_writer() const {
+  if (m_writer != nullptr)
+    return false;
+
+  if (m_download->info()->is_meta_download())
+    return false;
+
+  if (m_up.protocol->get_state() != ProtocolWrite::IDLE)
+    return false;
+
+  // What is in the buffer might have been encrypted already.
+  if (m_up.protocol->buffer()->remaining() != 0)
+    return false;
+
+  if (m_peer_chunks.upload_queue()->empty())
+    return false;
+
+  return is_writer_worthwhile(m_up.protocol->throttle());
+}
+
+void
+PeerConnectionBase::create_writer() {
+  auto writer = std::make_shared<PeerWriter>(file_descriptor(), m_encryption, [this]() {
+      event_write();
+    });
+
+  if (!ThreadNet::thread_net()->peer_write_pool()->add_event(writer))
+    return;
+
+  m_writer = std::move(writer);
+  m_encrypt_buffer = nullptr;
+
+  this_thread::poll()->remove_write(this);
+  insert_write();
+}
+
+void
+PeerConnectionBase::cleanup_writer() {
+  main_thread::cancel_callback(m_callback_write);
+
+  m_writer->stop();
+
+  auto report = take_writer_report();
+  release_writer_blocks(report.returned_blocks);
+}
+
+PeerWriter::Report
+PeerConnectionBase::take_writer_report() {
+  auto  report   = m_writer->take_report();
+  auto* throttle = m_up.protocol->throttle();
+
+  throttle->node_sent(m_peer_chunks.upload_throttle(), report.sent_block_bytes);
+  throttle->node_used_unthrottled(report.sent_other_bytes);
+  throttle->node_return(report.unused_quota);
+
+  m_download->info()->mutable_up_rate()->insert(report.sent_block_bytes);
+
+  return report;
+}
+
+uint32_t
+PeerConnectionBase::take_writer_quota(const PeerWriter::Report& report, uint32_t block_bytes) {
+  auto* throttle = m_up.protocol->throttle();
+  auto* node     = m_peer_chunks.upload_throttle();
+
+  if (throttle->is_enabled())
+    block_bytes = std::min(block_bytes, max_quota_ahead);
+
+  if (block_bytes <= report.quota || !throttle->is_active(node))
+    return 0;
+
+  auto quota = throttle->node_take(node, block_bytes - report.quota);
+
+  if (quota == 0)
+    throttle->node_deactivate(node);
+
+  return quota;
+}
+
+void
+PeerConnectionBase::release_writer_blocks(PeerWriter::block_list& blocks) {
+  for (auto& block : blocks)
+    m_download->chunk_list()->release(&block.chunk, ChunkList::release_default);
+
+  blocks.clear();
+}
+
+// This is called while going through peers or the throttle, and sending might close the connection.
+void
+PeerConnectionBase::insert_write() {
+  if (m_writer != nullptr)
+    main_thread::ensure_callback(m_callback_write, [this]() {
+        event_write();
+      });
+  else
+    this_thread::poll()->insert_write(this);
+}
+
+// The event of a finished read comes while the poll is going through the sockets, if this one were only
+// inserted here its block would wait until all of them have had another turn.
+void
+PeerConnectionBase::receive_next_block_ready() {
+  if (m_up.protocol->get_state() != ProtocolWrite::IDLE)
+    return;
+
+  if (m_writer == nullptr)
+    this_thread::poll()->insert_write(this);
+
+  event_write();
+}
+
 void
 PeerConnectionBase::load_up_chunk() {
   if (m_up.chunk.is_valid() && m_up.chunk.index() == m_up.piece.index()) {
@@ -324,7 +476,7 @@ PeerConnectionBase::load_up_chunk() {
   if (!m_up.chunk.is_valid())
     throw storage_error("File chunk read error: " + std::string(std::strerror(m_up.chunk.error_number())));
 
-  if (is_encrypted() && m_encrypt_buffer == nullptr) {
+  if (is_encrypted() && m_writer == nullptr && m_encrypt_buffer == nullptr) {
     m_encrypt_buffer = std::make_unique<EncryptBuffer>();
     m_encrypt_buffer->reset();
   }
@@ -335,6 +487,10 @@ PeerConnectionBase::load_up_chunk() {
     log_mincore_stats_func(m_up.chunk.chunk()->is_incore(m_up.piece.offset(), m_up.piece.length()), true, m_incore_continous);
 
   m_incore_continous = true;
+
+  // Read ahead by m_upload_reader, a preload would only make this thread wait for the disk.
+  if (m_upload_reader.has_block(m_up.piece))
+    return;
 
   // Also check if we've already preloaded in the recent past, even
   // past unmaps.
@@ -786,6 +942,12 @@ PeerConnectionBase::up_extension() {
   if (m_extension_offset < m_extension_message.length())
     return false;
 
+  up_extension_finished();
+  return true;
+}
+
+void
+PeerConnectionBase::up_extension_finished() {
   m_extension_message.clear();
 
   // If we have an unprocessed message, process it now and enable reads again.
@@ -793,8 +955,6 @@ PeerConnectionBase::up_extension() {
   // next completed extension write tries again.
   if (m_extensions->is_complete() && !m_extensions->is_invalid() && m_extensions->read_done(true))
     this_thread::poll()->insert_read(this);
-
-  return true;
 }
 
 void
@@ -821,7 +981,7 @@ PeerConnectionBase::read_request_piece(const Piece& p) {
     return;
   }
 
-  if (!upload_queue->insert_back(p)) {
+  if ((m_writer != nullptr && m_writer->has_unstarted_block(p)) || !upload_queue->insert_back(p)) {
     LT_LOG_PIECE_EVENTS("(up)   request_ignored  %" PRIu32 " %" PRIu32 " %" PRIu32,
                         p.index(), p.offset(), p.length());
     return;
@@ -835,7 +995,17 @@ PeerConnectionBase::read_request_piece(const Piece& p) {
 
 void
 PeerConnectionBase::read_cancel_piece(const Piece& p) {
-  if (m_peer_chunks.upload_queue()->erase(p)) {
+  bool is_erased = m_peer_chunks.upload_queue()->erase(p);
+
+  if (!is_erased && m_writer != nullptr && m_writer->cancel_block(p)) {
+    is_erased = true;
+    insert_write();
+
+    // It might have been waiting for that block to be read.
+    ThreadNet::thread_net()->peer_write_pool()->wake_event(m_writer);
+  }
+
+  if (is_erased) {
     LT_LOG_PIECE_EVENTS("(up)   cancel_requested %" PRIu32 " %" PRIu32 " %" PRIu32,
                         p.index(), p.offset(), p.length());
   } else {
@@ -879,6 +1049,47 @@ PeerConnectionBase::write_prepare_extension(int type, const DataBuffer& message)
   // write buffer has been flushed, so flag it for now.
   if (is_encrypted())
     m_extension_offset = extension_must_encrypt;
+}
+
+void
+PeerConnectionBase::move_messages_to_writer(PeerWriter::Input& input) {
+  auto* buffer = m_up.protocol->buffer();
+
+  input.messages.insert(input.messages.end(), buffer->position(), buffer->end());
+  buffer->reset();
+}
+
+void
+PeerConnectionBase::move_extension_to_writer(PeerWriter::Input& input) {
+  input.messages.insert(input.messages.end(), m_extension_message.data(), m_extension_message.data() + m_extension_message.length());
+
+  up_extension_finished();
+}
+
+void
+PeerConnectionBase::move_piece_to_writer(PeerWriter::Input& input) {
+  auto* buffer = m_up.protocol->buffer();
+
+  if (buffer->remaining() != PeerWriter::header_size)
+    throw internal_error("PeerConnectionBase::move_piece_to_writer() called without the header of a piece in the buffer.");
+
+  load_up_chunk();
+
+  PeerWriter::Block block;
+  block.piece = m_up.piece;
+  block.data  = m_up.chunk.chunk()->memory_ranges(m_up.piece.offset(), m_up.piece.length());
+  block.read  = m_upload_reader.hand_over_block(m_up.piece);
+
+  std::copy_n(buffer->position(), PeerWriter::header_size, block.header.begin());
+  buffer->reset();
+
+  // The chunk is already mapped, this only keeps it so.
+  block.chunk = m_download->chunk_list()->get(m_up.piece.index(), ChunkList::get_not_hashing);
+
+  if (!block.chunk.is_valid())
+    throw storage_error("File chunk read error: " + std::string(std::strerror(block.chunk.error_number())));
+
+  input.blocks.push_back(std::move(block));
 }
 
 // High stall count peers should request if we're *not* in endgame, or

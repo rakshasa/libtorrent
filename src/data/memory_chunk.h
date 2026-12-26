@@ -73,6 +73,13 @@ class MemoryChunk {
 
   bool                is_incore(uint32_t offset, uint32_t length);
 
+  // Reads the pages of a mapped file into memory and waits until they are there. Where the system
+  // can only be asked to start reading, it returns without waiting.
+  //
+  // Unlike touching the pages, this is safe in any thread: if the file was truncated or the memory
+  // was unmapped, or mapped again, the system call fails or reads something that nobody asked for.
+  static void         read_into_memory(void* address, size_t length);
+
   // Helper functions for aligning offsets and ranges to page boundaries.
 
   uint32_t            page_align() const                                   { return m_begin - m_ptr; }
