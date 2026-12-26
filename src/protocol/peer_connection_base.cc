@@ -339,7 +339,6 @@ PeerConnectionBase::load_up_chunk() {
     log_mincore_stats_func(m_up.chunk.chunk()->is_incore(m_up.piece.offset(), m_up.piece.length()), true, m_incore_continous);
 
   m_incore_continous = true;
-  m_up.preload_end   = 0;
 
   // Also check if we've already preloaded in the recent past, even
   // past unmaps.
@@ -374,11 +373,13 @@ PeerConnectionBase::up_chunk_preload(uint32_t preload_type) {
   if (preload_type == 0)
     return;
 
-  auto requested_end    = std::min(m_peer_chunks.upload_queue_end(m_up.piece), m_up.chunk.chunk()->chunk_size());
-  auto [offset, length] = m_up.next_preload(requested_end);
+  uint32_t requested_end = std::min(m_peer_chunks.upload_queue_end(m_up.piece), m_up.chunk.chunk()->chunk_size());
+  auto [offset, length]  = m_up.next_preload(requested_end);
 
-  if (length != 0)
-    m_up.chunk.chunk()->preload(offset, length, (preload_type == 1));
+  if (length == 0)
+    return;
+
+  m_up.chunk.chunk()->preload(offset, length, (preload_type == 1));
 }
 
 void
@@ -825,6 +826,9 @@ void
 PeerConnectionBase::up_chunk_release() {
   if (m_up.chunk.is_valid())
     m_download->chunk_list()->release(&m_up.chunk, ChunkList::release_default);
+
+  // It is an offset into the released chunk.
+  m_up.preload_end = 0;
 }
 
 void

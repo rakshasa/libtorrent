@@ -155,8 +155,8 @@ PeerChunks::upload_queue_clear() {
 
 inline uint32_t
 PeerChunks::upload_queue_end(const Piece& piece) const {
-  auto itr       = std::find_if(m_upload_cache.begin(), m_upload_cache.end(), [&piece](auto& c) { return c.index == piece.index(); });
-  auto piece_end = piece.offset() + piece.length();
+  auto     itr       = std::find_if(m_upload_cache.begin(), m_upload_cache.end(), [&piece](auto& c) { return c.index == piece.index(); });
+  uint32_t piece_end = piece.offset() + piece.length();
 
   if (itr == m_upload_cache.end() || itr->begin > piece_end)
     return piece_end;
@@ -171,9 +171,14 @@ PeerChunks::upload_cache_remove(const Piece& piece) {
   if (itr == m_upload_cache.end())
     throw internal_error("PeerChunks::upload_cache_remove() piece not in cache.");
 
-  if (--itr->count == 0)
+  itr->count--;
+
+  if (itr->count == 0) {
     m_upload_cache.erase(itr);
-  else if (itr->end == piece.offset() + piece.length())
+    return;
+  }
+
+  if (itr->end == piece.offset() + piece.length())
     itr->begin = itr->end = 0;
 }
 
