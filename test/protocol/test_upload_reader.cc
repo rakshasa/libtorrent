@@ -24,12 +24,12 @@ constexpr uint32_t blocks_per_read  = torrent::UploadReader::max_read_length / b
 // a file that isn't cached.
 torrent::Chunk*
 create_chunk_not_in_memory([[maybe_unused]] uint32_t index, [[maybe_unused]] int prot_flags) {
-  auto mapped = static_cast<char*>(mmap(nullptr, chunk_size, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0));
+  auto* mapped = static_cast<char*>(mmap(nullptr, chunk_size, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0));
 
   if (mapped == MAP_FAILED)
     throw torrent::internal_error("create_chunk_not_in_memory() mmap failed.");
 
-  auto chunk = new torrent::Chunk();
+  auto* chunk = new torrent::Chunk();
   chunk->push_back(torrent::ChunkPart::MAPPED_MMAP,
                    torrent::MemoryChunk(mapped, mapped, mapped + chunk_size, torrent::MemoryChunk::prot_read));
 

@@ -30,7 +30,7 @@ public:
 
   // For reading blocks that peers wait for, a hash check of a large chunk would delay them in this
   // thread. The pool belongs to the main thread.
-  system::ThreadPool* chunk_read_pool()    { return m_chunk_read_pool.get(); }
+  system::ThreadPool* chunk_read_pool();
 
 private:
   ThreadDisk() = default;
@@ -43,6 +43,8 @@ private:
   std::unique_ptr<HashCheckQueue>     m_hash_check_queue;
   std::unique_ptr<system::ThreadPool> m_chunk_read_pool;
 };
+
+inline system::ThreadPool* ThreadDisk::chunk_read_pool() { return m_chunk_read_pool.get(); }
 
 } // namespace torrent
 

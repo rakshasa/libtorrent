@@ -112,7 +112,7 @@ UploadReader::read_ahead(const request_queue_type& requested_blocks) {
   }
 
   // Release these last, the new reads are often in the same chunk.
-  auto first_unused = std::stable_partition(m_reads.begin(), m_reads.end(), std::mem_fn(&Read::is_requested));
+  auto first_unused = std::stable_partition(m_reads.begin(), m_reads.end(), [](const auto& read) { return read.is_requested; });
 
   std::for_each(first_unused, m_reads.end(), [this](auto& read) { release_read(read); });
   m_reads.erase(first_unused, m_reads.end());
@@ -141,7 +141,7 @@ UploadReader::add_block(const Piece& block, bool is_next_block) {
     return true;
   }
 
-  size_t requested_read_count = std::count_if(m_reads.begin(), m_reads.end(), std::mem_fn(&Read::is_requested));
+  size_t requested_read_count = std::count_if(m_reads.begin(), m_reads.end(), [](const auto& read) { return read.is_requested; });
 
   if (requested_read_count >= max_reads_ahead)
     return false;
