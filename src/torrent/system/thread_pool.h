@@ -30,7 +30,7 @@ public:
   PoolTask() = default;
   virtual ~PoolTask();
 
-  bool                is_finished() const { return m_state == STATE_FINISHED; }
+  bool                is_finished() const;
 
 protected:
   friend class ThreadPool;
@@ -130,12 +130,12 @@ public:
   void                stop_threads();
 
 private:
+  ThreadPool(const ThreadPool&) = delete;
+  ThreadPool& operator=(const ThreadPool&) = delete;
+
   friend class PoolEvent;
   friend class ThreadPoolEvent;
   friend class ThreadPoolThread;
-
-  ThreadPool(const ThreadPool&) = delete;
-  ThreadPool& operator=(const ThreadPool&) = delete;
 
   void                verify_owner();
 
@@ -169,6 +169,8 @@ private:
   std::vector<event_ptr>                         m_reported_events;
   std::vector<ThreadPoolThread*>                 m_idle_threads;
 };
+
+inline bool   PoolTask::is_finished() const    { return m_state == STATE_FINISHED; }
 
 inline size_t ThreadPool::thread_count() const { return m_threads.size(); }
 

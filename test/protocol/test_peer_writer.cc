@@ -88,7 +88,7 @@ struct WriterRule : public torrent::PeerConnectionBase {
 // Nothing is read before the task is added to a pool.
 std::shared_ptr<torrent::ChunkReadTask>
 create_read() {
-  auto mapped = static_cast<char*>(::mmap(nullptr, 1, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0));
+  auto* mapped = static_cast<char*>(::mmap(nullptr, 1, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0));
 
   CPPUNIT_ASSERT(mapped != MAP_FAILED);
 
@@ -297,7 +297,7 @@ TestPeerWriter::test_messages_go_ahead_of_unstarted_blocks() {
 
   CPPUNIT_ASSERT(receive(*connection, 64 * (PeerWriter::header_size + block_size) + 7));
 
-  uint32_t    messages_at = 0;
+  uint32_t    messages_at{};
   std::string expected;
 
   for (uint32_t i = 0; i < 64; i++) {
@@ -385,8 +385,8 @@ TestPeerWriter::test_block_of_several_ranges() {
   auto              connection = connect();
   PeerWriter::Input input;
 
-  auto block = create_block(3);
-  auto data  = static_cast<char*>(block.data.front().first);
+  auto  block = create_block(3);
+  auto* data  = static_cast<char*>(block.data.front().first);
 
   block.data.clear();
 

@@ -15,6 +15,10 @@ class TestRequestList : public test_fixture {
   CPPUNIT_TEST(test_choke_unchoke_discard);
   CPPUNIT_TEST(test_choke_unchoke_transfer);
 
+  CPPUNIT_TEST(test_rejected_requests);
+  CPPUNIT_TEST(test_rejected_unordered_request);
+  CPPUNIT_TEST(test_rejected_after_choke);
+
   CPPUNIT_TEST_SUITE_END();
 
 public:
@@ -30,4 +34,8 @@ public:
   void test_choke_stalled();
   void test_choke_unchoke_discard();
   void test_choke_unchoke_transfer();
+
+  void test_rejected_requests();
+  void test_rejected_unordered_request();
+  void test_rejected_after_choke();
 };

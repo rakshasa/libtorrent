@@ -40,7 +40,7 @@ create_chunk_of_two_files() {
     posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED);
 #endif
 
-    auto mapped = static_cast<char*>(mmap(nullptr, contents.size(), PROT_READ, MAP_SHARED, fd, 0));
+    auto* mapped = static_cast<char*>(mmap(nullptr, contents.size(), PROT_READ, MAP_SHARED, fd, 0));
 
     CPPUNIT_ASSERT(mapped != MAP_FAILED);
     close(fd);
@@ -65,10 +65,11 @@ void
 TestChunkReadTask::test_reads_file_into_memory() {
   torrent::system::ThreadPool read_pool("test-read", 1);
 
-  auto chunk          = create_chunk_of_two_files();
-  bool is_slot_called = false;
-  auto position       = file_part_size - 50000;
-  auto task           = std::make_shared<torrent::ChunkReadTask>(chunk.get(), position, 100000, [&] { is_slot_called = true; });
+  bool is_slot_called{};
+
+  auto chunk    = create_chunk_of_two_files();
+  auto position = file_part_size - 50000;
+  auto task     = std::make_shared<torrent::ChunkReadTask>(chunk.get(), position, 100000, [&] { is_slot_called = true; });
 
   CPPUNIT_ASSERT(read_pool.add_task(task));
   CPPUNIT_ASSERT(wait_for_true([&] { return chunk->is_incore(position, 100000); }));
@@ -118,9 +119,10 @@ void
 TestChunkReadTask::test_cancelled_task_does_not_call_slot() {
   torrent::system::ThreadPool read_pool("test-read", 1);
 
-  auto chunk          = create_chunk_of_two_files();
-  bool is_slot_called = false;
-  auto task           = std::make_shared<torrent::ChunkReadTask>(chunk.get(), 0, 1000, [&] { is_slot_called = true; });
+  bool is_slot_called{};
+
+  auto chunk = create_chunk_of_two_files();
+  auto task  = std::make_shared<torrent::ChunkReadTask>(chunk.get(), 0, 1000, [&] { is_slot_called = true; });
 
   CPPUNIT_ASSERT(read_pool.add_task(task));
 

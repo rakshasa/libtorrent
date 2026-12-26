@@ -344,7 +344,10 @@ ThreadPool::thread_with_fewest_events() {
       return a->event_count() < b->event_count();
     });
 
-  return itr != m_threads.end() ? itr->get() : nullptr;
+  if (itr == m_threads.end())
+    return nullptr;
+
+  return itr->get();
 }
 
 ThreadPool::task_ptr

@@ -103,6 +103,9 @@ public:
   bool                cancel_block(const Piece& piece);
   void                withdraw_blocks();
 
+  // True until the next report has the blocks that were taken back.
+  bool                is_returning_blocks();
+
   // Nothing is sent after this and all blocks are returned. Waits for a write that is running.
   void                stop();
 

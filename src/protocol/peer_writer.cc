@@ -103,6 +103,13 @@ PeerWriter::withdraw_blocks() {
   m_is_withdrawing = m_blocks_in_write != 0;
 }
 
+bool
+PeerWriter::is_returning_blocks() {
+  auto lock = std::scoped_lock(m_mutex);
+
+  return m_is_withdrawing || !m_returned_blocks.empty();
+}
+
 void
 PeerWriter::stop() {
   auto lock = std::unique_lock(m_mutex);
@@ -186,7 +193,7 @@ PeerWriter::leave_poll() {
 
 void
 PeerWriter::write_queued() {
-  uint32_t written = 0;
+  uint32_t written{};
 
   auto lock = std::unique_lock(m_mutex);
 

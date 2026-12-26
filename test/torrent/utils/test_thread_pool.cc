@@ -491,8 +491,8 @@ TestThreadPool::test_many_tasks() {
 
   std::vector<std::shared_ptr<TestTask>> tasks;
 
-  int received_count  = 0;
-  int cancelled_count = 0;
+  int received_count{};
+  int cancelled_count{};
 
   for (int i = 0; i < 2000; i++) {
     tasks.push_back(TestTask::create());

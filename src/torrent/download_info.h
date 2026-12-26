@@ -91,6 +91,7 @@ public:
 
   auto                downloading_duration() const { return m_downloading_duration; }
   auto                seeding_duration() const      { return m_seeding_duration; }
+  auto                active_duration() const      { return m_downloading_duration + m_seeding_duration; }
   auto                last_active_time() const      { return m_last_active_time; }
 
   void                set_downloading_duration(std::chrono::seconds value) const { m_downloading_duration = value; }
