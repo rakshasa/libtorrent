@@ -516,11 +516,11 @@ test_torrent::test_download_tracker_callbacks_cleanup() {
   torrent::AddressList addresses;
   addresses.parse_address_compact(std::string("\x01\x02\x03\x04\x1a\xe1", 6));
 
-  CPPUNIT_ASSERT_EQUAL(uint32_t{1}, trackers->slot_success()(tracker, &addresses));
+  trackers->receive_success(tracker, &addresses);
   torrent::AddressList empty_addresses;
-  CPPUNIT_ASSERT_EQUAL(uint32_t{0}, trackers->slot_new_peers()(&empty_addresses));
+  trackers->receive_new_peers(&empty_addresses);
   CPPUNIT_ASSERT_EQUAL(2, successes);
-  trackers->slot_failure()(tracker, "test failure");
+  trackers->receive_failed(tracker, "test failure");
   CPPUNIT_ASSERT_EQUAL(std::string("test failure"), failure);
   CPPUNIT_ASSERT_EQUAL(uint32_t{1}, download.peer_list()->available_list_size());
   download.peer_list()->available_list()->pop_random();

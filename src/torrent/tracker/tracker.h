@@ -56,7 +56,7 @@ public:
 
 protected:
   friend class Manager;
-  friend class TrackerControllerWrapper;
+  friend class TrackerController;
   friend class torrent::ThreadTracker;
   friend class torrent::TrackerController;
   friend class torrent::TrackerList;
