@@ -19,8 +19,9 @@ CPPUNIT_TEST_SUITE_REGISTRATION(test_handshake);
 
 namespace {
 
-constexpr uint32_t chunk_count   = 64 << 10;
+constexpr uint32_t chunk_count   = 512 << 10;
 constexpr uint32_t bitfield_size = chunk_count / 8;
+constexpr int      socket_buffer = 4096;
 
 const torrent::RC4 stream_key(reinterpret_cast<const unsigned char*>("0123456789abcdefghij"), 20);
 
@@ -42,20 +43,19 @@ struct download_with_peer {
       completed->set(index);
 
     int  listener = ::socket(AF_INET, SOCK_STREAM, 0);
-    int  smallest = 1;
     auto address  = sockaddr_in{};
     auto length   = socklen_t{sizeof(address)};
 
     address.sin_family      = AF_INET;
     address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 
-    CPPUNIT_ASSERT(::setsockopt(listener, SOL_SOCKET, SO_RCVBUF, &smallest, sizeof(smallest)) == 0);
+    CPPUNIT_ASSERT(::setsockopt(listener, SOL_SOCKET, SO_RCVBUF, &socket_buffer, sizeof(socket_buffer)) == 0);
     CPPUNIT_ASSERT(::bind(listener, reinterpret_cast<sockaddr*>(&address), length) == 0);
     CPPUNIT_ASSERT(::listen(listener, 1) == 0);
     CPPUNIT_ASSERT(::getsockname(listener, reinterpret_cast<sockaddr*>(&address), &length) == 0);
 
     local = ::socket(AF_INET, SOCK_STREAM, 0);
-    CPPUNIT_ASSERT(::setsockopt(local, SOL_SOCKET, SO_SNDBUF, &smallest, sizeof(smallest)) == 0);
+    CPPUNIT_ASSERT(::setsockopt(local, SOL_SOCKET, SO_SNDBUF, &socket_buffer, sizeof(socket_buffer)) == 0);
     CPPUNIT_ASSERT(::connect(local, reinterpret_cast<sockaddr*>(&address), length) == 0);
     CPPUNIT_ASSERT(::fcntl(local, F_SETFL, O_NONBLOCK) == 0);
 
