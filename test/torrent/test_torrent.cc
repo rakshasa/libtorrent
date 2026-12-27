@@ -302,6 +302,13 @@ test_torrent::test_download_open_file_flags() {
 
   download.file_list()->set_root_dir(root_dir);
   file->set_flags(torrent::File::flag_prioritize_first);
+  download.file_list()->set_max_file_size(0);
+  CPPUNIT_ASSERT_THROW(download.open(torrent::runtime::download_open_enable_fallocate), torrent::storage_error);
+  CPPUNIT_ASSERT(!file->is_create_queued());
+  CPPUNIT_ASSERT(!file->is_resize_queued());
+  CPPUNIT_ASSERT(!file->has_flags(torrent::File::flag_fallocate));
+  download.file_list()->set_max_file_size(~uint64_t{});
+
   download.ptr()->context()->do_open.emplace_back([&](uint32_t flags) {
       open_flags.push_back(flags);
       CPPUNIT_ASSERT(file->is_create_queued());

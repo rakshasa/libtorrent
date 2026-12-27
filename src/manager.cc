@@ -96,12 +96,12 @@ Manager::initialize_download(std::shared_ptr<download::DownloadCore> download) {
 
   m_resource_manager->insert(d->main(), 1);
   auto rollback = utils::scope_guard([&] { m_resource_manager->erase(d->main()); });
-  m_chunk_manager->insert(d->main()->chunk_list());
-  auto chunk_rollback = utils::scope_guard([&] { m_chunk_manager->erase(d->main()->chunk_list()); });
-  rollback.append([&] { m_chunk_manager->erase(d->main()->chunk_list()); });
+  m_chunk_manager->insert(d->chunk_list());
+  auto chunk_rollback = utils::scope_guard([&] { m_chunk_manager->erase(d->chunk_list()); });
+  rollback.append([&] { m_chunk_manager->erase(d->chunk_list()); });
   chunk_rollback.reset();
 
-  d->main()->chunk_list()->set_chunk_size(d->main()->file_list()->chunk_size());
+  d->chunk_list()->set_chunk_size(d->file_list()->chunk_size());
 
   d->main()->set_upload_throttle(m_uploadThrottle->throttle_list());
   d->main()->set_download_throttle(m_downloadThrottle->throttle_list());
