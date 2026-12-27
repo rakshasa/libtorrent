@@ -2,6 +2,7 @@
 
 #include "protocol/peer_connection_base.h"
 
+#include <algorithm>
 #include <cstdio>
 
 #include "data/chunk_iterator.h"
@@ -314,6 +315,9 @@ PeerConnectionBase::load_up_chunk() {
     if (lt_log_is_valid(LOG_INSTRUMENTATION_MINCORE))
       log_mincore_stats_func(m_up.chunk.chunk()->is_incore(m_up.piece.offset(), m_up.piece.length()), false, m_incore_continous);
 
+    if (m_up.preload_end != 0)
+      up_chunk_preload(runtime::memory_manager()->preload_type());
+
     return;
   }
 
@@ -347,6 +351,7 @@ PeerConnectionBase::load_up_chunk() {
 
   if (m_up.chunk.object()->time_preloaded() + 60s >= this_thread::cached_time()) {
     memory_manager->increment_stats_not_preloaded();
+    up_chunk_preload(preload_type);
     return;
   }
 
@@ -360,7 +365,21 @@ PeerConnectionBase::load_up_chunk() {
   memory_manager->increment_stats_preloaded();
 
   m_up.chunk.object()->set_time_preloaded(this_thread::cached_time());
-  m_up.chunk.chunk()->preload(m_up.piece.offset(), m_up.chunk.chunk()->chunk_size(), (preload_type == 1));
+  up_chunk_preload(preload_type);
+}
+
+void
+PeerConnectionBase::up_chunk_preload(uint32_t preload_type) {
+  if (preload_type == 0)
+    return;
+
+  uint32_t requested_end = std::min(m_peer_chunks.upload_queue_end(m_up.piece), m_up.chunk.chunk()->chunk_size());
+  auto [offset, length]  = m_up.next_preload(requested_end);
+
+  if (length == 0)
+    return;
+
+  m_up.chunk.chunk()->preload(offset, length, (preload_type == 1));
 }
 
 void
@@ -807,14 +826,15 @@ void
 PeerConnectionBase::up_chunk_release() {
   if (m_up.chunk.is_valid())
     m_download->chunk_list()->release(&m_up.chunk, ChunkList::release_default);
+
+  // It is an offset into the released chunk.
+  m_up.preload_end = 0;
 }
 
 void
 PeerConnectionBase::read_request_piece(const Piece& p) {
-  auto* upload_queue = m_peer_chunks.upload_queue();
-
   if (m_up.is_choked() ||
-      upload_queue->size() >= ProtocolExtension::max_request_queue_size ||
+      m_peer_chunks.upload_queue()->size() >= ProtocolExtension::max_request_queue_size ||
       p.length() > (1 << 17)) {
     LT_LOG_PIECE_EVENTS("(up)   request_ignored  %" PRIu32 " %" PRIu32 " %" PRIu32,
                         p.index(), p.offset(), p.length());
@@ -823,7 +843,7 @@ PeerConnectionBase::read_request_piece(const Piece& p) {
   }
 
   // A repeated request gets the answer of the first one.
-  if (!upload_queue->insert_back(p)) {
+  if (!m_peer_chunks.upload_queue_insert(p)) {
     LT_LOG_PIECE_EVENTS("(up)   request_ignored  %" PRIu32 " %" PRIu32 " %" PRIu32,
                         p.index(), p.offset(), p.length());
     return;
@@ -837,7 +857,7 @@ PeerConnectionBase::read_request_piece(const Piece& p) {
 
 void
 PeerConnectionBase::read_cancel_piece(const Piece& p) {
-  if (m_peer_chunks.upload_queue()->erase(p)) {
+  if (m_peer_chunks.upload_queue_erase(p)) {
     LT_LOG_PIECE_EVENTS("(up)   cancel_requested %" PRIu32 " %" PRIu32 " %" PRIu32,
                         p.index(), p.offset(), p.length());
     reject_request(p);
@@ -905,12 +925,12 @@ PeerConnectionBase::reject_request(const Piece& piece) {
 
 void
 PeerConnectionBase::reject_upload_queue() {
-  auto* upload_queue = m_peer_chunks.upload_queue();
+  const auto* upload_queue = m_peer_chunks.upload_queue();
 
   if (m_peerInfo->supports_fast())
     m_peer_chunks.reject_queue()->insert(m_peer_chunks.reject_queue()->end(), upload_queue->begin(), upload_queue->end());
 
-  upload_queue->clear();
+  m_peer_chunks.upload_queue_clear();
 }
 
 void
@@ -931,7 +951,7 @@ PeerConnectionBase::write_rejected_requests() {
 
 void
 PeerConnectionBase::write_prepare_piece() {
-  m_up.piece = m_peer_chunks.upload_queue()->pop_front();
+  m_up.piece = m_peer_chunks.upload_queue_pop_front();
 
   // Move these checks somewhere else?
   if (!m_download->is_valid_piece(m_up.piece) ||
