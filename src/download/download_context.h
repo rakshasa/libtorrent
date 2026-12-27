@@ -35,6 +35,7 @@ struct DownloadContext {
   callback_uint_list       do_open;
   callback_list            do_close;
   callback_list            do_close_final;
+  callback_list            do_storage_error;
   callback_list            do_cleanup;
   callback_uint_list       do_start;
   callback_uint_list       do_stop;

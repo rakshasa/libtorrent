@@ -8,6 +8,7 @@ class TestTrackerController : public TestFixtureWithMainAndTrackerThread {
 
   CPPUNIT_TEST(test_basic);
   CPPUNIT_TEST(test_download_lifecycle);
+  CPPUNIT_TEST(test_storage_error_cleanup);
   CPPUNIT_TEST(test_peer_request_scheduling);
   CPPUNIT_TEST(test_enable);
   CPPUNIT_TEST(test_requesting);
@@ -43,6 +44,7 @@ class TestTrackerController : public TestFixtureWithMainAndTrackerThread {
 public:
   void test_basic();
   void test_download_lifecycle();
+  void test_storage_error_cleanup();
   void test_peer_request_scheduling();
   void test_enable();
   void test_disable();

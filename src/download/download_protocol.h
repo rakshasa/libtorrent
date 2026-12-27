@@ -38,7 +38,7 @@ class DownloadProtocol {
 public:
   using have_queue_type = std::deque<std::pair<std::chrono::microseconds, uint32_t>>;
 
-  explicit DownloadProtocol(download::DownloadContext* context);
+  DownloadProtocol(download::DownloadContext* context, FileList* files);
   ~DownloadProtocol();
 
   DownloadProtocol(const DownloadProtocol&) = delete;
@@ -76,7 +76,7 @@ public:
   void                set_connection_type(int type);
 
   ConnectionList*     connection_list();
-  FileList*           file_list()                                { return &m_file_list; }
+  FileList*           file_list()                                { return m_file_list; }
   PeerList*           peer_list()                                { return m_peer_list.get(); }
   auto*               peer_exchange();
 
@@ -130,7 +130,7 @@ private:
   group_entry         m_up_group_entry;
   group_entry         m_down_group_entry;
 
-  FileList                         m_file_list;
+  FileList*                        m_file_list;
   std::unique_ptr<ChunkList>       m_chunk_list;
   std::unique_ptr<ChunkSelector>   m_chunk_selector;
   std::unique_ptr<ChunkStatistics> m_chunk_statistics;

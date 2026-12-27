@@ -34,7 +34,8 @@ compact6(const char* text, const char* port) {
 void
 TestPexUnroutable::test_ut_pex_skips_unroutable_added6() {
   torrent::download::DownloadContext context;
-  auto download = std::make_unique<torrent::DownloadProtocol>(&context);
+  torrent::FileList files;
+  auto download = std::make_unique<torrent::DownloadProtocol>(&context, &files);
 
   auto* extensions = new torrent::ProtocolExtension;
   extensions->set_info(nullptr, download.get());

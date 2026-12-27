@@ -525,7 +525,8 @@ test_download_slot_rotation::test_no_pieces_sends_not_interested() {
     CPPUNIT_ASSERT(::socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
 
     torrent::download::DownloadContext context;
-    torrent::DownloadProtocol download(&context);
+    torrent::FileList files;
+    torrent::DownloadProtocol download(&context, &files);
     torrent::choke_group group;
     slot_entry entry;
     auto* queue = group.down_queue();
