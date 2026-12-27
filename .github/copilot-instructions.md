@@ -30,6 +30,7 @@
 
 # Push New Branches & Session Completion Protocol
 - **Branch Selection:**
+  - Before starting new work based on earlier changes, fetch `origin/master` and check whether those changes have already been merged. Base the new branch on the updated master when they have.
   - If the user explicitly asks to commit to a particular branch, use that branch.
   - Otherwise, commit directly to a branch only if it is clearly agent-created for the current work.
   - For any other base branch, or if in doubt, create and switch to a new branch before committing. A branch is not agent-created merely because the agent has previously worked on it.
