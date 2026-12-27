@@ -97,7 +97,6 @@ Manager::initialize_download(std::shared_ptr<download::DownloadCore> download) {
 
   m_resource_manager->insert(d->main(), 1);
   auto rollback = utils::scope_guard([&] { m_resource_manager->erase(d->main()); });
-
   m_chunk_manager->insert(d->chunk_list());
   rollback.append([&] { m_chunk_manager->erase(d->chunk_list()); });
 
