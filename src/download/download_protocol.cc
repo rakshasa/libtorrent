@@ -458,6 +458,14 @@ DownloadProtocol::add_peer(const sockaddr* sa) {
 }
 
 void
+DownloadProtocol::peer_disconnected(PeerConnectionBase* peer, int flags) {
+  peer->cleanup();
+  peer->mutable_peer_info()->set_connection(nullptr);
+
+  peer_list()->disconnected(peer->mutable_peer_info(), flags);
+}
+
+void
 DownloadProtocol::receive_connect_peers() {
   if (!info()->is_active())
     return;

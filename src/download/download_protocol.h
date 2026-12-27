@@ -23,6 +23,7 @@ class ChunkSelector;
 class ChunkStatistics;
 class FileList;
 class Piece;
+class PeerConnectionBase;
 
 class choke_group;
 class ConnectionList;
@@ -101,6 +102,7 @@ public:
   auto*               down_group_entry();
 
   void                add_peer(const sockaddr* sa);
+  void                peer_disconnected(PeerConnectionBase* peer, int flags);
 
   void                receive_connect_peers();
 

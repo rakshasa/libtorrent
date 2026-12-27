@@ -133,13 +133,9 @@ ConnectionList::erase(iterator pos, int flags) {
 
   utils::slot_list_call(m_signalDisconnected, peerConnection);
 
-  // Before of after the signal?
-  peerConnection->cleanup();
-  peerConnection->mutable_peer_info()->set_connection(NULL);
-
-  m_download->peer_list()->disconnected(peerConnection->mutable_peer_info(),
-                                        PeerList::disconnect_set_time | (redial ? PeerList::disconnect_available : 0) |
-                                        ((flags & disconnect_idle) ? PeerList::disconnect_idle : 0));
+  m_download->peer_disconnected(peerConnection,
+                                PeerList::disconnect_set_time | (redial ? PeerList::disconnect_available : 0) |
+                                ((flags & disconnect_idle) ? PeerList::disconnect_idle : 0));
 
   // Delete after the signal to ensure the address of 'v' doesn't get
   // allocated for a different PCB in the signal.
