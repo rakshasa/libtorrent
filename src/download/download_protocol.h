@@ -18,26 +18,19 @@
 
 namespace torrent {
 
-class ChunkList;
-class ChunkSelector;
-class ChunkStatistics;
-class FileList;
-class Piece;
 class PeerConnectionBase;
-
-class choke_group;
-class ConnectionList;
-namespace download { class DownloadCore; }
-class HandshakeManager;
 class HashQueue;
-namespace data { class HashChecker; }
-class DownloadData;
-class DownloadInfo;
-namespace download { struct DownloadContext; }
 class ThrottleList;
 class InitialSeeding;
 class StallWatch;
-namespace download { class PeerExchange; }
+
+namespace data {
+class HashChecker;
+}
+
+namespace download {
+class PeerExchange;
+}
 
 class DownloadProtocol {
 public:
