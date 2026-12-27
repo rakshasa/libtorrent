@@ -111,7 +111,7 @@ DownloadConstructor::parse_name(const Object& b) {
 
 void
 DownloadConstructor::parse_info(const Object& b) {
-  FileList* fileList = m_download->main()->file_list();
+  FileList* fileList = m_download->file_list();
 
   if (!fileList->empty())
     throw internal_error("parse_info received an already initialized Content object.");
@@ -226,7 +226,7 @@ DownloadConstructor::parse_single_file(const Object& b, uint32_t chunkSize) {
   if (length < 0)
     throw input_error("Bad torrent file, invalid length for file.");
 
-  FileList* fileList = m_download->main()->file_list();
+  FileList* fileList = m_download->file_list();
   fileList->initialize(length, chunkSize);
   fileList->set_multi_file(false);
 
@@ -342,7 +342,7 @@ DownloadConstructor::parse_multi_files(const Object& b, uint32_t chunk_size) {
   if (any_of_shared_prefix(split_list))
     throw input_error("Bad torrent file, a file path is a duplicate or the prefix of another.");
 
-  FileList* file_list = m_download->main()->file_list();
+  FileList* file_list = m_download->file_list();
   file_list->set_multi_file(true);
 
   file_list->initialize(torrent_size, chunk_size);

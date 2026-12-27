@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include <vector>
 
+#include "data/chunk_list.h"
 #include "download/chunk_selector.h"
 #include "download/download_context.h"
 #include "download/download_protocol.h"
@@ -91,7 +92,7 @@ struct file_list_access : public torrent::FileList {
 
 // A download with twelve chunks and one file, and the socket pair its one peer is connected with.
 struct download_with_peer {
-  download_with_peer() : download(&context) {
+  download_with_peer() : download(&context, &files, &chunks) {
     (download.file_list()->*&file_list_access::initialize)(uint64_t{chunk_count} * chunk_size, chunk_size);
     completed()->allocate();
     completed()->unset_all();
@@ -128,6 +129,8 @@ struct download_with_peer {
   torrent::Bitfield* completed() { return const_cast<torrent::Bitfield*>(download.file_list()->bitfield()); }
 
   torrent::download::DownloadContext context;
+  torrent::FileList                  files;
+  torrent::ChunkList                 chunks;
   torrent::DownloadProtocol          download;
   torrent::choke_group               choke_group;
   int                                fds[2];

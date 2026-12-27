@@ -147,6 +147,8 @@ private:
 
   torrent::ChunkManager                         m_chunk_manager;
   torrent::download::DownloadContext            m_context;
+  torrent::FileList                             m_file_list;
+  torrent::ChunkList                            m_chunk_list;
   std::unique_ptr<torrent::DownloadProtocol>    m_protocol;
 
   std::vector<std::unique_ptr<LoopbackHttpServer>> m_servers;
@@ -161,7 +163,7 @@ web_seed_download::web_seed_download(const std::vector<test_file>& files)
   m_context.do_stop_handshakes = [](auto) {};
   m_context.do_hash_check_add  = [this](auto& handle) { m_hashing.push_back(handle); };
 
-  m_protocol = std::make_unique<torrent::DownloadProtocol>(&m_context);
+  m_protocol = std::make_unique<torrent::DownloadProtocol>(&m_context, &m_file_list, &m_chunk_list);
   m_protocol->set_download_throttle(&throttle);
 
   std::vector<torrent::FileList::split_type> splits;

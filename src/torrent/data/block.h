@@ -38,6 +38,9 @@ public:
   bool                      is_finished() const;
   bool                      is_transfering() const;
 
+  // Not finished and without a request that is in time, so a peer can be asked for it.
+  bool                      is_wanted() const                            { return is_stalled() && !is_finished(); }
+
   bool                      is_peer_queued(const PeerInfo* p) const      { return find_queued(p) != NULL; }
   bool                      is_peer_transfering(const PeerInfo* p) const { return find_transfer(p) != NULL; }
 
@@ -97,6 +100,7 @@ public:
   static void               release(BlockTransfer* transfer);
 private:
 
+  void                      dec_not_stalled() LIBTORRENT_NO_EXPORT;
   void                      invalidate_transfer(BlockTransfer* transfer) LIBTORRENT_NO_EXPORT;
 
   void                      remove_erased_transfers() LIBTORRENT_NO_EXPORT;

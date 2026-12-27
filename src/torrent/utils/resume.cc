@@ -2,13 +2,13 @@
 
 #include "resume.h"
 
-#include "data/file.h"
-#include "data/file_list.h"
-#include "data/transfer_list.h"
+#include "torrent/data/file.h"
+#include "torrent/data/file_list.h"
+#include "torrent/data/transfer_list.h"
 #include "download/download_protocol.h"
 #include "net/address_list.h"
-#include "peer/peer_info.h"
-#include "peer/peer_list.h"
+#include "torrent/peer/peer_info.h"
+#include "torrent/peer/peer_list.h"
 #include "torrent/common.h"
 #include "torrent/bitfield.h"
 #include "torrent/download/download.h"

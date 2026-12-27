@@ -47,10 +47,9 @@ TrackerList::register_events(download::DownloadContext* context) {
     });
 }
 
-TrackerController*
-TrackerList::initialize_controller(download::DownloadContext* context, FileList* file_list) {
-  m_controller = tracker_thread::manager()->add_controller(m_info, std::make_shared<TrackerController>(this, context, m_info, file_list));
-  return m_controller.get();
+void
+TrackerList::initialize_controller(download::DownloadContext* context) {
+  m_controller = tracker_thread::manager()->add_controller(m_info, std::make_shared<TrackerController>(this, context));
 }
 
 bool

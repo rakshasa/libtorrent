@@ -1,8 +1,10 @@
 #include "config.h"
 
+#include "download.h"
+
 #include <numeric>
 
-#include "data/block_list.h"
+#include "torrent/data/block_list.h"
 #include "data/chunk_list.h"
 #include "data/hash_queue.h"
 #include "data/hash_checker.h"
@@ -17,11 +19,9 @@
 #include "torrent/net/socket_address.h"
 #include "torrent/peer/connection_list.h"
 #include "torrent/utils/log.h"
-
-#include "exceptions.h"
-#include "download.h"
-#include "object.h"
-#include "throttle.h"
+#include "torrent/exceptions.h"
+#include "torrent/object.h"
+#include "torrent/throttle.h"
 
 #define LT_LOG_EVENTS(log_fmt, ...)                                     \
   lt_log_print_hash(LOG_TORRENT_EVENTS, m_ptr->info()->hash(), "download : " log_fmt, __VA_ARGS__);
@@ -151,7 +151,7 @@ Download::hash_check(bool try_quick) {
     bitfield->allocate();
     bitfield->unset_all();
 
-    m_ptr->hash_checker()->hashing_ranges().insert(0, m_ptr->main()->file_list()->size_chunks());
+    m_ptr->hash_checker()->hashing_ranges().insert(0, m_ptr->file_list()->size_chunks());
 
   } else if (!try_quick) {
     // Clear ranges we're about to recheck so mark_completed can re-set them.
@@ -162,7 +162,7 @@ Download::hash_check(bool try_quick) {
     // the invalid marked bit.
   }
 
-  m_ptr->main()->file_list()->update_completed();
+  m_ptr->file_list()->update_completed();
 
   return m_ptr->hash_checker()->start(try_quick);
 }
@@ -216,7 +216,7 @@ Download::bencode() const {
 
 FileList*
 Download::file_list() const {
-  return m_ptr->main()->file_list();
+  return m_ptr->file_list();
 }
 
 tracker::TrackerController
@@ -256,7 +256,7 @@ Download::connection_list() const {
 
 uint64_t
 Download::bytes_done() const {
-  uint64_t a = m_ptr->main()->file_list()->completed_bytes();
+  uint64_t a = m_ptr->file_list()->completed_bytes();
 
   for (auto list : *m_ptr->main()->delegator()->transfer_list())
     a += std::accumulate(list->begin(), list->end(), uint64_t{}, [](auto sum, const auto& t) {
@@ -310,7 +310,7 @@ Download::set_bitfield(const uint8_t* first, const uint8_t* last) {
   if (m_ptr->hash_checker()->is_checked() || m_ptr->hash_checker()->is_checking())
     throw input_error("Download::set_bitfield(...) Download in invalid state.");
 
-  if (std::distance(first, last) != static_cast<ptrdiff_t>(m_ptr->main()->file_list()->bitfield()->size_bytes()))
+  if (std::distance(first, last) != static_cast<ptrdiff_t>(m_ptr->file_list()->bitfield()->size_bytes()))
     throw input_error("Download::set_bitfield(...) Invalid length.");
 
   Bitfield* bitfield = m_ptr->data()->mutable_completed_bitfield();
@@ -329,10 +329,10 @@ Download::update_range(int flags, uint32_t first, uint32_t last) {
       m_ptr->hash_checker()->is_checking())
     throw input_error("Download::clear_range(...) Download is hash checked/checking.");
 
-  if (m_ptr->main()->file_list()->bitfield()->empty())
+  if (m_ptr->file_list()->bitfield()->empty())
     throw input_error("Download::clear_range(...) Bitfield is empty.");
 
-  if (first > last || last > m_ptr->main()->file_list()->bitfield()->size_bits())
+  if (first > last || last > m_ptr->file_list()->bitfield()->size_bits())
     throw input_error("Download::update_range(...) Range is out of bounds.");
 
   if (flags & update_range_recheck)
@@ -346,7 +346,7 @@ Download::update_range(int flags, uint32_t first, uint32_t last) {
 
 void
 Download::sync_chunks() {
-  m_ptr->main()->chunk_list()->sync_chunks_no_cache(ChunkList::sync_all | ChunkList::sync_force);
+  m_ptr->chunk_list()->sync_chunks_no_cache(ChunkList::sync_all | ChunkList::sync_force);
 }
 
 uint32_t

@@ -1,5 +1,7 @@
 #include "config.h"
 
+#include "chunk.h"
+
 #include <algorithm>
 #include <csetjmp>
 #include <csignal>
@@ -7,8 +9,6 @@
 #include <functional>
 
 #include "torrent/exceptions.h"
-
-#include "chunk.h"
 #include "chunk_iterator.h"
 
 namespace {

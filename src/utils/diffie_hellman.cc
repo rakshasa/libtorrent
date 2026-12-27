@@ -2,12 +2,11 @@
 
 #include "diffie_hellman.h"
 
-#include "torrent/exceptions.h"
-
 #include <cstring>
-
 #include <openssl/dh.h>
 #include <openssl/bn.h>
+
+#include "torrent/exceptions.h"
 
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 

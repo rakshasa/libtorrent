@@ -11,6 +11,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include "data/chunk_list.h"
 #include "download/chunk_selector.h"
 #include "download/download_context.h"
 #include "download/download_protocol.h"
@@ -525,7 +526,9 @@ test_download_slot_rotation::test_no_pieces_sends_not_interested() {
     CPPUNIT_ASSERT(::socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
 
     torrent::download::DownloadContext context;
-    torrent::DownloadProtocol download(&context);
+    torrent::FileList files;
+    torrent::ChunkList chunks;
+    torrent::DownloadProtocol download(&context, &files, &chunks);
     torrent::choke_group group;
     slot_entry entry;
     auto* queue = group.down_queue();

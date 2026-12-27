@@ -38,7 +38,7 @@ public:
   static constexpr int enable_dont_reset_stats = 0x1;
 
   TrackerController(TrackerList* trackers);
-  TrackerController(TrackerList* trackers, download::DownloadContext* context, DownloadInfo* info, FileList* file_list);
+  TrackerController(TrackerList* trackers, download::DownloadContext* context);
   ~TrackerController();
 
   int                 flags() const               { return m_flags; }
@@ -112,6 +112,7 @@ private:
 
   system::SchedulerEntry m_task_timeout;
   system::SchedulerEntry m_task_scrape;
+  system::SchedulerEntry m_task_peer_request;
 };
 
 uint32_t tracker_next_timeout(const tracker::Tracker& tracker, int controller_flags);

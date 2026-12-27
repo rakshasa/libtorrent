@@ -10,7 +10,9 @@
 
 namespace torrent {
 
+class AddressList;
 class ChunkHandle;
+class DownloadInfo;
 class DownloadProtocol;
 
 namespace download {
@@ -21,13 +23,19 @@ struct DownloadContext {
   using callback_list      = std::vector<callback_type>;
   using callback_uint_list = std::vector<callback_uint_type>;
 
+  DownloadInfo*            info{};
+
   std::function<void(const sockaddr*, DownloadProtocol*)> do_start_handshake;
   std::function<void(DownloadProtocol*)>                 do_stop_handshakes;
   std::function<void(const ChunkHandle&)>                do_hash_check_add;
+  std::function<uint32_t(AddressList*)>                 do_add_tracker_peers;
+  std::function<bool()>                                 do_want_tracker_peers;
+  std::function<uint64_t()>                             get_completed_bytes;
 
   callback_uint_list       do_open;
   callback_list            do_close;
   callback_list            do_close_final;
+  callback_list            do_storage_error;
   callback_list            do_cleanup;
   callback_uint_list       do_start;
   callback_uint_list       do_stop;
