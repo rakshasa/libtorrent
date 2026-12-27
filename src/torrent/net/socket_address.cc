@@ -1,5 +1,7 @@
 #include "config.h"
 
+#include "torrent/net/socket_address.h"
+
 #include <algorithm>
 #include <arpa/inet.h>
 #include <cstring>
@@ -7,7 +9,6 @@
 #include <sys/un.h>
 
 #include "torrent/exceptions.h"
-#include "torrent/net/socket_address.h"
 
 namespace torrent::net {
 

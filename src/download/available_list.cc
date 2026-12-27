@@ -1,9 +1,10 @@
 #include "config.h"
 
+#include "download/available_list.h"
+
 #include <algorithm>
 #include <iterator>
 
-#include "download/available_list.h"
 #include "torrent/exceptions.h"
 #include "torrent/net/socket_address.h"
 

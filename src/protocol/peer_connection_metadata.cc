@@ -12,7 +12,6 @@
 #include "torrent/peer/connection_list.h"
 #include "torrent/peer/peer_info.h"
 #include "torrent/utils/log.h"
-
 #include "torrent/runtime/runtime.h"
 
 #define LT_LOG_METADATA_EVENTS(log_fmt, ...)                            \

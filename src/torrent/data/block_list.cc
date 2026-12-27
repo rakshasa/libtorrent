@@ -1,10 +1,11 @@
 #include "config.h"
 
+#include "block_list.h"
+
 #include <algorithm>
 #include <functional>
 
-#include "block_list.h"
-#include "exceptions.h"
+#include "torrent/exceptions.h"
 
 namespace torrent {
 

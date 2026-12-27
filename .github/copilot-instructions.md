@@ -30,6 +30,7 @@
 
 # Push New Branches & Session Completion Protocol
 - **Branch Selection:**
+  - Before starting new work based on earlier changes, fetch `origin/master` and check whether those changes have already been merged. Base the new branch on the updated master when they have.
   - If the user explicitly asks to commit to a particular branch, use that branch.
   - Otherwise, commit directly to a branch only if it is clearly agent-created for the current work.
   - For any other base branch, or if in doubt, create and switch to a new branch before committing. A branch is not agent-created merely because the agent has previously worked on it.
@@ -47,7 +48,8 @@
 - **Out-of-line inline definitions:** Place ALL `inline` member function definitions at the bottom of the header file, outside the class body, explicitly prefixed with `inline`.
 - **Preserve whitespace and alignment:** In classes, align member names and function names to column 22 by default, using a later column if needed for longer types. Align names and `=` in adjacent declarations and assignments, including mixed `auto` and `auto*` declarations; align `{` in adjacent braced initializers and single-line function definitions, as in existing code.
 - **Review formatting after every change:** Make a separate pass to align changed and surrounding declarations, assignments, and indentation, including after changing types or return types. Ensure header includes follow the established order.
-- **Internal includes:** Use repository-root paths such as `src/tracker/tracker_controller.h` rather than `../` paths when needed to disambiguate internal headers.
+- **Include ordering:** In `.cc` files, include `config.h` first, then the file's own header on its own line, followed by angle-bracket includes and then quoted includes, with blank lines between groups.
+- **Internal includes:** Do not use `src/` prefixes to disambiguate headers. Use `torrent/...` for public headers under `src/torrent` and paths relative to the source include root for internal headers.
 - **Separate conditionals:** Put a blank line before an `if` statement when it follows another statement; omit it at the start of a block.
 - **Make control flow convey intent:** Handle exceptional, uncommon, or less likely cases in a separate block with an early return, then leave the usual path unindented outside an `else`. Prefer an unbraced `if` for a single return, including for `if constexpr` when valid. Keep state transitions and their normal sequence explicit; avoid duplicated wraparound checks and unnecessary temporary variables. Do not complicate control flow merely to emphasize this distinction.
 - **Keep conditional assignments readable:** Prefer an immediately invoked lambda with an early return over a long or complex ternary expression, especially when its branches contain function calls with long arguments. Preserve short, clear ternary expressions.

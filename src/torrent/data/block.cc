@@ -1,16 +1,16 @@
 #include "config.h"
 
+#include "block.h"
+
 #include <algorithm>
 #include <functional>
 
-#include "peer/peer_info.h"
+#include "torrent/peer/peer_info.h"
 #include "protocol/peer_connection_base.h"
-
-#include "block.h"
 #include "block_failed.h"
 #include "block_list.h"
 #include "block_transfer.h"
-#include "exceptions.h"
+#include "torrent/exceptions.h"
 
 namespace torrent {
 
