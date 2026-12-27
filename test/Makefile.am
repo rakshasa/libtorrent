@@ -245,4 +245,4 @@ LibTorrent_Test_Tracker_LDFLAGS = $(CPPUNIT_LIBS)
 LibTorrent_Test_CXXFLAGS = $(CPPUNIT_CFLAGS)
 LibTorrent_Test_LDFLAGS = $(CPPUNIT_LIBS)
 
-AM_CPPFLAGS = -I$(srcdir) -I$(top_srcdir) -I$(top_srcdir)/src
+AM_CPPFLAGS = -I$(srcdir) -I$(top_srcdir) -I$(top_srcdir)/src/tracker -I$(top_srcdir)/src

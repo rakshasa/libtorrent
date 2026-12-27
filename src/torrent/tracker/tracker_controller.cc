@@ -3,10 +3,10 @@
 #include "torrent/tracker/tracker_controller.h"
 
 #include <utility>
+#include <tracker_controller.h>
 
 #include "torrent/exceptions.h"
 #include "tracker/tracker_list.h"
-#include "src/tracker/tracker_controller.h"
 
 namespace torrent::tracker {
 

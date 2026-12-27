@@ -1,12 +1,12 @@
 #include "config.h"
 
+#include "delegator.h"
+
 #include "torrent/bitfield.h"
 #include "torrent/data/block.h"
 #include "torrent/data/block_list.h"
 #include "torrent/data/block_transfer.h"
 #include "protocol/peer_chunks.h"
-
-#include "delegator.h"
 
 namespace torrent {
 
