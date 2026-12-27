@@ -1,12 +1,11 @@
 #include "config.h"
 
-#include "torrent/exceptions.h"
-
-#include "protocol/peer_chunks.h"
-
 #include "chunk_statistics.h"
 
 #include <algorithm>
+
+#include "torrent/exceptions.h"
+#include "protocol/peer_chunks.h"
 
 namespace torrent {
 

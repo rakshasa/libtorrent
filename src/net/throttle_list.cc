@@ -1,10 +1,11 @@
 #include "config.h"
 
+#include "throttle_list.h"
+
 #include <algorithm>
 #include <limits>
 #include <torrent/exceptions.h>
 
-#include "throttle_list.h"
 #include "throttle_node.h"
 
 namespace torrent {

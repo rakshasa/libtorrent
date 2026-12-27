@@ -18,7 +18,6 @@
 #include "torrent/peer/connection_list.h"
 #include "torrent/utils/log.h"
 #include "torrent/utils/uri_parser.h"
-
 #include "torrent/runtime/runtime.h"
 
 #define LT_LOG_NETWORK_ERRORS(log_fmt, ...)                              \

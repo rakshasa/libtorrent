@@ -1,5 +1,7 @@
 #include "config.h"
 
+#include "torrent/utils/option_strings.h"
+
 #include <array>
 #include <cstring>
 
@@ -10,7 +12,6 @@
 #include "torrent/download/choke_queue.h"
 #include "torrent/peer/peer_info.h"
 #include "torrent/runtime/network_config.h"
-#include "torrent/utils/option_strings.h"
 
 namespace torrent {
 

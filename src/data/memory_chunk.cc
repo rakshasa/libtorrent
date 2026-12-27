@@ -1,11 +1,12 @@
 #include "config.h"
 
+#include "memory_chunk.h"
+
 #include <cstdint>
 #include <sys/mman.h>
 #include <unistd.h>
 
 #include "torrent/exceptions.h"
-#include "memory_chunk.h"
 
 #ifdef __sun__
 
