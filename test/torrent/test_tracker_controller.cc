@@ -160,6 +160,10 @@ TestTrackerController::test_download_lifecycle() {
   CPPUNIT_ASSERT(tracker.is_requesting());
   CPPUNIT_ASSERT(tracker.state().latest_event() == torrent::tracker::TrackerState::EVENT_STOPPED);
 
+  context_type::dispatch(context.do_storage_error);
+  CPPUNIT_ASSERT(tracker.is_requesting());
+  CPPUNIT_ASSERT(tracker.state().latest_event() == torrent::tracker::TrackerState::EVENT_STOPPED);
+
   context_type::dispatch(context.do_start, torrent::runtime::download_start_skip_tracker);
   context.release_lifetime();
   context_type::dispatch(context.do_stop, 0);
@@ -167,6 +171,29 @@ TestTrackerController::test_download_lifecycle() {
   CPPUNIT_ASSERT(tracker.state().latest_event() == torrent::tracker::TrackerState::EVENT_STOPPED);
   controller.disable();
   controller.close();
+}
+
+void
+TestTrackerController::test_storage_error_cleanup() {
+  torrent::DownloadInfo info;
+  torrent::TrackerList tracker_list;
+  torrent::download::DownloadContext context;
+  context.info = &info;
+  context.get_completed_bytes = [] { return uint64_t{}; };
+  TestTrackerListWrapper(&tracker_list).set_info(&info);
+
+  torrent::TrackerController controller(&tracker_list, &context);
+  torrent::download::DownloadContext::dispatch(context.do_start, torrent::runtime::download_start_skip_tracker);
+  CPPUNIT_ASSERT(controller.is_active());
+  CPPUNIT_ASSERT(controller.is_timeout_queued());
+
+  torrent::download::DownloadContext::dispatch(context.do_close);
+  CPPUNIT_ASSERT(controller.is_active());
+  CPPUNIT_ASSERT(controller.is_timeout_queued());
+
+  torrent::download::DownloadContext::dispatch(context.do_storage_error);
+  CPPUNIT_ASSERT(!controller.is_active());
+  CPPUNIT_ASSERT(!controller.is_timeout_queued());
 }
 
 void

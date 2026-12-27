@@ -91,7 +91,7 @@ struct file_list_access : public torrent::FileList {
 
 // A download with twelve chunks and one file, and the socket pair its one peer is connected with.
 struct download_with_peer {
-  download_with_peer() : download(&context) {
+  download_with_peer() : download(&context, &files) {
     (download.file_list()->*&file_list_access::initialize)(uint64_t{chunk_count} * chunk_size, chunk_size);
     completed()->allocate();
     completed()->unset_all();
@@ -128,6 +128,7 @@ struct download_with_peer {
   torrent::Bitfield* completed() { return const_cast<torrent::Bitfield*>(download.file_list()->bitfield()); }
 
   torrent::download::DownloadContext context;
+  torrent::FileList                  files;
   torrent::DownloadProtocol          download;
   torrent::choke_group               choke_group;
   int                                fds[2];

@@ -4,6 +4,7 @@
 #include "data/chunk_handle.h"
 #include "download_context.h"
 #include "download_protocol.h"
+#include "torrent/data/file_list.h"
 #include "torrent/object.h"
 
 namespace torrent {
@@ -56,6 +57,7 @@ private:
   DownloadCore& operator=(const DownloadCore&) = delete;
 
   DownloadContext                   m_context;
+  FileList                          m_file_list;
   std::unique_ptr<DownloadProtocol> m_main;
   std::unique_ptr<Object>           m_bencode;
   std::string                       m_hash;
@@ -66,8 +68,8 @@ private:
 };
 
 inline DownloadInfo*           DownloadCore::info()                                  { return m_main->info(); }
-inline DownloadData*           DownloadCore::data()                                  { return m_main->file_list()->mutable_data(); }
-inline FileList*               DownloadCore::file_list()                             { return m_main->file_list(); }
+inline DownloadData*           DownloadCore::data()                                  { return m_file_list.mutable_data(); }
+inline FileList*               DownloadCore::file_list()                             { return &m_file_list; }
 inline ChunkList*              DownloadCore::chunk_list()                            { return m_main->chunk_list(); }
 inline DownloadContext*        DownloadCore::context()                               { return &m_context; }
 inline DownloadProtocol*       DownloadCore::main()                                  { return m_main.get(); }

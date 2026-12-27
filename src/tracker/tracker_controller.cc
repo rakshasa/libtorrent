@@ -85,6 +85,10 @@ TrackerController::TrackerController(TrackerList* trackers, download::DownloadCo
     });
 
   context->do_close.emplace_back([this] { this_thread::scheduler()->erase(&m_task_peer_request); });
+  context->do_storage_error.emplace_back([this] {
+      disable();
+      close();
+    });
   m_task_peer_request.slot() = [this, context, info] {
       if ((info->is_pex_enabled() && info->size_pex()) > 0 || !context->do_want_tracker_peers()) {
         stop_requesting();

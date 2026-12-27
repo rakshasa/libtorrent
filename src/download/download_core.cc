@@ -25,7 +25,7 @@
 namespace torrent::download {
 
 DownloadCore::DownloadCore()
-  : m_main(std::make_unique<DownloadProtocol>(&m_context)) {
+  : m_main(std::make_unique<DownloadProtocol>(&m_context, &m_file_list)) {
   m_main->tracker_list()->set_info(info());
 }
 
@@ -56,8 +56,8 @@ DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_
 
   info()->mutable_local_id().assign(id.c_str());
 
-  info()->slot_left()      = [this] { return m_main->file_list()->left_bytes(); };
-  info()->slot_completed() = [this] { return m_main->file_list()->completed_bytes(); };
+  info()->slot_left()      = [this] { return m_file_list.left_bytes(); };
+  info()->slot_completed() = [this] { return m_file_list.completed_bytes(); };
 
   file_list()->mutable_data()->mutable_hash().assign(hash.c_str());
 
