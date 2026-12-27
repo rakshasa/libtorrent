@@ -1,16 +1,18 @@
 #include "config.h"
 
+#if defined(__APPLE__)
+// Required before fd.h includes netinet/in.h.
+#  define __APPLE_USE_RFC_3542
+#endif
+
 #include "fd.h"
 
 #if defined(__linux__)
 #  include <string.h>
 #  include <net/if.h>
 #elif defined(__APPLE__)
-#  define __APPLE_USE_RFC_3542
 #  include <net/if.h>
-#  include <netinet/in.h>
 #endif
-
 
 #include <charconv>
 #include <fcntl.h>
