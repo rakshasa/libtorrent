@@ -52,7 +52,7 @@ public:
   ~TrackerList();
 
   void                register_events(download::DownloadContext* context);
-  TrackerController*  initialize_controller(download::DownloadContext* context, FileList* file_list);
+  void                initialize_controller(download::DownloadContext* context);
   auto                controller() const;
 
   bool                has_active() const;
