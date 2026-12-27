@@ -3,11 +3,15 @@
 #include "tracker/tracker_controller.h"
 
 #include "download/download_context.h"
+#include "download/available_list.h"
 #include "torrent/data/file_list.h"
 #include "torrent/download_info.h"
 #include "torrent/exceptions.h"
 #include "torrent/ext/chrono.h"
+#include "torrent/peer/connection_list.h"
+#include "torrent/peer/peer_list.h"
 #include "torrent/runtime/runtime.h"
+#include "torrent/utils/functional.h"
 #include "torrent/utils/log.h"
 #include "tracker/tracker_list.h"
 
@@ -71,6 +75,8 @@ TrackerController::TrackerController(TrackerList* trackers, download::DownloadCo
     });
 
   context->do_stop.emplace_back([this, context](uint32_t flags) {
+      this_thread::scheduler()->erase(&m_task_peer_request);
+
       if (context->lifetime().expired())
         return;
 
@@ -79,11 +85,39 @@ TrackerController::TrackerController(TrackerList* trackers, download::DownloadCo
 
       disable();
     });
+
+  context->do_close.emplace_back([this] { this_thread::scheduler()->erase(&m_task_peer_request); });
 }
 
 TrackerController::~TrackerController() {
   this_thread::scheduler()->erase(&m_task_timeout);
   this_thread::scheduler()->erase(&m_task_scrape);
+  this_thread::scheduler()->erase(&m_task_peer_request);
+}
+
+void
+TrackerController::initialize_peer_requests(DownloadInfo* info, ConnectionList* connections, PeerList* peers, slot_void connect_peers) {
+  m_task_peer_request.slot() = [this, info, connections, peers] {
+      if ((info->is_pex_enabled() && info->size_pex()) > 0 ||
+          connections->size() + peers->available_list()->size() / 2 >= connections->min_size()) {
+        stop_requesting();
+        return;
+      }
+
+      start_requesting();
+    };
+
+  m_slot_success = [this, info, peers, connect_peers = std::move(connect_peers)](auto* addresses) {
+      uint32_t inserted = peers->insert_available(addresses);
+      connect_peers();
+
+      if (info->is_active())
+        this_thread::scheduler()->update_wait_for_ceil_seconds(&m_task_peer_request, 10s);
+
+      utils::slot_list_call(info->signal_tracker_success());
+      return inserted;
+    };
+  m_slot_failure = [info](const auto& message) { utils::slot_list_call(info->signal_tracker_failed(), message); };
 }
 
 bool

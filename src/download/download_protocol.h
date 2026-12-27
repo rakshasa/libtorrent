@@ -12,7 +12,6 @@
 #include "torrent/download/group_entry.h"
 #include "torrent/peer/peer_list.h"
 #include "torrent/system/callbacks.h"
-#include "torrent/system/scheduler.h"
 #include "torrent/tracker/tracker_controller.h"
 #include "tracker/tracker_list.h"
 
@@ -114,8 +113,6 @@ public:
   void                receive_update_priorities();
 
   void                receive_storage_error(const std::string& str);
-  void                receive_tracker_success();
-  void                receive_tracker_request();
 
   void                update_endgame();
 
@@ -155,8 +152,6 @@ private:
   system::callback_id        m_callback_download_done{system::make_callback_id()};
   system::callback_id        m_callback_partial_state{system::make_callback_id()};
   system::callback_id        m_callback_disconnect_peers{system::make_callback_id()};
-
-  system::SchedulerEntry     m_task_tracker_request;
 };
 
 inline TrackerList*     DownloadProtocol::tracker_list()             { return m_tracker_list.get(); }

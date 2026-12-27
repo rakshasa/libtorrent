@@ -10,6 +10,9 @@
 
 namespace torrent {
 
+class ConnectionList;
+class PeerList;
+
 namespace download {
 struct DownloadContext;
 }
@@ -40,6 +43,8 @@ public:
   TrackerController(TrackerList* trackers);
   TrackerController(TrackerList* trackers, download::DownloadContext* context, DownloadInfo* info, FileList* file_list);
   ~TrackerController();
+
+  void                initialize_peer_requests(DownloadInfo* info, ConnectionList* connections, PeerList* peers, slot_void connect_peers);
 
   int                 flags() const               { return m_flags; }
 
@@ -112,6 +117,7 @@ private:
 
   system::SchedulerEntry m_task_timeout;
   system::SchedulerEntry m_task_scrape;
+  system::SchedulerEntry m_task_peer_request;
 };
 
 uint32_t tracker_next_timeout(const tracker::Tracker& tracker, int controller_flags);

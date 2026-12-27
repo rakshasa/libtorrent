@@ -47,10 +47,10 @@ TrackerList::register_events(download::DownloadContext* context) {
     });
 }
 
-TrackerController*
-TrackerList::initialize_controller(download::DownloadContext* context, FileList* file_list) {
+void
+TrackerList::initialize_controller(download::DownloadContext* context, FileList* file_list, ConnectionList* connections, PeerList* peers, std::function<void()> connect_peers) {
   m_controller = tracker_thread::manager()->add_controller(m_info, std::make_shared<TrackerController>(this, context, m_info, file_list));
-  return m_controller.get();
+  m_controller.get()->initialize_peer_requests(m_info, connections, peers, std::move(connect_peers));
 }
 
 bool

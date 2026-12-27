@@ -35,9 +35,7 @@
 #include "torrent/peer/peer_info.h"
 #include "torrent/runtime/network_config.h"
 #include "torrent/runtime/socket_manager.h"
-#include "torrent/utils/functional.h"
 #include "torrent/utils/log.h"
-#include "tracker/tracker_controller.h"
 #include "tracker/tracker_list.h"
 
 #define LT_LOG_STORAGE_ERRORS(log_fmt, ...)                             \
@@ -113,8 +111,6 @@ DownloadProtocol::DownloadProtocol(download::DownloadContext* context)
   m_delegator.transfer_list()->slot_completed() = [this](auto i) { receive_chunk_done(i); };
   m_delegator.transfer_list()->slot_corrupt()   = [this](auto i) { receive_corrupt_chunk(i); };
 
-  m_task_tracker_request.slot() = [this] { receive_tracker_request(); };
-
   m_chunk_list->set_data(file_list()->mutable_data());
 
   m_chunk_list->slot_create_chunk() = [this](uint32_t index, int prot) {
@@ -130,8 +126,6 @@ DownloadProtocol::DownloadProtocol(download::DownloadContext* context)
 }
 
 DownloadProtocol::~DownloadProtocol() {
-  assert(!m_task_tracker_request.is_scheduled() && "DownloadProtocol::~DownloadProtocol(): m_task_tracker_request is scheduled.");
-
   assert(m_info->size_pex() == 0 && "DownloadProtocol::~DownloadProtocol(): m_info->size_pex() != 0.");
 }
 
@@ -143,16 +137,7 @@ DownloadProtocol::post_initialize() {
       main_thread::cancel_callbacks({m_callback_download_done, m_callback_partial_state, m_callback_disconnect_peers});
     });
 
-  auto* tc = m_tracker_list->initialize_controller(m_context, file_list());
-
-  tc->slot_success() = [this](auto* addresses) {
-      uint32_t inserted = peer_list()->insert_available(addresses);
-      receive_connect_peers();
-      receive_tracker_success();
-      utils::slot_list_call(info()->signal_tracker_success());
-      return inserted;
-    };
-  tc->slot_failure() = [this](const auto& message) { utils::slot_list_call(info()->signal_tracker_failed(), message); };
+  m_tracker_list->initialize_controller(m_context, file_list(), connection_list(), peer_list(), [this] { receive_connect_peers(); });
 }
 
 void
@@ -251,7 +236,6 @@ DownloadProtocol::stop() {
   m_initial_seeding.reset();
 
   main_thread::cancel_callback(m_callback_disconnect_peers);
-  this_thread::scheduler()->erase(&m_task_tracker_request);
 
   if (info()->upload_unchoked() != 0 || info()->download_unchoked() != 0)
     throw internal_error("DownloadProtocol::stop(): info()->upload_unchoked() != 0 || info()->download_unchoked() != 0.");
@@ -547,28 +531,6 @@ DownloadProtocol::stop_stall_watch() {
   info()->unset_flags(DownloadInfo::flag_stalled);
   info()->set_peer_idle_timeout(std::chrono::seconds{});
   m_stall_watch.reset();
-}
-
-void
-DownloadProtocol::receive_tracker_success() {
-  assert(std::this_thread::get_id() == main_thread::thread_id());
-
-  if (!info()->is_active())
-    return;
-
-  this_thread::scheduler()->update_wait_for_ceil_seconds(&m_task_tracker_request, 10s);
-}
-
-void
-DownloadProtocol::receive_tracker_request() {
-  if ((info()->is_pex_enabled() && info()->size_pex()) > 0
-      || connection_list()->size() + peer_list()->available_list()->size() / 2 >= connection_list()->min_size()) {
-
-    tracker_controller().stop_requesting();
-    return;
-  }
-
-  tracker_controller().start_requesting();
 }
 
 void

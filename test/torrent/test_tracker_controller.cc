@@ -3,10 +3,13 @@
 #include <functional>
 
 #include "download/download_context.h"
+#include "net/address_list.h"
 #include "test/helpers/test_main_thread.h"
 #include "test/torrent/test_tracker_controller.h"
 #include "test/torrent/test_tracker_list.h"
 #include "torrent/data/file_list.h"
+#include "torrent/peer/connection_list.h"
+#include "torrent/peer/peer_list.h"
 #include "torrent/runtime/runtime.h"
 #include "torrent/utils/log.h"
 
@@ -166,6 +169,64 @@ TestTrackerController::test_download_lifecycle() {
   CPPUNIT_ASSERT(tracker.state().latest_event() == torrent::tracker::TrackerState::EVENT_STOPPED);
   controller.disable();
   controller.close();
+}
+
+void
+TestTrackerController::test_peer_request_scheduling() {
+  torrent::DownloadInfo info;
+  torrent::FileList file_list;
+  torrent::TrackerList tracker_list;
+  torrent::download::DownloadContext context;
+  torrent::PeerList peers(&context, &info);
+  torrent::ConnectionList connections(nullptr);
+  torrent::TrackerController controller(&tracker_list, &context, &info, &file_list);
+  torrent::AddressList addresses;
+  int connections_attempted{};
+  int successes{};
+
+  TestTrackerListWrapper(&tracker_list).set_info(&info);
+  info.signal_tracker_success().emplace_back([&] { ++successes; });
+  controller.initialize_peer_requests(&info, &connections, &peers, [&] { ++connections_attempted; });
+  controller.receive_new_peers(&addresses);
+  CPPUNIT_ASSERT_EQUAL(1, connections_attempted);
+  CPPUNIT_ASSERT_EQUAL(1, successes);
+
+  info.set_flags(torrent::DownloadInfo::flag_active);
+  m_main_thread->test_add_cached_time(11s);
+  m_main_thread->test_process_events_without_cached_time();
+  CPPUNIT_ASSERT(!controller.is_requesting());
+
+  controller.receive_new_peers(&addresses);
+  m_main_thread->test_add_cached_time(9s);
+  m_main_thread->test_process_events_without_cached_time();
+  CPPUNIT_ASSERT(!controller.is_requesting());
+  controller.receive_new_peers(&addresses);
+  m_main_thread->test_add_cached_time(9s);
+  m_main_thread->test_process_events_without_cached_time();
+  CPPUNIT_ASSERT(!controller.is_requesting());
+  m_main_thread->test_add_cached_time(2s);
+  m_main_thread->test_process_events_without_cached_time();
+  CPPUNIT_ASSERT(controller.is_requesting());
+
+  info.set_pex_enabled();
+  info.set_size_pex(1);
+  controller.receive_new_peers(&addresses);
+  m_main_thread->test_add_cached_time(11s);
+  m_main_thread->test_process_events_without_cached_time();
+  CPPUNIT_ASSERT(!controller.is_requesting());
+  info.set_size_pex(0);
+
+  controller.receive_new_peers(&addresses);
+  torrent::download::DownloadContext::dispatch(context.do_stop, torrent::runtime::download_stop_skip_tracker);
+  m_main_thread->test_add_cached_time(11s);
+  m_main_thread->test_process_events_without_cached_time();
+  CPPUNIT_ASSERT(!controller.is_requesting());
+
+  controller.receive_new_peers(&addresses);
+  torrent::download::DownloadContext::dispatch(context.do_close);
+  m_main_thread->test_add_cached_time(11s);
+  m_main_thread->test_process_events_without_cached_time();
+  CPPUNIT_ASSERT(!controller.is_requesting());
 }
 
 void
