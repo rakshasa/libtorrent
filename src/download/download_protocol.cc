@@ -49,7 +49,6 @@ DownloadProtocol::DownloadProtocol(download::DownloadContext* context, DownloadD
   : m_context(context),
     m_info(std::make_unique<DownloadInfo>()),
     m_tracker_list(std::make_unique<TrackerList>()),
-
     m_data(data),
     m_chunk_list(chunks),
     m_chunk_selector(std::make_unique<ChunkSelector>(data)),
@@ -87,6 +86,7 @@ DownloadProtocol::DownloadProtocol(download::DownloadContext* context, DownloadD
 
       update_idle_peers();
     });
+
   m_peer_exchange = std::make_unique<download::PeerExchange>(context, info(), connection_list(), peer_list());
 
   // Keepalives must follow peer exchange.
@@ -106,16 +106,14 @@ DownloadProtocol::DownloadProtocol(download::DownloadContext* context, DownloadD
 
   m_info->set_load_date(ext::cast_seconds(ext::time_since_epoch()).count());
 
-  // Only set trivial values here, the rest is done in download::DownloadCore.
-
-  m_delegator.slot_chunk_find() = [this](auto pc) { return m_chunk_selector->find(pc); };
-  m_delegator.slot_chunk_find_wanted() = [this](uint32_t index) { return m_chunk_selector->find_wanted(index); };
+  m_chunk_list->slot_storage_error()   = [this](const auto& str) { receive_storage_error(str); };
+  m_delegator.slot_chunk_find()        = [this](auto pc)         { return m_chunk_selector->find(pc); };
+  m_delegator.slot_chunk_find_wanted() = [this](uint32_t index)  { return m_chunk_selector->find_wanted(index); };
 
   m_delegator.transfer_list()->slot_canceled()  = [this](auto i) { m_chunk_selector->not_using_index(i); };
   m_delegator.transfer_list()->slot_queued()    = [this](auto i) { m_chunk_selector->using_index(i); };
   m_delegator.transfer_list()->slot_completed() = [this](auto i) { receive_chunk_done(i); };
   m_delegator.transfer_list()->slot_corrupt()   = [this](auto i) { receive_corrupt_chunk(i); };
-  m_chunk_list->slot_storage_error() = [this](const auto& str) { receive_storage_error(str); };
 }
 
 DownloadProtocol::~DownloadProtocol() {
@@ -277,14 +275,18 @@ DownloadProtocol::set_connection_type(int type) {
   case download::Download::CONNECTION_LEECH:
     connection_list()->slot_new_connection(&createPeerConnectionDefault);
     break;
+
   case download::Download::CONNECTION_SEED:
     connection_list()->slot_new_connection(&createPeerConnectionSeed);
     break;
+
   case download::Download::CONNECTION_INITIAL_SEED:
     if (info()->is_active() && initial_seeding() == nullptr)
       throw input_error("Can't switch to initial seeding: download is active.");
+
     connection_list()->slot_new_connection(&createPeerConnectionInitialSeed);
     break;
+
   default:
     throw input_error("torrent::Download::set_connection_type(...) received an unknown type.");
   }
@@ -294,9 +296,11 @@ DownloadProtocol::set_connection_type(int type) {
 
 void
 DownloadProtocol::update_endgame() {
-  if (!m_delegator.get_aggressive() &&
-      completed_chunks() + m_delegator.transfer_list()->size() + 5 >= size_chunks())
-    m_delegator.set_aggressive(true);
+  if (m_delegator.get_aggressive() ||
+      completed_chunks() + m_delegator.transfer_list()->size() + 5 < size_chunks())
+    return;
+
+  m_delegator.set_aggressive(true);
 }
 
 void
@@ -306,6 +310,7 @@ DownloadProtocol::receive_initial_hash(data::HashChecker* hash_checker, HashQueu
 
   if (!hash_checker->is_checking()) {
     receive_storage_error("Hash checker was unable to map chunk: " + std::string(std::strerror(hash_checker->error_number())));
+
   } else {
     hash_checker->confirm_checked();
 
@@ -401,14 +406,13 @@ DownloadProtocol::receive_update_priorities(FileList& files) {
   for (const auto& peer : *connection_list())
     peer->m_ptr()->update_interested();
 
-  if (!info()->is_active() ||
-      is_done() ||
-      was_partial == (m_data->wanted_chunks() != 0))
+  if (!info()->is_active() || is_done())
     return;
 
-  if (was_partial)
+  if (was_partial && m_data->wanted_chunks() == 0)
     main_thread::replace_callback(m_callback_partial_state, [this] { m_data->call_partially_done(); });
-  else
+
+  if (!was_partial && m_data->wanted_chunks() != 0)
     main_thread::replace_callback(m_callback_partial_state, [this] { m_data->call_partially_restarted(); });
 }
 
@@ -418,7 +422,6 @@ DownloadProtocol::receive_storage_error(const std::string& str) {
 
   download::DownloadContext::dispatch(m_context->do_close);
   download::DownloadContext::dispatch(m_context->do_close_final);
-
   download::DownloadContext::dispatch(m_context->do_storage_error);
 
   LT_LOG_STORAGE_ERRORS("%s", str.c_str());
@@ -519,6 +522,7 @@ void
 DownloadProtocol::stop_stall_watch() {
   info()->unset_flags(DownloadInfo::flag_stalled);
   info()->set_peer_idle_timeout(std::chrono::seconds{});
+
   m_stall_watch.reset();
 }
 
