@@ -315,7 +315,7 @@ ProtocolExtension::parse_handshake() {
   }
 
   if (message[key_metadataSize].is_value())
-    m_download->context()->do_set_metadata_size(message[key_metadataSize].as_value());
+    m_download->context()->set_metadata_size(message[key_metadataSize].as_value());
 
   if (message[key_reqq].is_value()) {
     int64_t reqq = message[key_reqq].as_value();

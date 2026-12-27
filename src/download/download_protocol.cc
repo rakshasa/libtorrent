@@ -342,12 +342,12 @@ DownloadProtocol::receive_chunk_hash_succeeded(const ChunkHandle& handle, FileLi
   update_endgame();
 
   if (files.is_done()) {
-    main_thread::replace_callback(m_callback_download_done, [data = m_data] { data->call_download_done(); });
+    main_thread::replace_callback(m_callback_download_done, [this] { m_data->call_download_done(); });
     connection_list()->erase_seeders();
     stop_stall_watch();
     info()->mutable_down_rate()->reset_rate();
   } else if (was_partial && m_data->wanted_chunks() == 0) {
-    main_thread::replace_callback(m_callback_partial_state, [data = m_data] { data->call_partially_done(); });
+    main_thread::replace_callback(m_callback_partial_state, [this] { m_data->call_partially_done(); });
   }
 
   if (!m_have_queue.empty() && m_have_queue.front().first >= this_thread::cached_time())
@@ -407,9 +407,9 @@ DownloadProtocol::receive_update_priorities(FileList& files) {
     return;
 
   if (was_partial)
-    main_thread::replace_callback(m_callback_partial_state, [data = m_data] { data->call_partially_done(); });
+    main_thread::replace_callback(m_callback_partial_state, [this] { m_data->call_partially_done(); });
   else
-    main_thread::replace_callback(m_callback_partial_state, [data = m_data] { data->call_partially_restarted(); });
+    main_thread::replace_callback(m_callback_partial_state, [this] { m_data->call_partially_restarted(); });
 }
 
 void

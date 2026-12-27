@@ -26,23 +26,27 @@ namespace torrent::download {
 
 DownloadCore::DownloadCore()
   : m_protocol(std::make_unique<DownloadProtocol>(&m_context, data(), &m_chunk_list)) {
-  m_context.get_completed_bytes     = [this] { return m_file_list.completed_bytes(); };
-  m_context.do_set_metadata_size    = [this](size_t size) { set_metadata_size(size); };
-  m_context.do_is_valid_piece       = [this](const Piece& piece) { return m_file_list.is_valid_piece(piece); };
-  m_context.get_chunk_size          = [this] { return m_file_list.chunk_size(); };
-  m_context.get_chunk_index_size    = [this](uint32_t index) { return m_file_list.chunk_index_size(index); };
-  m_context.get_size_bytes          = [this] { return m_file_list.size_bytes(); };
+  m_context.do_is_valid_piece = [this](const Piece& piece) { return m_file_list.is_valid_piece(piece); };
+
+  m_context.get_chunk_index_size = [this](uint32_t index) { return m_file_list.chunk_index_size(index); };
+  m_context.get_chunk_size       = [this] { return m_file_list.chunk_size(); };
+  m_context.get_completed_bytes  = [this] { return m_file_list.completed_bytes(); };
+  m_context.get_size_bytes       = [this] { return m_file_list.size_bytes(); };
+
+  m_context.set_metadata_size = [this](size_t size) { set_metadata_size(size); };
 
   m_context.do_open.emplace_back([this](uint32_t) { m_protocol->open(FileList::open_no_create, m_file_list); });
   m_file_list.register_events(&m_context);
 
   m_chunk_list.set_data(data());
-  m_protocol->delegator()->slot_chunk_size()       = [this](auto index) { return m_file_list.chunk_index_size(index); };
-  m_chunk_list.slot_create_chunk()                 = [this](uint32_t index, int prot) { return m_file_list.create_chunk_index(index, prot); };
-  m_chunk_list.slot_create_hashing_chunk()         = [this](uint32_t index, int prot) {
+
+  m_protocol->delegator()->slot_chunk_size() = [this](auto index) { return m_file_list.chunk_index_size(index); };
+
+  m_chunk_list.slot_create_chunk()         = [this](uint32_t index, int prot) { return m_file_list.create_chunk_index(index, prot); };
+  m_chunk_list.slot_create_hashing_chunk() = [this](uint32_t index, int prot) {
       return m_file_list.create_hashing_chunk_index(index, prot);
     };
-  m_chunk_list.slot_free_diskspace()               = [this](FileList::cache_list& cache) { return m_file_list.free_diskspace(cache); };
+  m_chunk_list.slot_free_diskspace()       = [this](FileList::cache_list& cache) { return m_file_list.free_diskspace(cache); };
 
   m_protocol->tracker_list()->register_events(&m_context);
   m_protocol->tracker_list()->set_info(info());
