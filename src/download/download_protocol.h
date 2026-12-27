@@ -8,7 +8,8 @@
 
 #include "data/chunk_handle.h"
 #include "download/delegator.h"
-#include "torrent/bitfield.h"
+#include "download/download_context.h"
+#include "torrent/data/download_data.h"
 #include "torrent/download/group_entry.h"
 #include "torrent/peer/peer_list.h"
 #include "torrent/system/callbacks.h"
@@ -44,59 +45,60 @@ public:
   DownloadProtocol(download::DownloadContext* context, DownloadData* data, ChunkList* chunks);
   ~DownloadProtocol();
 
-  DownloadProtocol(const DownloadProtocol&) = delete;
-  DownloadProtocol& operator=(const DownloadProtocol&) = delete;
+  void                register_events(FileList& files);
 
   void                open(int flags, FileList& files);
   void                close(FileList& files);
 
   void                start(int flags, FileList& files);
   void                stop();
-  void                cancel_callbacks();
-  download::DownloadContext* context();
 
-  class choke_group*  choke_group()                           { return m_choke_group; }
-  void                set_choke_group(class choke_group* grp) { m_choke_group = grp; }
+  class choke_group*  choke_group();
+  void                set_choke_group(class choke_group* grp);
 
   auto                tracker_controller();
   TrackerList*        tracker_list();
 
-  DownloadInfo*       info();
+  download::DownloadContext* context();
+  DownloadInfo*              info();
 
   // Only retrieve writable chunks when the download is active.
   ChunkList*          chunk_list();
   ChunkSelector*      chunk_selector();
   ChunkStatistics*    chunk_statistics();
 
-  Delegator*          delegator()                                { return &m_delegator; }
+  Delegator*          delegator();
 
-  have_queue_type*    have_queue()                               { return &m_have_queue; }
+  have_queue_type*    have_queue();
 
-  InitialSeeding*     initial_seeding()                          { return m_initial_seeding.get(); }
+  InitialSeeding*     initial_seeding();
   void                initial_seeding_done(PeerConnectionBase* pcb);
 
   int                 connection_type() const;
   void                set_connection_type(int type);
 
   ConnectionList*     connection_list();
+  PeerList*           peer_list();
+  auto*               peer_exchange();
+
   const Bitfield*     bitfield() const;
   bool                is_done() const;
   bool                is_valid_piece(const Piece& piece) const;
+
   uint32_t            chunk_size() const;
   uint32_t            chunk_index_size(uint32_t index) const;
+  uint32_t            completed_chunks() const;
   uint32_t            size_chunks() const;
   uint64_t            size_bytes() const;
-  PeerList*           peer_list()                                { return m_peer_list.get(); }
-  auto*               peer_exchange();
 
-  ThrottleList*       upload_throttle()                          { return m_upload_throttle; }
-  void                set_upload_throttle(ThrottleList* t)       { m_upload_throttle = t; }
+  ThrottleList*       upload_throttle();
+  void                set_upload_throttle(ThrottleList* t);
 
-  ThrottleList*       download_throttle()                        { return m_download_throttle; }
-  void                set_download_throttle(ThrottleList* t)     { m_download_throttle = t; }
+  ThrottleList*       download_throttle();
+  void                set_download_throttle(ThrottleList* t);
 
-  group_entry*        up_group_entry()                           { return &m_up_group_entry; }
-  group_entry*        down_group_entry()                         { return &m_down_group_entry; }
+  group_entry*        up_group_entry();
+  group_entry*        down_group_entry();
 
   void                add_peer(const sockaddr* sa);
 
@@ -123,9 +125,12 @@ public:
 
   void                update_endgame();
 
-  auto&               callback_disconnect_peers() { return m_callback_disconnect_peers; }
+  auto&               callback_disconnect_peers();
 
 private:
+  DownloadProtocol(const DownloadProtocol&) = delete;
+  DownloadProtocol& operator=(const DownloadProtocol&) = delete;
+
   download::DownloadContext* m_context;
 
   std::unique_ptr<DownloadInfo> m_info;
@@ -161,17 +166,47 @@ private:
   system::callback_id        m_callback_disconnect_peers{system::make_callback_id()};
 };
 
-inline TrackerList*     DownloadProtocol::tracker_list()             { return m_tracker_list.get(); }
-inline auto             DownloadProtocol::tracker_controller()       { return m_tracker_list->controller(); }
-inline DownloadInfo*    DownloadProtocol::info()                     { return m_info.get(); }
-inline ChunkList*       DownloadProtocol::chunk_list()               { return m_chunk_list; }
-inline ChunkSelector*   DownloadProtocol::chunk_selector()           { return m_chunk_selector.get(); }
-inline ChunkStatistics* DownloadProtocol::chunk_statistics()         { return m_chunk_statistics.get(); }
-inline ConnectionList*  DownloadProtocol::connection_list()          { return m_connection_list.get(); }
-inline int              DownloadProtocol::connection_type() const    { return m_connection_type; }
-inline auto*            DownloadProtocol::peer_exchange()            { return m_peer_exchange.get(); }
-inline download::DownloadContext* DownloadProtocol::context()        { return m_context; }
+inline class choke_group*         DownloadProtocol::choke_group()                           { return m_choke_group; }
+inline void                       DownloadProtocol::set_choke_group(class choke_group* grp) { m_choke_group = grp; }
 
+inline auto                       DownloadProtocol::tracker_controller()                    { return m_tracker_list->controller(); }
+inline TrackerList*               DownloadProtocol::tracker_list()                          { return m_tracker_list.get(); }
+
+inline download::DownloadContext* DownloadProtocol::context()                               { return m_context; }
+inline DownloadInfo*              DownloadProtocol::info()                                  { return m_info.get(); }
+
+inline ChunkList*                 DownloadProtocol::chunk_list()                            { return m_chunk_list; }
+inline ChunkSelector*             DownloadProtocol::chunk_selector()                        { return m_chunk_selector.get(); }
+inline ChunkStatistics*           DownloadProtocol::chunk_statistics()                      { return m_chunk_statistics.get(); }
+inline Delegator*                 DownloadProtocol::delegator()                             { return &m_delegator; }
+
+inline                            DownloadProtocol::have_queue_type* DownloadProtocol::have_queue()                    { return &m_have_queue; }
+inline InitialSeeding*            DownloadProtocol::initial_seeding()                                                  { return m_initial_seeding.get(); }
+inline int                        DownloadProtocol::connection_type() const                                            { return m_connection_type; }
+
+inline ConnectionList*            DownloadProtocol::connection_list()                       { return m_connection_list.get(); }
+inline PeerList*                  DownloadProtocol::peer_list()                             { return m_peer_list.get(); }
+inline auto*                      DownloadProtocol::peer_exchange()                         { return m_peer_exchange.get(); }
+
+inline const Bitfield*            DownloadProtocol::bitfield() const                         { return m_data->completed_bitfield(); }
+inline bool                       DownloadProtocol::is_done() const                          { return completed_chunks() == size_chunks(); }
+inline bool                       DownloadProtocol::is_valid_piece(const Piece& piece) const { return m_context->do_is_valid_piece(piece); }
+
+inline uint32_t                   DownloadProtocol::chunk_size() const                      { return m_context->get_chunk_size(); }
+inline uint32_t                   DownloadProtocol::chunk_index_size(uint32_t index) const  { return m_context->get_chunk_index_size(index); }
+inline uint32_t                   DownloadProtocol::completed_chunks() const                { return bitfield()->size_set(); }
+inline uint32_t                   DownloadProtocol::size_chunks() const                     { return bitfield()->size_bits(); }
+inline uint64_t                   DownloadProtocol::size_bytes() const                      { return m_context->get_size_bytes(); }
+
+inline ThrottleList*              DownloadProtocol::upload_throttle()                       { return m_upload_throttle; }
+inline void                       DownloadProtocol::set_upload_throttle(ThrottleList* t)    { m_upload_throttle = t; }
+inline ThrottleList*              DownloadProtocol::download_throttle()                     { return m_download_throttle; }
+inline void                       DownloadProtocol::set_download_throttle(ThrottleList* t)  { m_download_throttle = t; }
+
+inline group_entry*               DownloadProtocol::up_group_entry()                        { return &m_up_group_entry; }
+inline group_entry*               DownloadProtocol::down_group_entry()                      { return &m_down_group_entry; }
+
+inline auto&                      DownloadProtocol::callback_disconnect_peers()             { return m_callback_disconnect_peers; }
 } // namespace torrent
 
 #endif

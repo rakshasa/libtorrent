@@ -86,19 +86,16 @@ DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_
   m_hash_checker = std::make_unique<data::HashChecker>(&m_chunk_list, hash_queue(), m_hash, &m_context);
 
   // Connect various signals and slots.
-  m_hash_checker->slot_hash_done()       = [this, protocol = m_protocol.get()](const auto& h, bool matches) {
-      protocol->receive_chunk_hash_done(h, matches, m_file_list);
+  m_hash_checker->slot_hash_done()       = [this](const auto& h, bool matches) {
+      m_protocol->receive_chunk_hash_done(h, matches, m_file_list);
     };
   m_hash_checker->slot_chunk_completed() = [this](auto index) { m_file_list.mark_completed(index); };
-  m_hash_checker->slot_checked()         = [this, protocol = m_protocol.get(), hash_checker = m_hash_checker.get(), queue = hash_queue()] {
-      protocol->receive_initial_hash(hash_checker, queue, m_file_list);
+  m_hash_checker->slot_checked()         = [this] {
+      m_protocol->receive_initial_hash(m_hash_checker.get(), hash_queue(), m_file_list);
     };
 
   m_chunk_list.register_events(&m_context);
-  m_context.do_start.emplace_back([this](uint32_t flags) { m_protocol->start(flags, m_file_list); });
-  m_context.do_stop.emplace_back([this](uint32_t) { m_protocol->stop(); });
-  m_context.do_close.emplace_back([this] { m_protocol->close(m_file_list); });
-  m_context.do_close_final.emplace_back([protocol = m_protocol.get()] { protocol->cancel_callbacks(); });
+  m_protocol->register_events(m_file_list);
   m_protocol->tracker_list()->initialize_controller(&m_context);
 }
 

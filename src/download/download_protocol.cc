@@ -72,7 +72,7 @@ DownloadProtocol::DownloadProtocol(download::DownloadContext* context, DownloadD
       if (!info()->is_active())
         return;
 
-      if (m_data->completed_bitfield()->size_set() == m_data->completed_bitfield()->size_bits())
+      if (is_done())
         info()->set_seeding_duration(info()->seeding_duration() + Manager::tick_interval);
       else
         info()->set_downloading_duration(info()->downloading_duration() + Manager::tick_interval);
@@ -122,44 +122,14 @@ DownloadProtocol::~DownloadProtocol() {
   assert(m_info->size_pex() == 0 && "DownloadProtocol::~DownloadProtocol(): m_info->size_pex() != 0.");
 }
 
-const Bitfield*
-DownloadProtocol::bitfield() const {
-  return m_data->completed_bitfield();
-}
-
-bool
-DownloadProtocol::is_done() const {
-  return bitfield()->size_set() == bitfield()->size_bits();
-}
-
-bool
-DownloadProtocol::is_valid_piece(const Piece& piece) const {
-  return m_context->do_is_valid_piece(piece);
-}
-
-uint32_t
-DownloadProtocol::chunk_size() const {
-  return m_context->get_chunk_size();
-}
-
-uint32_t
-DownloadProtocol::chunk_index_size(uint32_t index) const {
-  return m_context->get_chunk_index_size(index);
-}
-
-uint32_t
-DownloadProtocol::size_chunks() const {
-  return bitfield()->size_bits();
-}
-
-uint64_t
-DownloadProtocol::size_bytes() const {
-  return m_context->get_size_bytes();
-}
-
 void
-DownloadProtocol::cancel_callbacks() {
-  main_thread::cancel_callbacks({m_callback_download_done, m_callback_partial_state, m_callback_disconnect_peers});
+DownloadProtocol::register_events(FileList& files) {
+  m_context->do_start.emplace_back([this, &files](uint32_t flags) { start(flags, files); });
+  m_context->do_stop.emplace_back([this](uint32_t) { stop(); });
+  m_context->do_close.emplace_back([this, &files] { close(files); });
+  m_context->do_close_final.emplace_back([this] {
+      main_thread::cancel_callbacks({m_callback_download_done, m_callback_partial_state, m_callback_disconnect_peers});
+    });
 }
 
 void
@@ -325,8 +295,7 @@ DownloadProtocol::set_connection_type(int type) {
 void
 DownloadProtocol::update_endgame() {
   if (!m_delegator.get_aggressive() &&
-      m_data->completed_bitfield()->size_set() + m_delegator.transfer_list()->size() + 5 >=
-      m_data->completed_bitfield()->size_bits())
+      completed_chunks() + m_delegator.transfer_list()->size() + 5 >= size_chunks())
     m_delegator.set_aggressive(true);
 }
 
@@ -335,22 +304,20 @@ DownloadProtocol::receive_initial_hash(data::HashChecker* hash_checker, HashQueu
   if (info()->is_active())
     throw internal_error("DownloadProtocol::receive_initial_hash() but we're in a bad state.");
 
-  auto* data = m_data;
-
   if (!hash_checker->is_checking()) {
     receive_storage_error("Hash checker was unable to map chunk: " + std::string(std::strerror(hash_checker->error_number())));
   } else {
     hash_checker->confirm_checked();
 
-    if (hash_queue->has(data))
+    if (hash_queue->has(m_data))
       throw internal_error("DownloadProtocol::receive_initial_hash() found a chunk in the HashQueue.");
 
     chunk_selector()->initialize(chunk_statistics());
     receive_update_priorities(files);
   }
 
-  if (data->slot_initial_hash())
-    data->slot_initial_hash()();
+  if (m_data->slot_initial_hash())
+    m_data->slot_initial_hash()();
 }
 
 void
@@ -368,20 +335,19 @@ DownloadProtocol::receive_chunk_hash_done(const ChunkHandle& handle, bool matche
 
 void
 DownloadProtocol::receive_chunk_hash_succeeded(const ChunkHandle& handle, FileList& files) {
-  auto* data = m_data;
-  bool was_partial = data->wanted_chunks() != 0;
+  bool was_partial = m_data->wanted_chunks() != 0;
 
   files.mark_completed(handle.index());
   m_delegator.transfer_list()->hash_succeeded(handle.index(), handle.chunk());
   update_endgame();
 
   if (files.is_done()) {
-    main_thread::replace_callback(m_callback_download_done, [data] { data->call_download_done(); });
+    main_thread::replace_callback(m_callback_download_done, [data = m_data] { data->call_download_done(); });
     connection_list()->erase_seeders();
     stop_stall_watch();
     info()->mutable_down_rate()->reset_rate();
-  } else if (was_partial && data->wanted_chunks() == 0) {
-    main_thread::replace_callback(m_callback_partial_state, [data] { data->call_partially_done(); });
+  } else if (was_partial && m_data->wanted_chunks() == 0) {
+    main_thread::replace_callback(m_callback_partial_state, [data = m_data] { data->call_partially_done(); });
   }
 
   if (!m_have_queue.empty() && m_have_queue.front().first >= this_thread::cached_time())
@@ -392,12 +358,11 @@ DownloadProtocol::receive_chunk_hash_succeeded(const ChunkHandle& handle, FileLi
 
 void
 DownloadProtocol::receive_update_priorities(FileList& files) {
-  auto* data = m_data;
   LT_LOG_DEBUG("update priorities : chunks_selected:%" PRIu32 " wanted_chunks:%" PRIu32,
-               chunk_selector()->size(), data->wanted_chunks());
+               chunk_selector()->size(), m_data->wanted_chunks());
 
-  data->mutable_high_priority()->clear();
-  data->mutable_normal_priority()->clear();
+  m_data->mutable_high_priority()->clear();
+  m_data->mutable_normal_priority()->clear();
 
   for (auto& file : files) {
     switch (file->priority()) {
@@ -406,30 +371,30 @@ DownloadProtocol::receive_update_priorities(FileList& files) {
       File::range_type range = file->range();
 
       if (file->has_flags(File::flag_prioritize_first) && range.first != range.second) {
-        data->mutable_high_priority()->insert(range.first, range.first + 1);
+        m_data->mutable_high_priority()->insert(range.first, range.first + 1);
         range.first++;
       }
 
       if (file->has_flags(File::flag_prioritize_last) && range.first != range.second) {
-        data->mutable_high_priority()->insert(range.second - 1, range.second);
+        m_data->mutable_high_priority()->insert(range.second - 1, range.second);
         range.second--;
       }
 
-      data->mutable_normal_priority()->insert(range);
+      m_data->mutable_normal_priority()->insert(range);
       break;
     }
     case PRIORITY_HIGH:
-      data->mutable_high_priority()->insert(file->range().first, file->range().second);
+      m_data->mutable_high_priority()->insert(file->range().first, file->range().second);
       break;
     default:
       break;
     }
   }
 
-  bool was_partial = data->wanted_chunks() != 0;
+  bool was_partial = m_data->wanted_chunks() != 0;
 
   if (!chunk_selector()->empty()) {
-    data->update_wanted_chunks();
+    m_data->update_wanted_chunks();
     chunk_selector()->update_priorities();
   }
 
@@ -438,13 +403,13 @@ DownloadProtocol::receive_update_priorities(FileList& files) {
 
   if (!info()->is_active() ||
       is_done() ||
-      was_partial == (data->wanted_chunks() != 0))
+      was_partial == (m_data->wanted_chunks() != 0))
     return;
 
   if (was_partial)
-    main_thread::replace_callback(m_callback_partial_state, [data] { data->call_partially_done(); });
+    main_thread::replace_callback(m_callback_partial_state, [data = m_data] { data->call_partially_done(); });
   else
-    main_thread::replace_callback(m_callback_partial_state, [data] { data->call_partially_restarted(); });
+    main_thread::replace_callback(m_callback_partial_state, [data = m_data] { data->call_partially_restarted(); });
 }
 
 void
