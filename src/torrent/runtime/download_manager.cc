@@ -114,7 +114,7 @@ DownloadManager::add_internal(Object* object, uint32_t tracker_key, bool is_sess
     uint64_t metadata_size{};
 
     object_write_bencode_c(&object_write_to_size, &metadata_size, object_buffer_t(buffer, buffer + sizeof(buffer)), &object->get_key("info"));
-    download->main()->set_metadata_size(metadata_size);
+    download->set_metadata_size(metadata_size);
   }
 
   std::string local_id = PEER_NAME + generate_random(20 - std::string(PEER_NAME).size());

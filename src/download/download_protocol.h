@@ -8,7 +8,7 @@
 
 #include "data/chunk_handle.h"
 #include "download/delegator.h"
-#include "torrent/data/file_list.h"
+#include "torrent/bitfield.h"
 #include "torrent/download/group_entry.h"
 #include "torrent/peer/peer_list.h"
 #include "torrent/system/callbacks.h"
@@ -20,6 +20,8 @@ namespace torrent {
 class ChunkList;
 class ChunkSelector;
 class ChunkStatistics;
+class FileList;
+class Piece;
 
 class choke_group;
 class ConnectionList;
@@ -27,6 +29,7 @@ namespace download { class DownloadCore; }
 class HandshakeManager;
 class HashQueue;
 namespace data { class HashChecker; }
+class DownloadData;
 class DownloadInfo;
 namespace download { struct DownloadContext; }
 class ThrottleList;
@@ -38,19 +41,19 @@ class DownloadProtocol {
 public:
   using have_queue_type = std::deque<std::pair<std::chrono::microseconds, uint32_t>>;
 
-  DownloadProtocol(download::DownloadContext* context, FileList* files, ChunkList* chunks);
+  DownloadProtocol(download::DownloadContext* context, DownloadData* data, ChunkList* chunks);
   ~DownloadProtocol();
 
   DownloadProtocol(const DownloadProtocol&) = delete;
   DownloadProtocol& operator=(const DownloadProtocol&) = delete;
 
-  void                register_events();
+  void                open(int flags, FileList& files);
+  void                close(FileList& files);
 
-  void                open(int flags);
-  void                close();
-
-  void                start(int flags);
+  void                start(int flags, FileList& files);
   void                stop();
+  void                cancel_callbacks();
+  download::DownloadContext* context();
 
   class choke_group*  choke_group()                           { return m_choke_group; }
   void                set_choke_group(class choke_group* grp) { m_choke_group = grp; }
@@ -76,7 +79,13 @@ public:
   void                set_connection_type(int type);
 
   ConnectionList*     connection_list();
-  FileList*           file_list()                                { return m_file_list; }
+  const Bitfield*     bitfield() const;
+  bool                is_done() const;
+  bool                is_valid_piece(const Piece& piece) const;
+  uint32_t            chunk_size() const;
+  uint32_t            chunk_index_size(uint32_t index) const;
+  uint32_t            size_chunks() const;
+  uint64_t            size_bytes() const;
   PeerList*           peer_list()                                { return m_peer_list.get(); }
   auto*               peer_exchange();
 
@@ -88,8 +97,6 @@ public:
 
   group_entry*        up_group_entry()                           { return &m_up_group_entry; }
   group_entry*        down_group_entry()                         { return &m_down_group_entry; }
-
-  void                set_metadata_size(size_t s);
 
   void                add_peer(const sockaddr* sa);
 
@@ -106,11 +113,11 @@ public:
   void                stop_stall_watch();
 
   void                receive_chunk_done(unsigned int index);
-  void                receive_initial_hash(data::HashChecker* hash_checker, HashQueue* hash_queue);
-  void                receive_chunk_hash_done(const ChunkHandle& handle, bool matches);
-  void                receive_chunk_hash_succeeded(const ChunkHandle& handle);
+  void                receive_initial_hash(data::HashChecker* hash_checker, HashQueue* hash_queue, FileList& files);
+  void                receive_chunk_hash_done(const ChunkHandle& handle, bool matches, FileList& files);
+  void                receive_chunk_hash_succeeded(const ChunkHandle& handle, FileList& files);
   void                receive_corrupt_chunk(PeerInfo* peerInfo);
-  void                receive_update_priorities();
+  void                receive_update_priorities(FileList& files);
 
   void                receive_storage_error(const std::string& str);
 
@@ -130,7 +137,7 @@ private:
   group_entry         m_up_group_entry;
   group_entry         m_down_group_entry;
 
-  FileList*                        m_file_list;
+  DownloadData*                    m_data;
   ChunkList*                       m_chunk_list;
   std::unique_ptr<ChunkSelector>   m_chunk_selector;
   std::unique_ptr<ChunkStatistics> m_chunk_statistics;
@@ -163,6 +170,7 @@ inline ChunkStatistics* DownloadProtocol::chunk_statistics()         { return m_
 inline ConnectionList*  DownloadProtocol::connection_list()          { return m_connection_list.get(); }
 inline int              DownloadProtocol::connection_type() const    { return m_connection_type; }
 inline auto*            DownloadProtocol::peer_exchange()            { return m_peer_exchange.get(); }
+inline download::DownloadContext* DownloadProtocol::context()        { return m_context; }
 
 } // namespace torrent
 

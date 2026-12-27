@@ -28,6 +28,7 @@ public:
   ChunkList*          chunk_list();
 
   void                initialize(const std::string& hash, const std::string& id, uint32_t tracker_key);
+  void                set_metadata_size(size_t size);
 
   void                cleanup();
   void                close();

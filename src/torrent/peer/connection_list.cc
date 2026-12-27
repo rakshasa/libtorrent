@@ -63,7 +63,7 @@ ConnectionList::clear() {
 
 bool
 ConnectionList::want_connection([[maybe_unused]] PeerInfo* p, Bitfield* bitfield) {
-  if (m_download->file_list()->is_done() || m_download->initial_seeding() != NULL)
+  if (m_download->is_done() || m_download->initial_seeding() != NULL)
     return !bitfield->is_all_set();
 
   if (!m_download->info()->is_accepting_seeders())
@@ -118,7 +118,7 @@ ConnectionList::erase(iterator pos, int flags) {
   PeerConnectionBase* peerConnection = (*pos)->m_ptr();
 
   auto info        = m_download->info();
-  bool downloading = info->is_active() && !info->is_meta_download() && !m_download->file_list()->is_done();
+  bool downloading = info->is_active() && !info->is_meta_download() && !m_download->is_done();
   bool redial      = redial_wanted(flags, downloading, peerConnection->peer_info()->is_incoming(),
                                    peerConnection->c_peer_chunks()->download_throttle()->rate()->total());
 

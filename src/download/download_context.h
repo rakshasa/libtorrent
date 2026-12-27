@@ -1,6 +1,7 @@
 #ifndef LIBTORRENT_DOWNLOAD_CONTEXT_H
 #define LIBTORRENT_DOWNLOAD_CONTEXT_H
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -14,6 +15,7 @@ class AddressList;
 class ChunkHandle;
 class DownloadInfo;
 class DownloadProtocol;
+class Piece;
 
 namespace download {
 
@@ -31,6 +33,11 @@ struct DownloadContext {
   std::function<uint32_t(AddressList*)>                 do_add_tracker_peers;
   std::function<bool()>                                 do_want_tracker_peers;
   std::function<uint64_t()>                             get_completed_bytes;
+  std::function<void(size_t)>                           do_set_metadata_size;
+  std::function<bool(const Piece&)>                     do_is_valid_piece;
+  std::function<uint32_t()>                             get_chunk_size;
+  std::function<uint32_t(uint32_t)>                     get_chunk_index_size;
+  std::function<uint64_t()>                             get_size_bytes;
 
   callback_uint_list       do_open;
   callback_list            do_close;
