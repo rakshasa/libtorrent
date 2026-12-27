@@ -49,19 +49,28 @@ FileManager::open(File* file, [[maybe_unused]] bool hashing, int prot, int flags
 
   SocketFile fd;
 
+  auto open_fn = [&fd, file, prot](int open_flags) {
+      return fd.open(file->frozen_path().str(), prot, open_flags);
+    };
+
   // Every mmap() of a file that has just been written updates its access time, and that waits for
   // the file system's journal.
-  bool noatime = SocketFile::o_noatime != 0 && !file->has_flags(File::flag_noatime_refused);
-  bool opened  = fd.open(file->frozen_path().str(), prot, noatime ? (flags | SocketFile::o_noatime) : flags);
+  int open_flags = flags;
 
-  if (!opened && noatime && errno == EPERM) {
-    opened = fd.open(file->frozen_path().str(), prot, flags);
+  if (!file->has_flags(File::flag_noatime_refused))
+    open_flags |= SocketFile::o_noatime;
 
-    if (opened)
+  bool is_opened = open_fn(open_flags);
+
+  // Only the owner of a file may open it with O_NOATIME.
+  if (!is_opened && errno == EPERM && open_flags != flags) {
+    is_opened = open_fn(flags);
+
+    if (is_opened)
       file->set_flags(File::flag_noatime_refused);
   }
 
-  if (!opened) {
+  if (!is_opened) {
     m_files_failed_counter++;
     return false;
   }
