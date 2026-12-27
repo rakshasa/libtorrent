@@ -45,21 +45,19 @@
 
 namespace torrent {
 
-DownloadProtocol::DownloadProtocol(download::DownloadContext* context, FileList* files)
+DownloadProtocol::DownloadProtocol(download::DownloadContext* context, FileList* files, ChunkList* chunks)
   : m_context(context),
     m_info(std::make_unique<DownloadInfo>()),
     m_tracker_list(std::make_unique<TrackerList>()),
 
     m_file_list(files),
-    m_chunk_list(std::make_unique<ChunkList>()),
+    m_chunk_list(chunks),
     m_chunk_selector(std::make_unique<ChunkSelector>(file_list()->mutable_data())),
     m_chunk_statistics(std::make_unique<ChunkStatistics>()),
     m_connection_list(std::make_unique<ConnectionList>(this)) {
 
   context->info = info();
   m_peer_list   = std::make_unique<PeerList>(context);
-
-  context->get_completed_bytes = [this] { return file_list()->completed_bytes(); };
 
   context->do_add_tracker_peers = [this](AddressList* addresses) {
       uint32_t inserted = peer_list()->insert_available(addresses);
@@ -93,7 +91,6 @@ DownloadProtocol::DownloadProtocol(download::DownloadContext* context, FileList*
 
   // Keepalives must follow peer exchange.
   m_connection_list->register_events(context);
-  m_tracker_list->register_events(context);
 
   m_context->do_tick.emplace_back([this](uint32_t) {
       if (!info()->is_open())
@@ -108,9 +105,6 @@ DownloadProtocol::DownloadProtocol(download::DownloadContext* context, FileList*
     });
 
   m_context->do_open.emplace_back([this](uint32_t) { open(FileList::open_no_create); });
-  m_file_list->register_events(context);
-  m_context->do_start.emplace_back([this](int flags) { start(flags); });
-  m_context->do_stop.emplace_back([this](uint32_t) { stop(); });
 
   m_info->set_load_date(ext::cast_seconds(ext::time_since_epoch()).count());
 
@@ -144,14 +138,13 @@ DownloadProtocol::~DownloadProtocol() {
 }
 
 void
-DownloadProtocol::post_initialize() {
-  m_chunk_list->register_events(m_context);
+DownloadProtocol::register_events() {
+  m_context->do_start.emplace_back([this](uint32_t flags) { start(flags); });
+  m_context->do_stop.emplace_back([this](uint32_t) { stop(); });
   m_context->do_close.emplace_back([this] { close(); });
   m_context->do_close_final.emplace_back([this] {
       main_thread::cancel_callbacks({m_callback_download_done, m_callback_partial_state, m_callback_disconnect_peers});
     });
-
-  m_tracker_list->initialize_controller(m_context);
 }
 
 void
