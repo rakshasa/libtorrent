@@ -138,15 +138,13 @@ DownloadProtocol::~DownloadProtocol() {
 }
 
 void
-DownloadProtocol::register_protocol_events() {
+DownloadProtocol::register_events() {
   m_context->do_start.emplace_back([this](uint32_t flags) { start(flags); });
   m_context->do_stop.emplace_back([this](uint32_t) { stop(); });
   m_context->do_close.emplace_back([this] { close(); });
   m_context->do_close_final.emplace_back([this] {
       main_thread::cancel_callbacks({m_callback_download_done, m_callback_partial_state, m_callback_disconnect_peers});
     });
-
-  m_tracker_list->initialize_controller(m_context);
 }
 
 void

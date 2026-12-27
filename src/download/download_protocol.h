@@ -44,7 +44,7 @@ public:
   DownloadProtocol(const DownloadProtocol&) = delete;
   DownloadProtocol& operator=(const DownloadProtocol&) = delete;
 
-  void                register_protocol_events();
+  void                register_events();
 
   void                open(int flags);
   void                close();

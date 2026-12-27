@@ -78,7 +78,8 @@ DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_
     };
 
   m_chunk_list.register_events(&m_context);
-  m_protocol->register_protocol_events();
+  m_protocol->register_events();
+  m_protocol->tracker_list()->initialize_controller(&m_context);
 }
 
 void
