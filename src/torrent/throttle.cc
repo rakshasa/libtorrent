@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <climits>
 
-#include "exceptions.h"
+#include "torrent/exceptions.h"
 #include "net/throttle_internal.h"
 #include "net/throttle_list.h"
 

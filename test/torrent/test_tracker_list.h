@@ -2,7 +2,7 @@
 #include "test/helpers/tracker_test.h"
 #include <torrent/tracker/tracker_controller.h>
 #include "torrent/download_info.h"
-#include "src/tracker/tracker_controller.h"
+#include "tracker/tracker_controller.h"
 
 class TestTrackerList : public TestFixtureWithMainNetTrackerThread {
   CPPUNIT_TEST_SUITE(TestTrackerList);

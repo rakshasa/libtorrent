@@ -8,7 +8,7 @@
 #include "test/helpers/test_thread.h"
 #include "test/torrent/test_tracker_controller.h"
 #include "test/torrent/test_tracker_list.h"
-#include "src/tracker/thread_tracker.h"
+#include "tracker/thread_tracker.h"
 
 CPPUNIT_TEST_SUITE_REGISTRATION(test_tracker_controller_features);
 
