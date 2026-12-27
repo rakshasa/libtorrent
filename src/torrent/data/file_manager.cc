@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cerrno>
 #include <fcntl.h>
 #include <limits>
 #include <unistd.h>
@@ -48,7 +49,19 @@ FileManager::open(File* file, [[maybe_unused]] bool hashing, int prot, int flags
 
   SocketFile fd;
 
-  if (!fd.open(file->frozen_path().str(), prot, flags)) {
+  // Every mmap() of a file that has just been written updates its access time, and that waits for
+  // the file system's journal.
+  bool noatime = SocketFile::o_noatime != 0 && !file->has_flags(File::flag_noatime_refused);
+  bool opened  = fd.open(file->frozen_path().str(), prot, noatime ? (flags | SocketFile::o_noatime) : flags);
+
+  if (!opened && noatime && errno == EPERM) {
+    opened = fd.open(file->frozen_path().str(), prot, flags);
+
+    if (opened)
+      file->set_flags(File::flag_noatime_refused);
+  }
+
+  if (!opened) {
     m_files_failed_counter++;
     return false;
   }

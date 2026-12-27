@@ -2,8 +2,6 @@
 
 #include "data/socket_file.h"
 
-#include <atomic>
-#include <cerrno>
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/types.h>
@@ -19,38 +17,6 @@
 
 namespace torrent {
 
-namespace {
-
-// Every mmap() of a file that has just been written updates its access time, and that waits for the
-// file system's journal. Only the owner of a file may turn it off. For anybody else open() fails,
-// while a refused fcntl() leaves the file open, so after the first refusal only fcntl() is used.
-int
-open_without_access_time(const std::string& path, int flags, mode_t mode) {
-#ifdef O_NOATIME
-  static std::atomic<bool> open_refused{};
-
-  if (!open_refused) {
-    int fd = fd_open_file(path, flags | O_NOATIME, mode);
-
-    if (fd != -1 || errno != EPERM)
-      return fd;
-
-    open_refused = true;
-  }
-
-  int fd = fd_open_file(path, flags, mode);
-
-  if (fd != -1)
-    ::fcntl(fd, F_SETFL, flags | O_NOATIME);
-
-  return fd;
-#else
-  return fd_open_file(path, flags, mode);
-#endif
-}
-
-} // namespace
-
 bool
 SocketFile::open(const std::string& path, int prot, int flags, mode_t mode) {
   close();
@@ -65,7 +31,7 @@ SocketFile::open(const std::string& path, int prot, int flags, mode_t mode) {
   else
     throw internal_error("torrent::SocketFile::open(...) Tried to open file with no protection flags");
 
-  fd_type fd = open_without_access_time(path, flags, mode);
+  fd_type fd = fd_open_file(path, flags, mode);
 
   if (fd == invalid_fd)
     return false;
