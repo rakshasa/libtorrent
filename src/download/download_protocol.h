@@ -38,13 +38,13 @@ class DownloadProtocol {
 public:
   using have_queue_type = std::deque<std::pair<std::chrono::microseconds, uint32_t>>;
 
-  DownloadProtocol(download::DownloadContext* context, FileList* files);
+  DownloadProtocol(download::DownloadContext* context, FileList* files, ChunkList* chunks);
   ~DownloadProtocol();
 
   DownloadProtocol(const DownloadProtocol&) = delete;
   DownloadProtocol& operator=(const DownloadProtocol&) = delete;
 
-  void                post_initialize();
+  void                register_events();
 
   void                open(int flags);
   void                close();
@@ -131,7 +131,7 @@ private:
   group_entry         m_down_group_entry;
 
   FileList*                        m_file_list;
-  std::unique_ptr<ChunkList>       m_chunk_list;
+  ChunkList*                       m_chunk_list;
   std::unique_ptr<ChunkSelector>   m_chunk_selector;
   std::unique_ptr<ChunkStatistics> m_chunk_statistics;
 
@@ -157,7 +157,7 @@ private:
 inline TrackerList*     DownloadProtocol::tracker_list()             { return m_tracker_list.get(); }
 inline auto             DownloadProtocol::tracker_controller()       { return m_tracker_list->controller(); }
 inline DownloadInfo*    DownloadProtocol::info()                     { return m_info.get(); }
-inline ChunkList*       DownloadProtocol::chunk_list()               { return m_chunk_list.get(); }
+inline ChunkList*       DownloadProtocol::chunk_list()               { return m_chunk_list; }
 inline ChunkSelector*   DownloadProtocol::chunk_selector()           { return m_chunk_selector.get(); }
 inline ChunkStatistics* DownloadProtocol::chunk_statistics()         { return m_chunk_statistics.get(); }
 inline ConnectionList*  DownloadProtocol::connection_list()          { return m_connection_list.get(); }
