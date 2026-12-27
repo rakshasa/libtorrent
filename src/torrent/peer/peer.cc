@@ -1,15 +1,15 @@
 #include "config.h"
 
-#include "data/block_transfer.h"
+#include "peer.h"
+
+#include "torrent/data/block_transfer.h"
 #include "download/download_protocol.h"
 #include "protocol/peer_chunks.h"
 #include "protocol/peer_connection_base.h"
 #include "torrent/download/choke_queue.h"
-
 #include "connection_list.h"
-#include "peer.h"
 #include "peer_info.h"
-#include "rate.h"
+#include "torrent/rate.h"
 
 namespace torrent {
 

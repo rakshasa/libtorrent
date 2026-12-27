@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include <vector>
 
+#include "data/chunk_list.h"
 #include "download/chunk_selector.h"
 #include "download/download_context.h"
 #include "download/download_protocol.h"
@@ -20,6 +21,7 @@
 #include "protocol/protocol_base.h"
 #include "test/helpers/network.h"
 #include "torrent/data/block_list.h"
+#include "torrent/data/file_list.h"
 #include "torrent/download/choke_group.h"
 #include "torrent/download/choke_queue.h"
 #include "torrent/exceptions.h"
@@ -87,18 +89,24 @@ allowed_fast_message(uint8_t index) {
 // FileList::initialize() is only for the classes that load a torrent.
 struct file_list_access : public torrent::FileList {
   using FileList::initialize;
+  using FileList::mutable_data;
 };
 
 // A download with twelve chunks and one file, and the socket pair its one peer is connected with.
 struct download_with_peer {
-  download_with_peer() : download(&context) {
-    (download.file_list()->*&file_list_access::initialize)(uint64_t{chunk_count} * chunk_size, chunk_size);
+  download_with_peer() : download(&context, files.mutable_data(), &chunks) {
+    (files.*&file_list_access::initialize)(uint64_t{chunk_count} * chunk_size, chunk_size);
+    context.do_is_valid_piece    = [this](const Piece& piece) { return files.is_valid_piece(piece); };
+    context.get_chunk_size       = [] { return chunk_size; };
+    context.get_chunk_index_size = [](uint32_t) { return chunk_size; };
+    context.get_size_bytes       = [] { return uint64_t{chunk_count} * chunk_size; };
     completed()->allocate();
     completed()->unset_all();
 
     download.delegator()->slot_chunk_find() = [](auto*) { return torrent::ChunkSelector::find_result{0, false}; };
     download.delegator()->slot_chunk_size() = [](uint32_t) { return chunk_size; };
     download.delegator()->slot_chunk_find_wanted() = [](uint32_t index) { return torrent::ChunkSelector::find_result{index, false}; };
+    download.delegator()->slot_memory_short() = [] { return false; };
 
     download.delegator()->transfer_list()->slot_queued()   = [](uint32_t) {};
     download.delegator()->transfer_list()->slot_canceled() = [](uint32_t) {};
@@ -125,9 +133,11 @@ struct download_with_peer {
     return length > 0 ? std::string(buffer, length) : std::string();
   }
 
-  torrent::Bitfield* completed() { return const_cast<torrent::Bitfield*>(download.file_list()->bitfield()); }
+  torrent::Bitfield* completed() { return const_cast<torrent::Bitfield*>(download.bitfield()); }
 
   torrent::download::DownloadContext context;
+  file_list_access                   files;
+  torrent::ChunkList                 chunks;
   torrent::DownloadProtocol          download;
   torrent::choke_group               choke_group;
   int                                fds[2];
@@ -177,7 +187,7 @@ public:
     return std::string(reinterpret_cast<const char*>(m_writeBuffer.position()), m_writeBuffer.remaining());
   }
 
-  bool is_bitfield_written() const { return m_writePos == m_download->file_list()->bitfield()->size_bytes(); }
+  bool is_bitfield_written() const { return m_writePos == m_download->bitfield()->size_bytes(); }
 
   void read_have_message(const std::string& message) {
     m_readBuffer.write_range(message.begin(), message.end());

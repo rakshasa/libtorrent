@@ -8,7 +8,7 @@
 
 #include "torrent/exceptions.h"
 
-namespace torrent {
+namespace torrent::download {
 
 namespace {
 
@@ -80,4 +80,4 @@ PieceLayers::find(uint32_t index) const {
   return *std::prev(itr);
 }
 
-} // namespace torrent
+} // namespace torrent::download

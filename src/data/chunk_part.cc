@@ -1,9 +1,10 @@
 #include "config.h"
 
+#include "chunk_part.h"
+
 #include <algorithm>
 
 #include "torrent/exceptions.h"
-#include "chunk_part.h"
 
 namespace torrent {
 

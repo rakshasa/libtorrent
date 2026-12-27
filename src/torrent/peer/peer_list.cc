@@ -37,9 +37,9 @@ PeerList::PeerList()
   : m_available_list(new AvailableList) {
 }
 
-PeerList::PeerList(download::DownloadContext* context, DownloadInfo* info)
+PeerList::PeerList(download::DownloadContext* context)
   : PeerList() {
-  set_info(info);
+  set_info(context->info);
   context->do_tick.emplace_back([this](uint32_t ticks) {
       if (ticks % 120 == 0 && m_info->is_active())
         cull_peers(cull_old | cull_keep_interesting);

@@ -1,9 +1,10 @@
 #include "config.h"
 
+#include "download/available_list.h"
+
 #include <algorithm>
 #include <iterator>
 
-#include "download/available_list.h"
 #include "torrent/exceptions.h"
 #include "torrent/net/socket_address.h"
 
@@ -46,7 +47,7 @@ AvailableList::insert(AddressList* source_list) {
   base_type::insert(end(), difference.begin(), difference.end());
 }
 
-bool
+LIBTORRENT_EXPORT bool
 AvailableList::insert_unique(const sockaddr* sa) {
   if (std::find_if(begin(), end(), [sa](auto& a) { return sa_equal(&a.sa, sa); }) != end())
     return false;

@@ -12,7 +12,7 @@
 #include <torrent/download/types.h>
 #include <torrent/peer/peer.h>
 #include <torrent/runtime/runtime.h>
-#include <torrent/tracker/wrappers.h>
+#include <torrent/tracker/tracker_controller.h>
 
 namespace torrent {
 
@@ -72,8 +72,8 @@ public:
   Object*             bencode();
   const Object*       bencode() const;
 
-  tracker::TrackerControllerWrapper       tracker_controller();
-  const tracker::TrackerControllerWrapper c_tracker_controller() const;
+  tracker::TrackerController       tracker_controller();
+  const tracker::TrackerController c_tracker_controller() const;
 
   FileList*           file_list() const;
   PeerList*           peer_list();
