@@ -60,7 +60,7 @@ private:
   DownloadContext                   m_context;
   FileList                          m_file_list;
   ChunkList                         m_chunk_list;
-  std::unique_ptr<DownloadProtocol>  m_protocol;
+  std::unique_ptr<DownloadProtocol> m_protocol;
   std::unique_ptr<Object>           m_bencode;
   std::string                       m_hash;
   std::unique_ptr<data::HashChecker> m_hash_checker;

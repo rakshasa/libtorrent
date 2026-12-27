@@ -27,7 +27,7 @@ namespace torrent::download {
 DownloadCore::DownloadCore()
   : m_protocol(std::make_unique<DownloadProtocol>(&m_context, &m_file_list, &m_chunk_list)) {
   m_context.get_completed_bytes = [this] { return m_file_list.completed_bytes(); };
-  m_file_list.register_protocol_events(&m_context);
+  m_file_list.register_events(&m_context);
 
   m_protocol->tracker_list()->register_events(&m_context);
   m_protocol->tracker_list()->set_info(info());

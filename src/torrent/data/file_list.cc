@@ -54,7 +54,7 @@ verify_file_list(const FileList* fl) {
 FileList::FileList() = default;
 
 void
-FileList::register_protocol_events(download::DownloadContext* context) {
+FileList::register_events(download::DownloadContext* context) {
   context->do_open.emplace_back([this](uint32_t flags) {
       int file_flags = File::flag_create_queued | File::flag_resize_queued;
 
