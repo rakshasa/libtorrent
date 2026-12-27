@@ -448,6 +448,9 @@ test_torrent::test_download_protocol_callbacks() {
   auto* core     = download.ptr();
   auto* main     = core->main();
 
+  CPPUNIT_ASSERT(core->file_list() == main->file_list());
+  CPPUNIT_ASSERT(core->data() == core->file_list()->data());
+
   core->data()->slot_partially_done()      = [&] { ++partially_done; };
   core->data()->slot_partially_restarted() = [&] { ++partially_restarted; };
   download.file_list()->set_root_dir(root_dir);
@@ -482,7 +485,17 @@ test_torrent::test_download_protocol_callbacks() {
   CPPUNIT_ASSERT_EQUAL(1, partially_restarted);
 
   download.open();
+  bool close_final_called{};
+  bool storage_error_called{};
+  core->context()->do_close_final.emplace_back([&] { close_final_called = true; });
+  core->context()->do_storage_error.emplace_back([&] {
+      CPPUNIT_ASSERT(close_final_called);
+      CPPUNIT_ASSERT(!download.info()->is_open());
+      CPPUNIT_ASSERT(!download.c_tracker_controller().is_active());
+      storage_error_called = true;
+    });
   main->chunk_list()->slot_storage_error()("test storage error");
+  CPPUNIT_ASSERT(storage_error_called);
   CPPUNIT_ASSERT(!download.info()->is_active());
   CPPUNIT_ASSERT(!download.info()->is_open());
   CPPUNIT_ASSERT(!download.c_tracker_controller().is_active());

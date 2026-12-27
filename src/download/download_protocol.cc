@@ -45,11 +45,12 @@
 
 namespace torrent {
 
-DownloadProtocol::DownloadProtocol(download::DownloadContext* context)
+DownloadProtocol::DownloadProtocol(download::DownloadContext* context, FileList* files)
   : m_context(context),
     m_info(std::make_unique<DownloadInfo>()),
     m_tracker_list(std::make_unique<TrackerList>()),
 
+    m_file_list(files),
     m_chunk_list(std::make_unique<ChunkList>()),
     m_chunk_selector(std::make_unique<ChunkSelector>(file_list()->mutable_data())),
     m_chunk_statistics(std::make_unique<ChunkStatistics>()),
@@ -107,7 +108,7 @@ DownloadProtocol::DownloadProtocol(download::DownloadContext* context)
     });
 
   m_context->do_open.emplace_back([this](uint32_t) { open(FileList::open_no_create); });
-  m_file_list.register_events(context);
+  m_file_list->register_events(context);
   m_context->do_start.emplace_back([this](int flags) { start(flags); });
   m_context->do_stop.emplace_back([this](uint32_t) { stop(); });
 
@@ -442,8 +443,7 @@ DownloadProtocol::receive_storage_error(const std::string& str) {
   download::DownloadContext::dispatch(m_context->do_close);
   download::DownloadContext::dispatch(m_context->do_close_final);
 
-  tracker_controller().disable();
-  tracker_controller().close();
+  download::DownloadContext::dispatch(m_context->do_storage_error);
 
   LT_LOG_STORAGE_ERRORS("%s", str.c_str());
 }
@@ -552,9 +552,9 @@ DownloadProtocol::set_metadata_size(size_t size) {
 	if(size == 0 || size > (1 << 26))
 		throw communication_error("Peer-supplied invalid metadata size.");
 
-    if (m_file_list.size_bytes() < 2)
+    if (file_list()->size_bytes() < 2)
       file_list()->reset_filesize(size);
-    else if (size != m_file_list.size_bytes())
+    else if (size != file_list()->size_bytes())
       throw communication_error("Peer-supplied metadata size mismatch.");
 
   } else if (m_info->metadata_size() && m_info->metadata_size() != size) {
