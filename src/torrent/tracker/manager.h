@@ -7,7 +7,7 @@
 #include <set>
 #include <vector>
 #include <torrent/tracker/tracker.h>
-#include <torrent/tracker/wrappers.h>
+#include <torrent/tracker/tracker_controller.h>
 
 namespace torrent {
 class TrackerWorker;
@@ -21,7 +21,6 @@ public:
   ~Manager();
 
 protected:
-  friend class torrent::DownloadProtocol;
   friend class torrent::download::DownloadCore;
   friend class torrent::TrackerList;
   friend class torrent::TrackerWorker;
@@ -32,8 +31,8 @@ protected:
 
   // Main thread:
 
-  TrackerControllerWrapper add_controller(DownloadInfo* download_info, std::shared_ptr<TrackerController> controller);
-  void                     remove_controller(TrackerControllerWrapper controller);
+  TrackerController   add_controller(DownloadInfo* download_info, std::shared_ptr<torrent::TrackerController> controller);
+  void                remove_controller(TrackerController controller);
 
   void                send_event(tracker::Tracker& tracker, TrackerParams params, tracker::TrackerState::event_enum new_event);
   void                send_scrape(tracker::Tracker& tracker, TrackerParams params);
@@ -56,9 +55,9 @@ private:
 
   std::mutex          m_lock;
 
-  std::set<TrackerControllerWrapper> m_controllers;
-  std::vector<Tracker>               m_trackers_to_wait;
-  std::vector<Tracker>               m_trackers_to_delete;
+  std::set<TrackerController> m_controllers;
+  std::vector<Tracker>        m_trackers_to_wait;
+  std::vector<Tracker>        m_trackers_to_delete;
 };
 
 } // namespace torrent::tracker
