@@ -77,7 +77,7 @@ public:
 
   ConnectionList*     connection_list();
   FileList*           file_list()                                { return &m_file_list; }
-  PeerList*           peer_list()                                { return &m_peer_list; }
+  PeerList*           peer_list()                                { return m_peer_list.get(); }
   auto*               peer_exchange();
 
   ThrottleList*       upload_throttle()                          { return m_upload_throttle; }
@@ -142,7 +142,7 @@ private:
 
   int                 m_connection_type{};
   std::unique_ptr<ConnectionList> m_connection_list;
-  PeerList            m_peer_list;
+  std::unique_ptr<PeerList> m_peer_list;
 
   std::unique_ptr<download::PeerExchange> m_peer_exchange;
 

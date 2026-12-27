@@ -47,18 +47,16 @@ namespace torrent {
 
 DownloadProtocol::DownloadProtocol(download::DownloadContext* context)
   : m_context(context),
-    m_info([context] {
-        auto info = std::make_unique<DownloadInfo>();
-        context->info = info.get();
-        return info;
-      }()),
+    m_info(std::make_unique<DownloadInfo>()),
     m_tracker_list(std::make_unique<TrackerList>()),
 
     m_chunk_list(std::make_unique<ChunkList>()),
     m_chunk_selector(std::make_unique<ChunkSelector>(file_list()->mutable_data())),
     m_chunk_statistics(std::make_unique<ChunkStatistics>()),
-    m_connection_list(std::make_unique<ConnectionList>(this)),
-    m_peer_list(context) {
+    m_connection_list(std::make_unique<ConnectionList>(this)) {
+
+  context->info = info();
+  m_peer_list   = std::make_unique<PeerList>(context);
 
   context->get_completed_bytes = [this] { return file_list()->completed_bytes(); };
 
