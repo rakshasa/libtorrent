@@ -374,7 +374,7 @@ PeerConnectionMetadata::read_skip_bitfield() {
 // Same as the PCB code, but only one at a time and with the extension protocol.
 bool
 PeerConnectionMetadata::try_request_metadata_pieces() {
-  if (m_download->file_list()->chunk_size() == 1 || !m_extensions->is_remote_supported(ProtocolExtension::UT_METADATA))
+  if (m_download->chunk_size() == 1 || !m_extensions->is_remote_supported(ProtocolExtension::UT_METADATA))
     return false;
 
   if (request_list()->queued_empty())
@@ -398,7 +398,7 @@ PeerConnectionMetadata::try_request_metadata_pieces() {
 
   const Piece* p = pieces.front();
 
-  if (!m_download->file_list()->is_valid_piece(*p) || !m_peer_chunks.bitfield()->get(p->index()))
+  if (!m_download->is_valid_piece(*p) || !m_peer_chunks.bitfield()->get(p->index()))
     throw internal_error("PeerConnectionMetadata::try_request_metadata_pieces() tried to use an invalid piece.");
 
   // DEBUG:
@@ -415,7 +415,7 @@ void
 PeerConnectionMetadata::receive_metadata_piece(uint32_t piece, const char* data, uint32_t length) {
   if (data == NULL) {
     // Length is not set in a reject message.
-    length = ProtocolExtension::metadata_piece_length(piece, m_download->file_list()->size_bytes());
+    length = ProtocolExtension::metadata_piece_length(piece, m_download->size_bytes());
 
     m_down.clear_pending_request();
     read_cancel_piece(Piece(0, piece << ProtocolExtension::metadata_piece_shift, length));
