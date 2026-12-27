@@ -8,6 +8,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include "data/chunk_list.h"
 #include "download/download_context.h"
 #include "download/download_protocol.h"
 #include "net/throttle_list.h"
@@ -28,14 +29,15 @@ const torrent::RC4 stream_key(reinterpret_cast<const unsigned char*>("0123456789
 // FileList::initialize() is only for the classes that load a torrent.
 struct file_list_access : public torrent::FileList {
   using FileList::initialize;
+  using FileList::mutable_data;
 };
 
 // A download with every third chunk, and a connection with small buffers to its one peer.
 struct download_with_peer {
-  download_with_peer() : download(&context) {
-    (download.file_list()->*&file_list_access::initialize)(uint64_t{chunk_count} << 14, 1 << 14);
+  download_with_peer() : download(&context, files.mutable_data(), &chunks) {
+    (files.*&file_list_access::initialize)(uint64_t{chunk_count} << 14, 1 << 14);
 
-    auto* completed = const_cast<torrent::Bitfield*>(download.file_list()->bitfield());
+    auto* completed = const_cast<torrent::Bitfield*>(download.bitfield());
     completed->allocate();
     completed->unset_all();
 
@@ -79,7 +81,7 @@ struct download_with_peer {
 
   // The message as the peer decrypts it: length, type and the bitfield.
   std::string bitfield_message() {
-    auto* bitfield = download.file_list()->bitfield();
+    auto* bitfield = download.bitfield();
     auto  size     = htonl(bitfield_size + 1);
 
     return std::string(reinterpret_cast<const char*>(&size), 4) + '\x05' +
@@ -87,6 +89,8 @@ struct download_with_peer {
   }
 
   torrent::download::DownloadContext context;
+  file_list_access                   files;
+  torrent::ChunkList                 chunks;
   torrent::DownloadProtocol          download;
   int                                local;
   int                                remote;
