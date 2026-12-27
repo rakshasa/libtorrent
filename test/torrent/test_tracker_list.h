@@ -1,3 +1,6 @@
+#include <tracker_controller.h>
+#include <torrent/tracker/tracker_controller.h>
+
 #include "test/helpers/test_main_thread.h"
 #include "test/helpers/tracker_test.h"
 #include "torrent/download_info.h"
@@ -16,6 +19,8 @@ class TestTrackerList : public TestFixtureWithMainNetTrackerThread {
   CPPUNIT_TEST(test_single_success);
   CPPUNIT_TEST(test_single_failure);
   CPPUNIT_TEST(test_single_closing);
+  CPPUNIT_TEST(test_controller_event_delivery);
+  CPPUNIT_TEST(test_controller_removed_during_callback);
 
   CPPUNIT_TEST(test_multiple_success);
 
@@ -23,7 +28,6 @@ class TestTrackerList : public TestFixtureWithMainNetTrackerThread {
   CPPUNIT_TEST(test_scrape_failure);
 
   CPPUNIT_TEST(test_failure_message_sanitized);
-  CPPUNIT_TEST(test_scrape_failure_message_sanitized);
 
   CPPUNIT_TEST(test_error_message);
   CPPUNIT_TEST(test_warning_message);
@@ -44,6 +48,8 @@ public:
   void test_single_success();
   void test_single_failure();
   void test_single_closing();
+  void test_controller_event_delivery();
+  void test_controller_removed_during_callback();
 
   void test_multiple_success();
 
@@ -51,7 +57,6 @@ public:
   void test_scrape_failure();
 
   void test_failure_message_sanitized();
-  void test_scrape_failure_message_sanitized();
 
   void test_error_message();
   void test_warning_message();
@@ -67,6 +72,9 @@ struct TestTrackerListWrapper {
   TestTrackerListWrapper(torrent::TrackerList* tracker_list) : m_tracker_list(tracker_list) {}
 
   void set_info(torrent::DownloadInfo* info) { m_tracker_list->set_info(info); }
+  void set_controller(std::shared_ptr<torrent::TrackerController> controller) {
+    m_tracker_list->m_controller = torrent::tracker::TrackerController(torrent::HashString{}, std::move(controller));
+  }
 
   torrent::TrackerList* m_tracker_list;
 };
@@ -81,13 +89,10 @@ struct TestTrackerListWrapper {
                                                                         \
   int success_counter = 0;                                              \
   int failure_counter = 0;                                              \
-  int scrape_success_counter = 0;                                       \
-  int scrape_failure_counter = 0;                                       \
-                                                                        \
-  tracker_list.slot_success() = std::bind(&increment_value_uint, &success_counter); \
-  tracker_list.slot_failure() = std::bind(&increment_value_void, &failure_counter); \
-  tracker_list.slot_scrape_success() = std::bind(&increment_value_void, &scrape_success_counter); \
-  tracker_list.slot_scrape_failure() = std::bind(&increment_value_void, &scrape_failure_counter);
+  auto controller = std::make_shared<torrent::TrackerController>(&tracker_list); \
+  TestTrackerListWrapper(&tracker_list).set_controller(controller);      \
+  controller->slot_success() = std::bind(&increment_value_uint, &success_counter); \
+  controller->slot_failure() = std::bind(&increment_value_void, &failure_counter);
 
 #define TRACKER_INSERT(group, name)                                 \
   auto name = TrackerTest::new_tracker(&tracker_list, group, "");   \

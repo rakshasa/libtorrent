@@ -35,11 +35,7 @@
 #include "torrent/peer/peer_info.h"
 #include "torrent/runtime/network_config.h"
 #include "torrent/runtime/socket_manager.h"
-#include "torrent/tracker/manager.h"
-#include "torrent/utils/functional.h"
 #include "torrent/utils/log.h"
-#include "tracker/thread_tracker.h"
-#include "tracker/tracker_controller.h"
 #include "tracker/tracker_list.h"
 
 #define LT_LOG_STORAGE_ERRORS(log_fmt, ...)                             \
@@ -49,16 +45,28 @@
 
 namespace torrent {
 
-DownloadProtocol::DownloadProtocol(download::DownloadContext* context)
+DownloadProtocol::DownloadProtocol(download::DownloadContext* context, FileList* files, ChunkList* chunks)
   : m_context(context),
     m_info(std::make_unique<DownloadInfo>()),
     m_tracker_list(std::make_unique<TrackerList>()),
 
-    m_chunk_list(std::make_unique<ChunkList>()),
+    m_file_list(files),
+    m_chunk_list(chunks),
     m_chunk_selector(std::make_unique<ChunkSelector>(file_list()->mutable_data())),
     m_chunk_statistics(std::make_unique<ChunkStatistics>()),
-    m_connection_list(std::make_unique<ConnectionList>(this)),
-    m_peer_list(context, info()) {
+    m_connection_list(std::make_unique<ConnectionList>(this)) {
+
+  context->info = info();
+  m_peer_list   = std::make_unique<PeerList>(context);
+
+  context->do_add_tracker_peers = [this](AddressList* addresses) {
+      uint32_t inserted = peer_list()->insert_available(addresses);
+      receive_connect_peers();
+      return inserted;
+    };
+  context->do_want_tracker_peers = [this] {
+      return connection_list()->size() + peer_list()->available_list()->size() / 2 < connection_list()->min_size();
+    };
 
   m_context->do_tick.insert(m_context->do_tick.begin(), [this](uint32_t) {
       if (!info()->is_active())
@@ -83,15 +91,6 @@ DownloadProtocol::DownloadProtocol(download::DownloadContext* context)
 
   // Keepalives must follow peer exchange.
   m_connection_list->register_events(context);
-  m_tracker_list->register_events(context);
-  m_context->do_cleanup.emplace_back([this] {
-      if (!m_tracker_controller.is_valid())
-        return;
-
-      m_tracker_controller.close();
-      tracker_thread::manager()->remove_controller(m_tracker_controller);
-      m_tracker_controller.get_shared().reset();
-    });
 
   m_context->do_tick.emplace_back([this](uint32_t) {
       if (!info()->is_open())
@@ -106,9 +105,6 @@ DownloadProtocol::DownloadProtocol(download::DownloadContext* context)
     });
 
   m_context->do_open.emplace_back([this](uint32_t) { open(FileList::open_no_create); });
-  m_file_list.register_events(context);
-  m_context->do_start.emplace_back([this](int flags) { start(flags); });
-  m_context->do_stop.emplace_back([this](uint32_t) { stop(); });
 
   m_info->set_load_date(ext::cast_seconds(ext::time_since_epoch()).count());
 
@@ -122,8 +118,6 @@ DownloadProtocol::DownloadProtocol(download::DownloadContext* context)
   m_delegator.transfer_list()->slot_queued()    = [this](auto i) { m_chunk_selector->using_index(i); };
   m_delegator.transfer_list()->slot_completed() = [this](auto i) { receive_chunk_done(i); };
   m_delegator.transfer_list()->slot_corrupt()   = [this](auto i) { receive_corrupt_chunk(i); };
-
-  m_task_tracker_request.slot() = [this] { receive_tracker_request(); };
 
   m_chunk_list->set_data(file_list()->mutable_data());
 
@@ -140,38 +134,17 @@ DownloadProtocol::DownloadProtocol(download::DownloadContext* context)
 }
 
 DownloadProtocol::~DownloadProtocol() {
-  assert(!m_task_tracker_request.is_scheduled() && "DownloadProtocol::~DownloadProtocol(): m_task_tracker_request is scheduled.");
-
   assert(m_info->size_pex() == 0 && "DownloadProtocol::~DownloadProtocol(): m_info->size_pex() != 0.");
 }
 
 void
-DownloadProtocol::post_initialize() {
-  m_chunk_list->register_events(m_context);
+DownloadProtocol::register_events() {
+  m_context->do_start.emplace_back([this](uint32_t flags) { start(flags); });
+  m_context->do_stop.emplace_back([this](uint32_t) { stop(); });
   m_context->do_close.emplace_back([this] { close(); });
   m_context->do_close_final.emplace_back([this] {
       main_thread::cancel_callbacks({m_callback_download_done, m_callback_partial_state, m_callback_disconnect_peers});
     });
-
-  auto tc = std::make_shared<TrackerController>(m_tracker_list.get(), m_context, info(), file_list());
-
-  tc->slot_success() = [this](auto* addresses) {
-      uint32_t inserted = peer_list()->insert_available(addresses);
-      receive_connect_peers();
-      receive_tracker_success();
-      utils::slot_list_call(info()->signal_tracker_success());
-      return inserted;
-    };
-  tc->slot_failure() = [this](const auto& message) { utils::slot_list_call(info()->signal_tracker_failed(), message); };
-
-  m_tracker_list->slot_success()          = [tc](const auto& t, auto al)         { return tc->receive_success(t, al); };
-  m_tracker_list->slot_failure()          = [tc](const auto& t, const auto& str) { tc->receive_failure(t, str); };
-  m_tracker_list->slot_scrape_success()   = [tc](const auto& t)                  { tc->receive_scrape(t); };
-  m_tracker_list->slot_new_peers()        = [tc](auto al)                        { return tc->receive_new_peers(al); };
-  m_tracker_list->slot_tracker_enabled()  = [tc](const auto& t)                  { tc->receive_tracker_enabled(t); };
-  m_tracker_list->slot_tracker_disabled() = [tc](const auto& t)                  { tc->receive_tracker_disabled(t); };
-
-  m_tracker_controller = ThreadTracker::thread_tracker()->tracker_manager()->add_controller(info(), std::move(tc));
 }
 
 void
@@ -270,7 +243,6 @@ DownloadProtocol::stop() {
   m_initial_seeding.reset();
 
   main_thread::cancel_callback(m_callback_disconnect_peers);
-  this_thread::scheduler()->erase(&m_task_tracker_request);
 
   if (info()->upload_unchoked() != 0 || info()->download_unchoked() != 0)
     throw internal_error("DownloadProtocol::stop(): info()->upload_unchoked() != 0 || info()->download_unchoked() != 0.");
@@ -464,8 +436,7 @@ DownloadProtocol::receive_storage_error(const std::string& str) {
   download::DownloadContext::dispatch(m_context->do_close);
   download::DownloadContext::dispatch(m_context->do_close_final);
 
-  m_tracker_controller.disable();
-  m_tracker_controller.close();
+  download::DownloadContext::dispatch(m_context->do_storage_error);
 
   LT_LOG_STORAGE_ERRORS("%s", str.c_str());
 }
@@ -569,36 +540,14 @@ DownloadProtocol::stop_stall_watch() {
 }
 
 void
-DownloadProtocol::receive_tracker_success() {
-  assert(std::this_thread::get_id() == main_thread::thread_id());
-
-  if (!info()->is_active())
-    return;
-
-  this_thread::scheduler()->update_wait_for_ceil_seconds(&m_task_tracker_request, 10s);
-}
-
-void
-DownloadProtocol::receive_tracker_request() {
-  if ((info()->is_pex_enabled() && info()->size_pex()) > 0
-      || connection_list()->size() + peer_list()->available_list()->size() / 2 >= connection_list()->min_size()) {
-
-    m_tracker_controller.stop_requesting();
-    return;
-  }
-
-  m_tracker_controller.start_requesting();
-}
-
-void
 DownloadProtocol::set_metadata_size(size_t size) {
   if (m_info->is_meta_download()) {
 	if(size == 0 || size > (1 << 26))
 		throw communication_error("Peer-supplied invalid metadata size.");
 
-    if (m_file_list.size_bytes() < 2)
+    if (file_list()->size_bytes() < 2)
       file_list()->reset_filesize(size);
-    else if (size != m_file_list.size_bytes())
+    else if (size != file_list()->size_bytes())
       throw communication_error("Peer-supplied metadata size mismatch.");
 
   } else if (m_info->metadata_size() && m_info->metadata_size() != size) {

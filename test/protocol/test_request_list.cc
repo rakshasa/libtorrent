@@ -280,6 +280,72 @@ TestRequestList::test_out_of_order_requests() {
   CLEAR_TRANSFERS();
 }
 
+// Blocks that a peer lost, or that failed the hash check, are given out again and in order, also
+// when they are before the ones requested last.
+void
+TestRequestList::test_delegate_returned_blocks() {
+  SETUP_ALL(basic);
+
+  constexpr uint32_t num_blocks = 4;
+
+  delegator->slot_chunk_size() = [](uint32_t) { return num_blocks * torrent::Delegator::block_size; };
+  delegator->transfer_list()->slot_completed() = [&](uint32_t index) {
+    (*delegator->transfer_list()->find(index))->do_all_failed();
+  };
+
+  auto other_info   = std::make_unique<torrent::PeerInfo>(wrap_ai_get_first_sa("1.2.3.5", "5000").get());
+  auto other_chunks = std::make_unique<torrent::PeerChunks>();
+  other_chunks->set_peer_info(other_info.get());
+
+  auto transfers = delegator->delegate(peer_chunks.get(), std::nullopt, num_blocks);
+  CPPUNIT_ASSERT_EQUAL(size_t{num_blocks}, transfers.size());
+
+  const auto index = transfers[0]->index();
+
+  delegator->slot_chunk_find() = [](torrent::PeerChunks*) {
+    return torrent::ChunkSelector::find_result{torrent::ChunkSelector::invalid_chunk, false};
+  };
+
+  for (auto chunks : {peer_chunks.get(), other_chunks.get()}) {
+    chunks->bitfield()->set_size_bits(index + 1);
+    chunks->bitfield()->allocate();
+    chunks->bitfield()->set_all();
+  }
+
+  auto requested = [&](torrent::PeerChunks* chunks) {
+    std::vector<uint32_t> blocks;
+
+    for (auto transfer : delegator->delegate(chunks, std::nullopt, num_blocks)) {
+      blocks.push_back(transfer->piece().offset() / torrent::Delegator::block_size);
+      transfers[blocks.back()] = transfer;
+    }
+
+    return blocks;
+  };
+
+  CPPUNIT_ASSERT(requested(other_chunks.get()) == std::vector<uint32_t>());
+
+  torrent::Block::stalled(transfers[2]);
+  CPPUNIT_ASSERT(requested(other_chunks.get()) == std::vector<uint32_t>({2}));
+
+  torrent::Block::release(transfers[3]);
+  torrent::Block::release(transfers[0]);
+  CPPUNIT_ASSERT(requested(other_chunks.get()) == std::vector<uint32_t>({0, 3}));
+  CPPUNIT_ASSERT(requested(other_chunks.get()) == std::vector<uint32_t>());
+
+  for (auto transfer : std::vector<torrent::BlockTransfer*>(transfers)) {
+    CPPUNIT_ASSERT(transfer->block()->transfering(transfer));
+    transfer->adjust_position(transfer->piece().length());
+    delegator->transfer_list()->finished(transfer);
+  }
+
+  // The hash check failed. A peer is not asked again for a block it has already sent.
+  CPPUNIT_ASSERT(requested(other_chunks.get()) == std::vector<uint32_t>({1}));
+  CPPUNIT_ASSERT(requested(peer_chunks.get()) == std::vector<uint32_t>({0, 2, 3}));
+
+  CLEAR_TRANSFERS();
+}
+
 void
 TestRequestList::test_choke_normal() {
   SETUP_ALL_WITH_3(basic);

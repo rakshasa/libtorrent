@@ -110,7 +110,8 @@ test_peer_redial::test_context_culls_old_peers() {
   m_main_thread->test_set_cached_time(0s);
   torrent::download::DownloadContext context;
   torrent::DownloadInfo info;
-  peer_list list(&context, &info);
+  context.info = &info;
+  peer_list list(&context);
 
   auto old_address    = address("198.18.1.1", 40001);
   auto recent_address = address("198.18.1.2", 40002);
