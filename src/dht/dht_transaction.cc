@@ -41,7 +41,8 @@ dht_transaction_addr_key(const sockaddr* sa) {
   for (int i = 0; i < 16; i++)
     hash = (hash ^ bytes[i]) * 16777619u;
 
-  return hash;
+  // Zero stands for no address, see DhtServer::add_transaction().
+  return hash != 0 ? hash : 1;
 }
 
 DhtTransaction::key_type

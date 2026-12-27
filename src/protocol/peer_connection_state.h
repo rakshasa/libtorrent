@@ -1,10 +1,12 @@
 #ifndef LIBTORRENT_PROTOCOL_PEER_CONNECTION_STATE_H
 #define LIBTORRENT_PROTOCOL_PEER_CONNECTION_STATE_H
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <utility>
 
 #include "data/chunk_handle.h"
 #include "protocol/protocol_base.h"
@@ -38,7 +40,9 @@ struct StateUp : StateBase {
   static constexpr int PEX_DISABLE = (1 << 2);
 
   bool                is_choked() const;
+  bool                is_unchoked() const;
   bool                is_interested() const;
+  bool                is_uninterested() const;
   bool                is_snubbed() const;
 
   bool                has_pending_choke() const;
@@ -60,6 +64,13 @@ struct StateUp : StateBase {
 
   Piece               piece;
 
+  // Offset and length to preload when starting to send 'piece'. The total stays within twice the bytes of the pieces
+  // sent on this connection, whatever the peer requests or cancels.
+  std::pair<uint32_t, uint32_t> next_preload(uint32_t requested_end);
+
+  uint32_t            preload_end{};
+  uint64_t            preload_credit{};
+
 private:
   bool                m_send_choked{};
   int                 m_send_pex_mask{};
@@ -68,9 +79,12 @@ private:
 struct StateDown : StateBase {
 
   bool                is_interested() const;
+  bool                is_uninterested() const;
   bool                is_interest_withheld() const;
+  bool                is_choked() const;
   bool                is_unchoked() const;
-  bool                is_local_unchoked() const;
+  bool                is_unchoked_local() const;
+  bool                is_choked_local() const;
   bool                is_queued() const;
 
   bool                restore_interest(bool download_done);
@@ -121,7 +135,9 @@ private:
 };
 
 inline bool StateUp::is_choked() const                    { return choke.choked(); }
+inline bool StateUp::is_unchoked() const                  { return !is_choked(); }
 inline bool StateUp::is_interested() const                { return choke.queued(); }
+inline bool StateUp::is_uninterested() const              { return !is_interested(); }
 inline bool StateUp::is_snubbed() const                   { return choke.snubbed(); }
 
 inline bool StateUp::has_pending_choke() const            { return m_send_choked; }
@@ -139,10 +155,32 @@ inline void StateUp::clear_pending_pex_toggle()           { m_send_pex_mask &= ~
 inline void StateUp::clear_pending_pex_exchange()         { m_send_pex_mask &= ~PEX_DO; }
 inline void StateUp::clear_pending_pex()                  { m_send_pex_mask = 0; }
 
+inline std::pair<uint32_t, uint32_t>
+StateUp::next_preload(uint32_t requested_end) {
+  preload_credit += 2 * uint64_t{piece.length()};
+
+  if (piece.offset() + 2 * uint64_t{piece.length()} <= preload_end)
+    return {};
+
+  auto     first = std::max(preload_end, piece.offset());
+  uint32_t last  = std::min<uint64_t>(requested_end, first + preload_credit);
+
+  if (last <= first)
+    return {};
+
+  preload_credit -= last - first;
+  preload_end     = last;
+
+  return {first, last - first};
+}
+
 inline bool StateDown::is_interested() const              { return m_interested; }
+inline bool StateDown::is_uninterested() const             { return !is_interested(); }
 inline bool StateDown::is_interest_withheld() const       { return m_interest_withheld; }
+inline bool StateDown::is_choked() const                  { return !is_unchoked(); }
 inline bool StateDown::is_unchoked() const                { return m_unchoked; }
-inline bool StateDown::is_local_unchoked() const          { return choke.unchoked(); }
+inline bool StateDown::is_unchoked_local() const          { return choke.unchoked(); }
+inline bool StateDown::is_choked_local() const            { return !is_unchoked_local(); }
 inline bool StateDown::is_queued() const                  { return choke.queued(); }
 
 inline void StateDown::mark_interested()                  { m_interested = true; }
@@ -204,7 +242,7 @@ inline void StateDown::update_idle_time(const StateUp& up, uint64_t down_total, 
 
   m_idle_seen = now;
 
-  if (!is_interested() || down_total != m_idle_down_total || up_total != m_idle_up_total || m_idle_was_unchoked) {
+  if (is_uninterested() || down_total != m_idle_down_total || up_total != m_idle_up_total || m_idle_was_unchoked) {
     m_idle_down_total   = down_total;
     m_idle_up_total     = up_total;
     m_idle_was_unchoked = false;
@@ -212,10 +250,10 @@ inline void StateDown::update_idle_time(const StateUp& up, uint64_t down_total, 
     m_idle_time         = std::chrono::seconds{};
   }
 
-  if (!is_interested()) {
+  if (is_uninterested()) {
     m_idle_was_waiting = false;
 
-  } else if (is_unchoked() && !is_local_unchoked()) {
+  } else if (is_unchoked() && is_choked_local()) {
     // It unchoked us, and our own download slots keep us from asking it: the wait is ours.
     m_idle_was_waiting = false;
 

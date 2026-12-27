@@ -7,6 +7,8 @@ class test_chunk_list : public TestFixtureWithMainThread {
   CPPUNIT_TEST(test_get_release);
   CPPUNIT_TEST(test_blocking);
   CPPUNIT_TEST(test_find_address);
+  CPPUNIT_TEST(test_memory_limit);
+  CPPUNIT_TEST(test_memory_limit_chunks_in_use);
 
   CPPUNIT_TEST_SUITE_END();
 
@@ -15,6 +17,8 @@ public:
   void test_get_release();
   void test_blocking();
   void test_find_address();
+  void test_memory_limit();
+  void test_memory_limit_chunks_in_use();
 };
 
 #include "data/chunk_list.h"

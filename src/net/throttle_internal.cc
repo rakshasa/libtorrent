@@ -75,7 +75,7 @@ ThrottleInternal::create_slave() {
 
 void
 ThrottleInternal::receive_tick() {
-  if (torrent::this_thread::cached_time() < m_time_last_tick + 90ms)
+  if (torrent::this_thread::cached_time() < m_time_last_tick + std::chrono::microseconds(shortest_interval) * 9 / 10)
     throw internal_error("ThrottleInternal::receive_tick() called at a to short interval.");
 
   uint64_t count_usec = (torrent::this_thread::cached_time() - m_ptr()->m_time_last_tick).count();
@@ -85,7 +85,9 @@ ThrottleInternal::receive_tick() {
 
   receive_quota(quota, fraction);
 
-  torrent::this_thread::scheduler()->wait_for_ceil_seconds(&m_task_tick, std::chrono::microseconds(calculate_interval()));
+  // Not rounded up to a whole second: the interval is 20 ms at normal rates, and a second's worth of quota at once leaves
+  // as one burst that fills the queue of the router.
+  torrent::this_thread::scheduler()->wait_for(&m_task_tick, std::chrono::microseconds(calculate_interval()));
   m_time_last_tick = torrent::this_thread::cached_time();
 }
 

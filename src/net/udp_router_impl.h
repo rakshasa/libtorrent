@@ -534,7 +534,11 @@ UdpRouterBase<Info>::try_write(key_type id, connection_info* info) {
       return EAGAIN;
 
     // To properly handle this, try_write() returning true means we don't touch the connection again.
-    if (err == EHOSTUNREACH || err == ENETUNREACH || err == EADDRNOTAVAIL || err == EINVAL || err == EACCES || err == EPERM) {
+    //
+    // The socket remains writable while the network interface it is bound to is missing or down, so
+    // waiting for that would keep retrying at once.
+    if (err == EHOSTUNREACH || err == ENETUNREACH || err == ENETDOWN || err == ENODEV ||
+        err == EADDRNOTAVAIL || err == EINVAL || err == EACCES || err == EPERM) {
       if (err == EINVAL || err == EACCES || err == EPERM)
         LT_UR_LOG("failed to write datagram : address:%s errno:%s", sa_pretty_str(info->address.get()).c_str(), system::errno_enum_str(err).c_str());
 
@@ -682,6 +686,12 @@ UdpRouterBase<Info>::receive_timeout() {
 template <typename Info>
 void
 UdpRouterBase<Info>::process_datagram(sockaddr* address, buffer_type& buffer, [[maybe_unused]] int bytes_read) {
+  // Nothing can be sent back to port 0, and connecting to it is an internal error of the caller.
+  if (sa_port(address) == 0) {
+    LT_UR_LOG_DEBUG("dropped datagram that cannot be answered : bytes:%d address:%s", bytes_read, sa_pretty_str(address).c_str());
+    return;
+  }
+
   key_type transaction_id = Info::peek_transaction_id(address, buffer);
 
   if (transaction_id == 0) {

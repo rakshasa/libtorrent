@@ -1,15 +1,15 @@
 #include "config.h"
 
-#include "data/block_transfer.h"
+#include "peer.h"
+
+#include "torrent/data/block_transfer.h"
 #include "download/download_protocol.h"
 #include "protocol/peer_chunks.h"
 #include "protocol/peer_connection_base.h"
 #include "torrent/download/choke_queue.h"
-
 #include "connection_list.h"
-#include "peer.h"
 #include "peer_info.h"
-#include "rate.h"
+#include "torrent/rate.h"
 
 namespace torrent {
 
@@ -23,7 +23,7 @@ bool Peer::is_up_choked() const            { return c_ptr()->up().is_choked(); }
 bool Peer::is_up_interested() const        { return c_ptr()->down().is_interested(); }
 
 bool Peer::is_down_choked() const          { return !c_ptr()->down().is_unchoked(); }
-bool Peer::is_down_choked_limited() const  { return !c_ptr()->down().is_local_unchoked(); }
+bool Peer::is_down_choked_limited() const  { return c_ptr()->down().is_choked_local(); }
 bool Peer::is_down_queued() const          { return c_ptr()->down().is_queued(); }
 bool Peer::is_down_interested() const      { return c_ptr()->up().is_interested(); }
 
