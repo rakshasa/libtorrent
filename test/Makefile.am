@@ -68,6 +68,8 @@ LibTorrent_Test_Protocol_SOURCES = $(LibTorrent_Test_Common) \
 	protocol/test_upload_slot_rotation.h \
 	protocol/test_extensions.cc \
 	protocol/test_extensions.h \
+	protocol/test_handshake.cc \
+	protocol/test_handshake.h \
 	protocol/test_fast_extension.cc \
 	protocol/test_fast_extension.h \
 	protocol/test_pex_added6.cc \
