@@ -7,9 +7,6 @@
 #include "test/helpers/test_main_thread.h"
 #include "test/torrent/test_tracker_controller.h"
 #include "test/torrent/test_tracker_list.h"
-#include "torrent/data/file_list.h"
-#include "torrent/peer/connection_list.h"
-#include "torrent/peer/peer_list.h"
 #include "torrent/runtime/runtime.h"
 #include "torrent/utils/log.h"
 
@@ -118,14 +115,15 @@ TestTrackerController::test_basic() {
 void
 TestTrackerController::test_download_lifecycle() {
   torrent::DownloadInfo             info;
-  torrent::FileList                 file_list;
   torrent::TrackerList              tracker_list;
   torrent::download::DownloadContext context;
+  context.info                = &info;
+  context.get_completed_bytes = [] { return uint64_t{123}; };
   info.slot_left()      = [] { return 0; };
   info.slot_completed() = [] { return 0; };
   TestTrackerListWrapper(&tracker_list).set_info(&info);
 
-  torrent::TrackerController controller(&tracker_list, &context, &info, &file_list);
+  torrent::TrackerController controller(&tracker_list, &context);
   TRACKER_INSERT(0, tracker);
   auto* worker = TrackerTest::test_worker(tracker);
   worker->set_success(1);
@@ -150,7 +148,7 @@ TestTrackerController::test_download_lifecycle() {
   CPPUNIT_ASSERT(controller.is_active());
   CPPUNIT_ASSERT_EQUAL(uint32_t{}, tracker.state().success_counter());
   CPPUNIT_ASSERT_EQUAL(uint64_t{42}, info.uploaded_baseline());
-  CPPUNIT_ASSERT_EQUAL(file_list.completed_bytes(), info.completed_baseline());
+  CPPUNIT_ASSERT_EQUAL(uint64_t{123}, info.completed_baseline());
   process_main_and_tracker(this);
   CPPUNIT_ASSERT(tracker.is_requesting());
   CPPUNIT_ASSERT(tracker.state().latest_event() == torrent::tracker::TrackerState::EVENT_STARTED);
@@ -174,19 +172,19 @@ TestTrackerController::test_download_lifecycle() {
 void
 TestTrackerController::test_peer_request_scheduling() {
   torrent::DownloadInfo info;
-  torrent::FileList file_list;
   torrent::TrackerList tracker_list;
   torrent::download::DownloadContext context;
-  torrent::PeerList peers(&context, &info);
-  torrent::ConnectionList connections(nullptr);
-  torrent::TrackerController controller(&tracker_list, &context, &info, &file_list);
+  context.info = &info;
+  torrent::TrackerController controller(&tracker_list, &context);
   torrent::AddressList addresses;
   int connections_attempted{};
   int successes{};
+  bool want_peers{true};
 
   TestTrackerListWrapper(&tracker_list).set_info(&info);
   info.signal_tracker_success().emplace_back([&] { ++successes; });
-  controller.initialize_peer_requests(&info, &connections, &peers, [&] { ++connections_attempted; });
+  context.do_add_tracker_peers = [&](torrent::AddressList*) { ++connections_attempted; return uint32_t{}; };
+  context.do_want_tracker_peers = [&] { return want_peers; };
   controller.receive_new_peers(&addresses);
   CPPUNIT_ASSERT_EQUAL(1, connections_attempted);
   CPPUNIT_ASSERT_EQUAL(1, successes);
@@ -215,6 +213,14 @@ TestTrackerController::test_peer_request_scheduling() {
   m_main_thread->test_process_events_without_cached_time();
   CPPUNIT_ASSERT(!controller.is_requesting());
   info.set_size_pex(0);
+
+  want_peers = false;
+  controller.start_requesting();
+  controller.receive_new_peers(&addresses);
+  m_main_thread->test_add_cached_time(11s);
+  m_main_thread->test_process_events_without_cached_time();
+  CPPUNIT_ASSERT(!controller.is_requesting());
+  want_peers = true;
 
   controller.receive_new_peers(&addresses);
   torrent::download::DownloadContext::dispatch(context.do_stop, torrent::runtime::download_stop_skip_tracker);

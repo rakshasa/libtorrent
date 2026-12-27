@@ -10,9 +10,6 @@
 
 namespace torrent {
 
-class ConnectionList;
-class PeerList;
-
 namespace download {
 struct DownloadContext;
 }
@@ -41,10 +38,8 @@ public:
   static constexpr int enable_dont_reset_stats = 0x1;
 
   TrackerController(TrackerList* trackers);
-  TrackerController(TrackerList* trackers, download::DownloadContext* context, DownloadInfo* info, FileList* file_list);
+  TrackerController(TrackerList* trackers, download::DownloadContext* context);
   ~TrackerController();
-
-  void                initialize_peer_requests(DownloadInfo* info, ConnectionList* connections, PeerList* peers, slot_void connect_peers);
 
   int                 flags() const               { return m_flags; }
 

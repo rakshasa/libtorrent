@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <functional>
 #include <memory>
 #include <vector>
 #include <torrent/tracker/tracker.h>
@@ -14,9 +13,6 @@
 struct TestTrackerListWrapper;
 
 namespace torrent {
-
-class ConnectionList;
-class PeerList;
 
 namespace download { struct DownloadContext; }
 
@@ -56,7 +52,7 @@ public:
   ~TrackerList();
 
   void                register_events(download::DownloadContext* context);
-  void                initialize_controller(download::DownloadContext* context, FileList* file_list, ConnectionList* connections, PeerList* peers, std::function<void()> connect_peers);
+  void                initialize_controller(download::DownloadContext* context);
   auto                controller() const;
 
   bool                has_active() const;

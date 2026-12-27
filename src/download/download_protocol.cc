@@ -47,14 +47,31 @@ namespace torrent {
 
 DownloadProtocol::DownloadProtocol(download::DownloadContext* context)
   : m_context(context),
-    m_info(std::make_unique<DownloadInfo>()),
+    m_info([context] {
+        auto info = std::make_unique<DownloadInfo>();
+        context->info = info.get();
+        return info;
+      }()),
     m_tracker_list(std::make_unique<TrackerList>()),
 
     m_chunk_list(std::make_unique<ChunkList>()),
     m_chunk_selector(std::make_unique<ChunkSelector>(file_list()->mutable_data())),
     m_chunk_statistics(std::make_unique<ChunkStatistics>()),
     m_connection_list(std::make_unique<ConnectionList>(this)),
-    m_peer_list(context, info()) {
+    m_peer_list(context) {
+
+  context->get_completed_bytes = [this] { return file_list()->completed_bytes(); };
+  context->get_connection_list = [this] { return connection_list(); };
+  context->get_peer_list       = [this] { return peer_list(); };
+
+  context->do_add_tracker_peers = [this](AddressList* addresses) {
+      uint32_t inserted = peer_list()->insert_available(addresses);
+      receive_connect_peers();
+      return inserted;
+    };
+  context->do_want_tracker_peers = [this] {
+      return connection_list()->size() + peer_list()->available_list()->size() / 2 < connection_list()->min_size();
+    };
 
   m_context->do_tick.insert(m_context->do_tick.begin(), [this](uint32_t) {
       if (!info()->is_active())
@@ -75,7 +92,7 @@ DownloadProtocol::DownloadProtocol(download::DownloadContext* context)
 
       update_idle_peers();
     });
-  m_peer_exchange = std::make_unique<download::PeerExchange>(context, info(), connection_list(), peer_list());
+  m_peer_exchange = std::make_unique<download::PeerExchange>(context);
 
   // Keepalives must follow peer exchange.
   m_connection_list->register_events(context);
@@ -137,7 +154,7 @@ DownloadProtocol::post_initialize() {
       main_thread::cancel_callbacks({m_callback_download_done, m_callback_partial_state, m_callback_disconnect_peers});
     });
 
-  m_tracker_list->initialize_controller(m_context, file_list(), connection_list(), peer_list(), [this] { receive_connect_peers(); });
+  m_tracker_list->initialize_controller(m_context);
 }
 
 void
