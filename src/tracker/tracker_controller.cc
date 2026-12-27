@@ -563,6 +563,8 @@ TrackerController::do_scrape() {
 
 uint32_t
 TrackerController::receive_success(const tracker::Tracker& tracker, TrackerController::address_list* l) {
+  auto lifetime = weak_from_this().lock();
+
   if (!(m_flags & flag_active))
     return m_slot_success(l);
 
@@ -593,6 +595,8 @@ TrackerController::receive_success(const tracker::Tracker& tracker, TrackerContr
 
 void
 TrackerController::receive_failure([[maybe_unused]] const tracker::Tracker& tracker, const std::string& msg) {
+  auto lifetime = weak_from_this().lock();
+
   if (!(m_flags & flag_active)) {
     m_slot_failure(msg);
     return;
@@ -631,11 +635,15 @@ TrackerController::receive_scrape([[maybe_unused]] const tracker::Tracker& track
 
 uint32_t
 TrackerController::receive_new_peers(address_list* l) {
+  auto lifetime = weak_from_this().lock();
+
   return m_slot_success(l);
 }
 
 void
 TrackerController::receive_tracker_enabled(const tracker::Tracker& tb) {
+  auto lifetime = weak_from_this().lock();
+
   // TODO: This won't be needed if we rely only on Tracker::m_enable,
   // rather than a virtual function.
   if (!m_tracker_list->has_usable())
@@ -655,6 +663,8 @@ TrackerController::receive_tracker_enabled(const tracker::Tracker& tb) {
 
 void
 TrackerController::receive_tracker_disabled(const tracker::Tracker& tb) {
+  auto lifetime = weak_from_this().lock();
+
   if ((m_flags & flag_active) && !m_task_timeout.is_scheduled())
     update_timeout(0);
 
