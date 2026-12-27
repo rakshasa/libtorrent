@@ -61,8 +61,6 @@ DownloadProtocol::DownloadProtocol(download::DownloadContext* context)
     m_peer_list(context) {
 
   context->get_completed_bytes = [this] { return file_list()->completed_bytes(); };
-  context->get_connection_list = [this] { return connection_list(); };
-  context->get_peer_list       = [this] { return peer_list(); };
 
   context->do_add_tracker_peers = [this](AddressList* addresses) {
       uint32_t inserted = peer_list()->insert_available(addresses);
@@ -92,7 +90,7 @@ DownloadProtocol::DownloadProtocol(download::DownloadContext* context)
 
       update_idle_peers();
     });
-  m_peer_exchange = std::make_unique<download::PeerExchange>(context);
+  m_peer_exchange = std::make_unique<download::PeerExchange>(context, info(), connection_list(), peer_list());
 
   // Keepalives must follow peer exchange.
   m_connection_list->register_events(context);

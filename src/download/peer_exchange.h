@@ -20,7 +20,7 @@ class PeerExchange {
 public:
   using pex_list = std::vector<SocketAddressCompact>;
 
-  explicit PeerExchange(DownloadContext* context);
+  PeerExchange(DownloadContext* context, DownloadInfo* info, ConnectionList* connection_list, PeerList* peer_list);
   ~PeerExchange();
 
   PeerExchange(const PeerExchange&) = delete;

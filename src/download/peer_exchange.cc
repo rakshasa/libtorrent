@@ -20,10 +20,10 @@
 
 namespace torrent::download {
 
-PeerExchange::PeerExchange(DownloadContext* context)
-  : m_info(context->info),
-    m_connection_list(context->get_connection_list()),
-    m_peer_list(context->get_peer_list()) {
+PeerExchange::PeerExchange(DownloadContext* context, DownloadInfo* info, ConnectionList* connection_list, PeerList* peer_list)
+  : m_info(info),
+    m_connection_list(connection_list),
+    m_peer_list(peer_list) {
   context->do_tick.emplace_back([this](uint32_t ticks) {
       if (ticks % 4 == 0 && m_info->is_active())
         receive_tick();

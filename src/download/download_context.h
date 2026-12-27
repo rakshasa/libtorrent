@@ -12,10 +12,8 @@ namespace torrent {
 
 class AddressList;
 class ChunkHandle;
-class ConnectionList;
 class DownloadInfo;
 class DownloadProtocol;
-class PeerList;
 
 namespace download {
 
@@ -33,8 +31,6 @@ struct DownloadContext {
   std::function<uint32_t(AddressList*)>                 do_add_tracker_peers;
   std::function<bool()>                                 do_want_tracker_peers;
   std::function<uint64_t()>                             get_completed_bytes;
-  std::function<ConnectionList*()>                      get_connection_list;
-  std::function<PeerList*()>                            get_peer_list;
 
   callback_uint_list       do_open;
   callback_list            do_close;
