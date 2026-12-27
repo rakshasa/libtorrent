@@ -1,10 +1,10 @@
 #include "config.h"
 
 #include "chunk_utils.h"
-#include "torrent/download/download.h"
 
+#include "torrent/download/download.h"
 #include "data/chunk_list.h"
-#include "data/file.h"
+#include "torrent/data/file.h"
 #include "download/download_core.h"
 
 namespace torrent {

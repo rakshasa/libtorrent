@@ -1,5 +1,7 @@
 #include "config.h"
 
+#include "fd.h"
+
 #if defined(__linux__)
 #  include <string.h>
 #  include <net/if.h>
@@ -9,7 +11,6 @@
 #  include <netinet/in.h>
 #endif
 
-#include "fd.h"
 
 #include <charconv>
 #include <fcntl.h>

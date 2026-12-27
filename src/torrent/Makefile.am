@@ -165,7 +165,7 @@ libtorrent_torrent_la_SOURCES = \
 	torrent.cc \
 	torrent.h
 
-AM_CPPFLAGS = -I$(srcdir) -I$(srcdir)/.. -I$(top_srcdir)
+AM_CPPFLAGS = -I$(srcdir)/.. -I$(srcdir)/../tracker -I$(top_srcdir)
 
 libtorrent_torrent_data_includedir = $(includedir)/torrent/data
 libtorrent_torrent_data_include_HEADERS = \

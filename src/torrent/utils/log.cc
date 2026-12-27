@@ -6,7 +6,6 @@
 #include <cstdlib>
 #include <cstdarg>
 #include <zlib.h>
-
 #include <algorithm>
 #include <fstream>
 #include <functional>

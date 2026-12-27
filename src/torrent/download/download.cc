@@ -1,8 +1,10 @@
 #include "config.h"
 
+#include "download.h"
+
 #include <numeric>
 
-#include "data/block_list.h"
+#include "torrent/data/block_list.h"
 #include "data/chunk_list.h"
 #include "data/hash_queue.h"
 #include "data/hash_checker.h"
@@ -17,11 +19,9 @@
 #include "torrent/net/socket_address.h"
 #include "torrent/peer/connection_list.h"
 #include "torrent/utils/log.h"
-
-#include "exceptions.h"
-#include "download.h"
-#include "object.h"
-#include "throttle.h"
+#include "torrent/exceptions.h"
+#include "torrent/object.h"
+#include "torrent/throttle.h"
 
 #define LT_LOG_EVENTS(log_fmt, ...)                                     \
   lt_log_print_hash(LOG_TORRENT_EVENTS, m_ptr->info()->hash(), "download : " log_fmt, __VA_ARGS__);
