@@ -22,8 +22,8 @@ public:
   auto*               file_list();
   auto*               chunk_list();
 
-  auto*               main();
-  auto*               main() const;
+  auto*               protocol();
+  auto*               protocol() const;
   auto*               hash_checker();
 
   void                initialize(const std::string& hash, const std::string& id, uint32_t tracker_key);
@@ -66,14 +66,14 @@ private:
   bool                m_cleaned{};
 };
 
-inline auto* DownloadCore::info()         { return m_protocol->info(); }
-inline auto* DownloadCore::data()         { return m_file_list.mutable_data(); }
-inline auto* DownloadCore::file_list()    { return &m_file_list; }
-inline auto* DownloadCore::chunk_list()   { return &m_chunk_list; }
-inline auto* DownloadCore::context()      { return &m_context; }
-inline auto* DownloadCore::main()         { return m_protocol.get(); }
-inline auto* DownloadCore::main() const   { return m_protocol.get(); }
-inline auto* DownloadCore::hash_checker() { return m_hash_checker.get(); }
+inline auto* DownloadCore::info()           { return m_protocol->info(); }
+inline auto* DownloadCore::data()           { return m_file_list.mutable_data(); }
+inline auto* DownloadCore::file_list()      { return &m_file_list; }
+inline auto* DownloadCore::chunk_list()     { return &m_chunk_list; }
+inline auto* DownloadCore::context()        { return &m_context; }
+inline auto* DownloadCore::protocol()       { return m_protocol.get(); }
+inline auto* DownloadCore::protocol() const { return m_protocol.get(); }
+inline auto* DownloadCore::hash_checker()   { return m_hash_checker.get(); }
 
 inline Object*            DownloadCore::bencode()                               { return m_bencode.get(); }
 inline void               DownloadCore::set_bencode(Object* o)                  { m_bencode.reset(o); }
