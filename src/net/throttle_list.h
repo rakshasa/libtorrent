@@ -87,7 +87,7 @@ private:
   uint32_t            m_outstandingQuota{0};
   uint32_t            m_unallocatedQuota{0};
   uint32_t            m_unusedUnthrottledQuota{0};
-  uint32_t            m_takenQuota{0};
+  uint32_t            m_taken_quota{0};
 
   uint32_t            m_rateAdded{0};
 

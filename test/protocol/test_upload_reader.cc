@@ -5,6 +5,7 @@
 #include <mutex>
 #include <sys/mman.h>
 
+#include "data/thread_disk.h"
 #include "test/helpers/test_utils.h"
 #include "torrent/exceptions.h"
 #include "torrent/runtime/memory_manager.h"

@@ -61,7 +61,7 @@ ThrottleList::disable() {
   m_outstandingQuota = 0;
   m_unallocatedQuota = 0;
   m_unusedUnthrottledQuota = 0;
-  m_takenQuota = 0;
+  m_taken_quota = 0;
 
   std::for_each(begin(), end(), std::mem_fn(&ThrottleNode::clear_quota));
   std::for_each(m_splitActive, end(), std::mem_fn(&ThrottleNode::activate));
@@ -168,7 +168,7 @@ ThrottleList::node_take(ThrottleNode* node, uint32_t wanted) {
 
   if (m_enabled) {
     deduct_quota(node, quota);
-    m_takenQuota += quota;
+    m_taken_quota += quota;
   }
 
   return quota;
@@ -176,15 +176,15 @@ ThrottleList::node_take(ThrottleNode* node, uint32_t wanted) {
 
 void
 ThrottleList::node_return(uint32_t unused) {
-  uint32_t quota = std::min(unused, m_takenQuota);
+  uint32_t quota = std::min(unused, m_taken_quota);
 
-  m_takenQuota       -= quota;
+  m_taken_quota      -= quota;
   m_unallocatedQuota += quota;
 }
 
 void
 ThrottleList::node_sent(ThrottleNode* node, uint32_t used) {
-  m_takenQuota -= std::min(used, m_takenQuota);
+  m_taken_quota -= std::min(used, m_taken_quota);
   add_node_rate(node, used);
 }
 
