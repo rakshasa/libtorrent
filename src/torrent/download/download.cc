@@ -1,8 +1,10 @@
 #include "config.h"
 
+#include "download.h"
+
 #include <numeric>
 
-#include "data/block_list.h"
+#include "torrent/data/block_list.h"
 #include "data/chunk_list.h"
 #include "data/hash_queue.h"
 #include "data/hash_checker.h"
@@ -17,11 +19,9 @@
 #include "torrent/net/socket_address.h"
 #include "torrent/peer/connection_list.h"
 #include "torrent/utils/log.h"
-
-#include "exceptions.h"
-#include "download.h"
-#include "object.h"
-#include "throttle.h"
+#include "torrent/exceptions.h"
+#include "torrent/object.h"
+#include "torrent/throttle.h"
 
 #define LT_LOG_EVENTS(log_fmt, ...)                                     \
   lt_log_print_hash(LOG_TORRENT_EVENTS, m_ptr->info()->hash(), "download : " log_fmt, __VA_ARGS__);
@@ -151,7 +151,7 @@ Download::hash_check(bool try_quick) {
     bitfield->allocate();
     bitfield->unset_all();
 
-    m_ptr->hash_checker()->hashing_ranges().insert(0, m_ptr->main()->file_list()->size_chunks());
+    m_ptr->hash_checker()->hashing_ranges().insert(0, m_ptr->file_list()->size_chunks());
 
   } else if (!try_quick) {
     // Clear ranges we're about to recheck so mark_completed can re-set them.
@@ -162,7 +162,7 @@ Download::hash_check(bool try_quick) {
     // the invalid marked bit.
   }
 
-  m_ptr->main()->file_list()->update_completed();
+  m_ptr->file_list()->update_completed();
 
   return m_ptr->hash_checker()->start(try_quick);
 }
@@ -216,49 +216,49 @@ Download::bencode() const {
 
 FileList*
 Download::file_list() const {
-  return m_ptr->main()->file_list();
+  return m_ptr->file_list();
 }
 
-tracker::TrackerControllerWrapper
+tracker::TrackerController
 Download::tracker_controller() {
-  return m_ptr->main()->tracker_controller();
+  return m_ptr->protocol()->tracker_controller();
 }
 
-const tracker::TrackerControllerWrapper
+const tracker::TrackerController
 Download::c_tracker_controller() const {
-  return m_ptr->main()->tracker_controller();
+  return m_ptr->protocol()->tracker_controller();
 }
 
 PeerList*
 Download::peer_list() {
-  return m_ptr->main()->peer_list();
+  return m_ptr->protocol()->peer_list();
 }
 
 const PeerList*
 Download::peer_list() const {
-  return m_ptr->main()->peer_list();
+  return m_ptr->protocol()->peer_list();
 }
 
 const TransferList*
 Download::transfer_list() const {
-  return m_ptr->main()->delegator()->transfer_list();
+  return m_ptr->protocol()->delegator()->transfer_list();
 }
 
 ConnectionList*
 Download::connection_list() {
-  return m_ptr->main()->connection_list();
+  return m_ptr->protocol()->connection_list();
 }
 
 const ConnectionList*
 Download::connection_list() const {
-  return m_ptr->main()->connection_list();
+  return m_ptr->protocol()->connection_list();
 }
 
 uint64_t
 Download::bytes_done() const {
-  uint64_t a = m_ptr->main()->file_list()->completed_bytes();
+  uint64_t a = m_ptr->file_list()->completed_bytes();
 
-  for (auto list : *m_ptr->main()->delegator()->transfer_list())
+  for (auto list : *m_ptr->protocol()->delegator()->transfer_list())
     a += std::accumulate(list->begin(), list->end(), uint64_t{}, [](auto sum, const auto& t) {
       return t.is_finished() ? sum + t.piece().length() : sum;
     });
@@ -272,7 +272,7 @@ Download::chunks_hashed() const {
 
 const uint8_t*
 Download::chunks_seen() const {
-  return !m_ptr->main()->chunk_statistics()->empty() ? &*m_ptr->main()->chunk_statistics()->begin() : NULL;
+  return !m_ptr->protocol()->chunk_statistics()->empty() ? &*m_ptr->protocol()->chunk_statistics()->begin() : NULL;
 }
 
 void
@@ -310,7 +310,7 @@ Download::set_bitfield(const uint8_t* first, const uint8_t* last) {
   if (m_ptr->hash_checker()->is_checked() || m_ptr->hash_checker()->is_checking())
     throw input_error("Download::set_bitfield(...) Download in invalid state.");
 
-  if (std::distance(first, last) != static_cast<ptrdiff_t>(m_ptr->main()->file_list()->bitfield()->size_bytes()))
+  if (std::distance(first, last) != static_cast<ptrdiff_t>(m_ptr->file_list()->bitfield()->size_bytes()))
     throw input_error("Download::set_bitfield(...) Invalid length.");
 
   Bitfield* bitfield = m_ptr->data()->mutable_completed_bitfield();
@@ -329,10 +329,10 @@ Download::update_range(int flags, uint32_t first, uint32_t last) {
       m_ptr->hash_checker()->is_checking())
     throw input_error("Download::clear_range(...) Download is hash checked/checking.");
 
-  if (m_ptr->main()->file_list()->bitfield()->empty())
+  if (m_ptr->file_list()->bitfield()->empty())
     throw input_error("Download::clear_range(...) Bitfield is empty.");
 
-  if (first > last || last > m_ptr->main()->file_list()->bitfield()->size_bits())
+  if (first > last || last > m_ptr->file_list()->bitfield()->size_bits())
     throw input_error("Download::update_range(...) Range is out of bounds.");
 
   if (flags & update_range_recheck)
@@ -346,37 +346,37 @@ Download::update_range(int flags, uint32_t first, uint32_t last) {
 
 void
 Download::sync_chunks() {
-  m_ptr->main()->chunk_list()->sync_chunks_no_cache(ChunkList::sync_all | ChunkList::sync_force);
+  m_ptr->chunk_list()->sync_chunks_no_cache(ChunkList::sync_all | ChunkList::sync_force);
 }
 
 uint32_t
 Download::peers_complete() const {
-  return m_ptr->main()->chunk_statistics()->complete();
+  return m_ptr->protocol()->chunk_statistics()->complete();
 }
 
 uint32_t
 Download::peers_accounted() const {
-  return m_ptr->main()->chunk_statistics()->accounted();
+  return m_ptr->protocol()->chunk_statistics()->accounted();
 }
 
 uint32_t
 Download::peers_currently_unchoked() const {
-  return m_ptr->main()->choke_group()->up_queue()->size_unchoked();
+  return m_ptr->protocol()->choke_group()->up_queue()->size_unchoked();
 }
 
 uint32_t
 Download::peers_currently_interested() const {
-  return m_ptr->main()->choke_group()->up_queue()->size_total();
+  return m_ptr->protocol()->choke_group()->up_queue()->size_total();
 }
 
 uint32_t
 Download::size_pex() const {
-  return m_ptr->main()->info()->size_pex();
+  return m_ptr->protocol()->info()->size_pex();
 }
 
 uint32_t
 Download::max_size_pex() const {
-  return m_ptr->main()->info()->max_size_pex();
+  return m_ptr->protocol()->info()->max_size_pex();
 }
 
 bool
@@ -387,34 +387,34 @@ Download::accepting_new_peers() const {
 // DEPRECATE
 uint32_t
 Download::uploads_max() const {
-  if (m_ptr->main()->up_group_entry()->max_slots() == DownloadInfo::unlimited)
+  if (m_ptr->protocol()->up_group_entry()->max_slots() == DownloadInfo::unlimited)
     return 0;
 
-  return m_ptr->main()->up_group_entry()->max_slots();
+  return m_ptr->protocol()->up_group_entry()->max_slots();
 }
 
 uint32_t
 Download::uploads_min() const {
-  // if (m_ptr->main()->up_group_entry()->min_slots() == DownloadInfo::unlimited)
+  // if (m_ptr->protocol()->up_group_entry()->min_slots() == DownloadInfo::unlimited)
   //   return 0;
 
-  return m_ptr->main()->up_group_entry()->min_slots();
+  return m_ptr->protocol()->up_group_entry()->min_slots();
 }
 
 uint32_t
 Download::downloads_max() const {
-  if (m_ptr->main()->down_group_entry()->max_slots() == DownloadInfo::unlimited)
+  if (m_ptr->protocol()->down_group_entry()->max_slots() == DownloadInfo::unlimited)
     return 0;
 
-  return m_ptr->main()->down_group_entry()->max_slots();
+  return m_ptr->protocol()->down_group_entry()->max_slots();
 }
 
 uint32_t
 Download::downloads_min() const {
-  // if (m_ptr->main()->down_group_entry()->min_slots() == DownloadInfo::unlimited)
+  // if (m_ptr->protocol()->down_group_entry()->min_slots() == DownloadInfo::unlimited)
   //   return 0;
 
-  return m_ptr->main()->down_group_entry()->min_slots();
+  return m_ptr->protocol()->down_group_entry()->min_slots();
 }
 
 void
@@ -422,7 +422,7 @@ Download::set_upload_throttle(Throttle* t) {
   if (m_ptr->info()->is_active())
     throw internal_error("Download::set_upload_throttle() called on active download.");
 
-  m_ptr->main()->set_upload_throttle(t->throttle_list());
+  m_ptr->protocol()->set_upload_throttle(t->throttle_list());
 }
 
 void
@@ -430,22 +430,22 @@ Download::set_download_throttle(Throttle* t) {
   if (m_ptr->info()->is_active())
     throw internal_error("Download::set_download_throttle() called on active download.");
 
-  m_ptr->main()->set_download_throttle(t->throttle_list());
+  m_ptr->protocol()->set_download_throttle(t->throttle_list());
 }
 
 void
 Download::send_completed() {
-  m_ptr->main()->tracker_controller().send_completed_event();
+  m_ptr->protocol()->tracker_controller().send_completed_event();
 }
 
 void
 Download::manual_request(bool force) {
-  m_ptr->main()->tracker_controller().manual_request(force);
+  m_ptr->protocol()->tracker_controller().manual_request(force);
 }
 
 void
 Download::manual_cancel() {
-  m_ptr->main()->tracker_controller().close();
+  m_ptr->protocol()->tracker_controller().close();
 }
 
 // DEPRECATE
@@ -455,8 +455,8 @@ Download::set_uploads_max(uint32_t v) {
     throw input_error("Max uploads must be between 0 and 2^16.");
 
   // For the moment, treat 0 as unlimited.
-  m_ptr->main()->up_group_entry()->set_max_slots(v == 0 ? DownloadInfo::unlimited : v);
-  m_ptr->main()->choke_group()->up_queue()->balance_entry(m_ptr->main()->up_group_entry());
+  m_ptr->protocol()->up_group_entry()->set_max_slots(v == 0 ? DownloadInfo::unlimited : v);
+  m_ptr->protocol()->choke_group()->up_queue()->balance_entry(m_ptr->protocol()->up_group_entry());
 }
 
 void
@@ -465,8 +465,8 @@ Download::set_uploads_min(uint32_t v) {
     throw input_error("Min uploads must be between 0 and 2^16.");
 
   // For the moment, treat 0 as unlimited.
-  m_ptr->main()->up_group_entry()->set_min_slots(v);
-  m_ptr->main()->choke_group()->up_queue()->balance_entry(m_ptr->main()->up_group_entry());
+  m_ptr->protocol()->up_group_entry()->set_min_slots(v);
+  m_ptr->protocol()->choke_group()->up_queue()->balance_entry(m_ptr->protocol()->up_group_entry());
 }
 
 void
@@ -475,8 +475,8 @@ Download::set_downloads_max(uint32_t v) {
     throw input_error("Max downloads must be between 0 and 2^16.");
 
   // For the moment, treat 0 as unlimited.
-  m_ptr->main()->down_group_entry()->set_max_slots(v == 0 ? DownloadInfo::unlimited : v);
-  m_ptr->main()->choke_group()->down_queue()->balance_entry(m_ptr->main()->down_group_entry());
+  m_ptr->protocol()->down_group_entry()->set_max_slots(v == 0 ? DownloadInfo::unlimited : v);
+  m_ptr->protocol()->choke_group()->down_queue()->balance_entry(m_ptr->protocol()->down_group_entry());
 }
 
 void
@@ -485,23 +485,23 @@ Download::set_downloads_min(uint32_t v) {
     throw input_error("Min downloads must be between 0 and 2^16.");
 
   // For the moment, treat 0 as unlimited.
-  m_ptr->main()->down_group_entry()->set_min_slots(v);
-  m_ptr->main()->choke_group()->down_queue()->balance_entry(m_ptr->main()->down_group_entry());
+  m_ptr->protocol()->down_group_entry()->set_min_slots(v);
+  m_ptr->protocol()->choke_group()->down_queue()->balance_entry(m_ptr->protocol()->down_group_entry());
 }
 
 Download::ConnectionType
 Download::connection_type() const {
-  return static_cast<ConnectionType>(m_ptr->main()->connection_type());
+  return static_cast<ConnectionType>(m_ptr->protocol()->connection_type());
 }
 
 void
 Download::set_connection_type(ConnectionType t) {
-  m_ptr->main()->set_connection_type(t);
+  m_ptr->protocol()->set_connection_type(t);
 }
 
 heuristics_enum
 Download::upload_choke_heuristic() const {
-  return m_ptr->main()->choke_group()->up_queue()->heuristics();
+  return m_ptr->protocol()->choke_group()->up_queue()->heuristics();
 }
 
 void
@@ -509,12 +509,12 @@ Download::set_upload_choke_heuristic(heuristics_enum t) {
   if (t >= HEURISTICS_MAX_SIZE)
     throw input_error("Invalid heuristics value.");
 
-  m_ptr->main()->choke_group()->up_queue()->set_heuristics(t);
+  m_ptr->protocol()->choke_group()->up_queue()->set_heuristics(t);
 }
 
 heuristics_enum
 Download::download_choke_heuristic() const {
-  return m_ptr->main()->choke_group()->down_queue()->heuristics();
+  return m_ptr->protocol()->choke_group()->down_queue()->heuristics();
 }
 
 void
@@ -522,12 +522,12 @@ Download::set_download_choke_heuristic(heuristics_enum t) {
   if (t >= HEURISTICS_MAX_SIZE)
     throw input_error("Invalid heuristics value.");
 
-  m_ptr->main()->choke_group()->down_queue()->set_heuristics(t);
+  m_ptr->protocol()->choke_group()->down_queue()->set_heuristics(t);
 }
 
 void
 Download::update_priorities() {
-  m_ptr->main()->receive_update_priorities();
+  m_ptr->protocol()->receive_update_priorities(*m_ptr->file_list());
 }
 
 void
@@ -538,9 +538,9 @@ Download::add_peer(const sockaddr* sa, int port) {
   auto tmp = sa_copy(sa);
   sap_set_port(tmp, port);
 
-  m_ptr->main()->add_peer(tmp.get());
+  m_ptr->protocol()->add_peer(tmp.get());
 }
 
-DownloadProtocol* Download::main() { return m_ptr->main(); }
+DownloadProtocol* Download::main() { return m_ptr->protocol(); }
 
 } // namespace torrent::download

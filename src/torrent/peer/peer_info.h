@@ -11,6 +11,7 @@ namespace torrent {
 class LIBTORRENT_EXPORT PeerInfo {
 public:
   friend class ConnectionList;
+  friend class DownloadProtocol;
   friend class Handshake;
   friend class HandshakeManager;
   friend class InitialSeeding;

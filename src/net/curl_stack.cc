@@ -1,13 +1,12 @@
 #include "config.h"
 
-#include "torrent/runtime/socket_manager.h"
-
 #include "curl_stack.h"
 
 #include <algorithm>
 #include <cassert>
 #include <curl/multi.h>
 
+#include "torrent/runtime/socket_manager.h"
 #include "net/curl_get.h"
 #include "net/curl_socket.h"
 #include "torrent/exceptions.h"

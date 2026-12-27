@@ -7,10 +7,12 @@
 #include <memory>
 #include <string>
 
+#include "data/chunk_list.h"
 #include "download/available_list.h"
 #include "download/download_context.h"
 #include "download/download_protocol.h"
 #include "protocol/extensions.h"
+#include "torrent/data/download_data.h"
 #include "torrent/peer/peer_list.h"
 
 CPPUNIT_TEST_SUITE_REGISTRATION(TestPexAdded6);
@@ -49,7 +51,9 @@ receive_pex(torrent::DownloadProtocol& download, const std::string& added6) {
 void
 TestPexAdded6::test_valid_peers() {
   torrent::download::DownloadContext context;
-  auto download = std::make_unique<torrent::DownloadProtocol>(&context);
+  torrent::DownloadData data;
+  torrent::ChunkList chunks;
+  auto download = std::make_unique<torrent::DownloadProtocol>(&context, &data, &chunks);
 
   receive_pex(*download, compact6("2001:db8::1", 6881) + compact6("2001:db8::2", 51413));
 
@@ -73,7 +77,9 @@ TestPexAdded6::test_valid_peers() {
 void
 TestPexAdded6::test_unroutable_and_invalid_filtered() {
   torrent::download::DownloadContext context;
-  auto download = std::make_unique<torrent::DownloadProtocol>(&context);
+  torrent::DownloadData data;
+  torrent::ChunkList chunks;
+  auto download = std::make_unique<torrent::DownloadProtocol>(&context, &data, &chunks);
 
   receive_pex(*download, compact6("::", 6881) + compact6("::1", 6881) + compact6("fe80::1", 6881) +
               compact6("2001:db8::1", 0) + compact6("2001:db8::3", 6881));
@@ -84,7 +90,9 @@ TestPexAdded6::test_unroutable_and_invalid_filtered() {
 void
 TestPexAdded6::test_truncated_entry_ignored() {
   torrent::download::DownloadContext context;
-  auto download = std::make_unique<torrent::DownloadProtocol>(&context);
+  torrent::DownloadData data;
+  torrent::ChunkList chunks;
+  auto download = std::make_unique<torrent::DownloadProtocol>(&context, &data, &chunks);
 
   receive_pex(*download, compact6("2001:db8::1", 6881) + std::string("abc"));
   CPPUNIT_ASSERT_EQUAL(uint32_t{1}, download->peer_list()->available_list_size());

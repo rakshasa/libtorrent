@@ -3,12 +3,15 @@
 #include "test_udp_router.h"
 
 #include <cerrno>
+#include <limits>
 #include <netinet/in.h>
 #include <random>
+#include <string>
 #include <sys/socket.h>
 #include <type_traits>
 #include <unistd.h>
 
+#include "torrent/exceptions.h"
 #include "torrent/net/socket_address.h"
 #include "torrent/runtime/network_config.h"
 #include "tracker/udp_router.h"
@@ -199,4 +202,42 @@ test_udp_router::test_timeout_callback() {
   CPPUNIT_ASSERT(!router.has_connection_id(req.id));
 
   router.close();
+}
+
+// A tunnel that goes away takes its interface with it, while the socket stays bound to the index.
+void
+test_udp_router::test_missing_network_interface() {
+#ifdef SO_BINDTOIFINDEX
+  silent_tracker tracker;
+  UdpRouter      router;
+  request        req;
+
+  router.open(AF_INET);
+
+  int index = std::numeric_limits<int>::max();
+
+  // The kernel doesn't check that there is such an interface, older ones don't have the option.
+  if (::setsockopt(router.file_descriptor(), SOL_SOCKET, SO_BINDTOIFINDEX, &index, sizeof(index)) != 0) {
+    router.close();
+    return;
+  }
+
+  std::string thrown;
+
+  try {
+    router.connect(tracker.address, req.params());
+  } catch (const torrent::internal_error& e) {
+    thrown = e.what();
+  }
+
+  // It must not be left waiting for a socket that remains writable.
+  bool is_waiting = router.has_connection_id(req.id);
+
+  router.close();
+
+  CPPUNIT_ASSERT_EQUAL(std::string(), thrown);
+  CPPUNIT_ASSERT_EQUAL(1, req.writes);
+  CPPUNIT_ASSERT_EQUAL(ENODEV, req.error);
+  CPPUNIT_ASSERT(!is_waiting);
+#endif
 }

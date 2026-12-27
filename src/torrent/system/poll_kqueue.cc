@@ -12,7 +12,7 @@
 #include <sys/types.h>
 #include <sys/sysctl.h>
 
-#include "utils/log.h"
+#include "torrent/utils/log.h"
 #include "torrent/exceptions.h"
 #include "torrent/ext/chrono.h"
 #include "torrent/net/fd.h"
