@@ -257,7 +257,7 @@ DownloadProtocol::initial_seeding_done(PeerConnectionBase* pcb) {
   // Switch to normal seeding.
   auto download = runtime::download_manager()->find_or_throw(m_info->hash());
 
-  (*download)->main()->m_connection_type = download::Download::CONNECTION_SEED;
+  (*download)->protocol()->m_connection_type = download::Download::CONNECTION_SEED;
   m_connection_list->slot_new_connection(&createPeerConnectionSeed);
 
   m_initial_seeding.reset();

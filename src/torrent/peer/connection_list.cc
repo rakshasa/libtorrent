@@ -119,8 +119,7 @@ ConnectionList::erase(iterator pos, int flags) {
   // The connection must be erased from the list before the signal is
   // emited otherwise some listeners might do stuff with the
   // assumption that the connection will remain in the list.
-  *pos = base_type::back();
-  base_type::pop_back();
+  base_type::erase(pos);
   m_changeCounter++;
 
   m_download->info()->change_flags(DownloadInfo::flag_accepting_new_peers, size() < m_maxSize);

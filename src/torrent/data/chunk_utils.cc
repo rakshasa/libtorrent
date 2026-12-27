@@ -11,7 +11,7 @@ namespace torrent {
 
 std::vector<vm_mapping>
 chunk_list_mapping(download::Download* download) {
-  ChunkList* chunk_list = download->ptr()->main()->chunk_list();
+  ChunkList* chunk_list = download->ptr()->chunk_list();
 
   std::vector<vm_mapping> mappings;
 

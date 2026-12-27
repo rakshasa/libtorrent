@@ -186,7 +186,7 @@ DownloadConstructor::parse_tracker(const Object& b) {
   }
 
   if (!m_download->info()->is_private())
-    m_download->main()->tracker_list()->insert_url(m_download->main()->tracker_list()->size_group(), "dht://");
+    m_download->protocol()->tracker_list()->insert_url(m_download->protocol()->tracker_list()->size_group(), "dht://");
 
   // Deprecating DHT nodes key in torrent files as this is no longer needed.
   // if (b.has_key_list("nodes")) {
@@ -194,7 +194,7 @@ DownloadConstructor::parse_tracker(const Object& b) {
   //     add_dht_node(node);
   // }
 
-  m_download->main()->tracker_list()->randomize_group_entries();
+  m_download->protocol()->tracker_list()->randomize_group_entries();
 }
 
 void
@@ -202,7 +202,7 @@ DownloadConstructor::add_tracker_group(const Object& b) {
   if (!b.is_list())
     throw bencode_error("Tracker group list not a list");
 
-  auto group = m_download->main()->tracker_list()->size_group();
+  auto group = m_download->protocol()->tracker_list()->size_group();
 
   for (const auto& tracker : b.as_list()) {
     add_tracker_single(tracker, group);
@@ -214,7 +214,7 @@ DownloadConstructor::add_tracker_single(const Object& b, int group) {
   if (!b.is_string())
     throw bencode_error("Tracker entry not a string");
 
-  m_download->main()->tracker_list()->insert_url(group, utils::trim_spaces_str(b.as_string()));
+  m_download->protocol()->tracker_list()->insert_url(group, utils::trim_spaces_str(b.as_string()));
 }
 
 void
