@@ -18,11 +18,13 @@
 
 namespace torrent {
 
-class PeerConnectionBase;
+class EncryptionInfo;
 class HashQueue;
-class ThrottleList;
 class InitialSeeding;
+class PeerConnectionBase;
+class ProtocolExtension;
 class StallWatch;
+class ThrottleList;
 
 namespace data {
 class HashChecker;
@@ -95,6 +97,8 @@ public:
   auto*               down_group_entry();
 
   void                add_peer(const sockaddr* sa);
+  bool                peer_connected(PeerConnectionBase* peer, PeerInfo* peer_info, int fd, Bitfield* bitfield,
+                                     EncryptionInfo* encryption_info, ProtocolExtension* extensions);
   void                peer_disconnected(PeerConnectionBase* peer, int flags);
 
   void                receive_connect_peers();

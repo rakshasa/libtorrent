@@ -82,13 +82,7 @@ ConnectionList::insert(PeerInfo* peerInfo, int fd, Bitfield* bitfield, Encryptio
   if (peerConnection == NULL || bitfield == NULL)
     throw internal_error("ConnectionList::insert(...) received a NULL pointer.");
 
-  peerInfo->set_connection(peerConnection);
-  peerInfo->set_last_connection(this_thread::cached_seconds().count());
-
-  peerConnection->initialize(m_download, peerInfo, fd, bitfield, encryptionInfo, extensions);
-
-  if (peerConnection->file_descriptor() == -1) {
-    peerInfo->set_connection(NULL);
+  if (!m_download->peer_connected(peerConnection, peerInfo, fd, bitfield, encryptionInfo, extensions)) {
     delete peerConnection;
     return NULL;
   }

@@ -460,7 +460,23 @@ DownloadProtocol::add_peer(const sockaddr* sa) {
   m_context->do_start_handshake(sa, this);
 }
 
-void
+LIBTORRENT_EXPORT bool
+DownloadProtocol::peer_connected(PeerConnectionBase* peer, PeerInfo* peer_info, int fd, Bitfield* bitfield,
+                                 EncryptionInfo* encryption_info, ProtocolExtension* extensions) {
+  peer_info->set_connection(peer);
+  peer_info->set_last_connection(this_thread::cached_seconds().count());
+
+  peer->initialize(this, peer_info, fd, bitfield, encryption_info, extensions);
+
+  if (peer->file_descriptor() == -1) {
+    peer_info->set_connection(nullptr);
+    return false;
+  }
+
+  return true;
+}
+
+LIBTORRENT_EXPORT void
 DownloadProtocol::peer_disconnected(PeerConnectionBase* peer, int flags) {
   peer->cleanup();
   peer->mutable_peer_info()->set_connection(nullptr);
