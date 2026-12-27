@@ -453,9 +453,7 @@ test_torrent::test_download_protocol_callbacks() {
   scoped_download added{downloads()->add_new(create_metafile("main_callbacks", 1), 0)};
   auto& download = added.download;
   auto* core     = download.ptr();
-  auto* main     = core->main();
 
-  CPPUNIT_ASSERT(core->file_list() == main->file_list());
   CPPUNIT_ASSERT(core->data() == core->file_list()->data());
 
   core->data()->slot_partially_done()      = [&] { ++partially_done; };
@@ -501,7 +499,7 @@ test_torrent::test_download_protocol_callbacks() {
       CPPUNIT_ASSERT(!download.c_tracker_controller().is_active());
       storage_error_called = true;
     });
-  main->chunk_list()->slot_storage_error()("test storage error");
+  core->chunk_list()->slot_storage_error()("test storage error");
   CPPUNIT_ASSERT(storage_error_called);
   CPPUNIT_ASSERT(!download.info()->is_active());
   CPPUNIT_ASSERT(!download.info()->is_open());
@@ -833,6 +831,11 @@ test_torrent::test_meta_download_trust_and_name() {
   added.download = downloads()->add_session(std::move(reloaded), 0);
   CPPUNIT_ASSERT(added.download.info()->is_meta_download());
   CPPUNIT_ASSERT_EQUAL(hash, added.download.info()->hash().str());
+
+  added.download.ptr()->set_metadata_size(1024);
+  CPPUNIT_ASSERT_EQUAL(uint64_t{1024}, added.download.file_list()->size_bytes());
+  CPPUNIT_ASSERT_EQUAL(size_t{1024}, added.download.info()->metadata_size());
+  CPPUNIT_ASSERT_THROW(added.download.ptr()->set_metadata_size(1025), torrent::communication_error);
 }
 
 void

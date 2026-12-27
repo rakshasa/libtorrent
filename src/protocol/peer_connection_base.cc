@@ -128,7 +128,7 @@ PeerConnectionBase::initialize(DownloadProtocol* download, PeerInfo* peerInfo, i
 
   m_peer_chunks.download_cache()->clear();
 
-  if (!m_download->file_list()->is_done()) {
+  if (!m_download->is_done()) {
     m_down.mark_interested_and_schedule();
   }
 }
@@ -412,7 +412,7 @@ PeerConnectionBase::down_chunk_start(const Piece& piece) {
     return false;
   }
 
-  if (!m_download->file_list()->is_valid_piece(piece))
+  if (!m_download->is_valid_piece(piece))
     throw internal_error("Incoming pieces list contains a bad piece.");
 
   if (!m_down.chunk.is_valid() || piece.index() != m_down.chunk.index()) {
@@ -934,8 +934,8 @@ PeerConnectionBase::write_prepare_piece() {
   m_up.piece = m_peer_chunks.upload_queue()->pop_front();
 
   // Move these checks somewhere else?
-  if (!m_download->file_list()->is_valid_piece(m_up.piece) ||
-      !m_download->file_list()->bitfield()->get(m_up.piece.index())) {
+  if (!m_download->is_valid_piece(m_up.piece) ||
+      !m_download->bitfield()->get(m_up.piece.index())) {
     char buffer[128];
 
     snprintf(buffer, 128, "Peer requested an invalid piece: %u %u %u",
@@ -1026,7 +1026,7 @@ PeerConnectionBase::try_request_pieces() {
     }
 
     for (auto& p : pieces) {
-      if (!m_download->file_list()->is_valid_piece(*p) || !m_peer_chunks.bitfield()->get(p->index()))
+      if (!m_download->is_valid_piece(*p) || !m_peer_chunks.bitfield()->get(p->index()))
         throw internal_error("PeerConnectionBase::try_request_pieces() tried to use an invalid piece.");
 
       m_up.protocol->write_request(*p);

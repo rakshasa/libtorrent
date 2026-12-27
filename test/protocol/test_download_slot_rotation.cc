@@ -19,6 +19,7 @@
 #include "protocol/extensions.h"
 #include "protocol/peer_connection_base.h"
 #include "protocol/peer_connection_leech.h"
+#include "torrent/data/download_data.h"
 #include "torrent/download/choke_group.h"
 #include "torrent/download/choke_queue.h"
 #include "torrent/download/group_entry.h"
@@ -526,9 +527,9 @@ test_download_slot_rotation::test_no_pieces_sends_not_interested() {
     CPPUNIT_ASSERT(::socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
 
     torrent::download::DownloadContext context;
-    torrent::FileList files;
+    torrent::DownloadData data;
     torrent::ChunkList chunks;
-    torrent::DownloadProtocol download(&context, &files, &chunks);
+    torrent::DownloadProtocol download(&context, &data, &chunks);
     torrent::choke_group group;
     slot_entry entry;
     auto* queue = group.down_queue();
