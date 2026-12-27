@@ -49,7 +49,7 @@ Manager::Manager()
     if (itr == runtime::download_manager()->end())
       return nullptr;
 
-    return (*itr)->main();
+    return (*itr)->protocol();
   };
   m_handshake_manager->slot_download_obfuscated() = [](auto hash) -> DownloadProtocol* {
     auto itr = std::find_if(runtime::download_manager()->begin(), runtime::download_manager()->end(),
@@ -58,7 +58,7 @@ Manager::Manager()
     if (itr == runtime::download_manager()->end())
       return nullptr;
 
-    return (*itr)->main();
+    return (*itr)->protocol();
   };
 
   runtime::network_manager()->listen_inet_unsafe()->slot_accepted()  = [this](auto& handshake, auto fd, auto sa) { return m_handshake_manager->add_incoming(handshake, fd, sa); };
@@ -95,16 +95,16 @@ Manager::initialize_download(std::shared_ptr<download::DownloadCore> download) {
       return m_handshake_manager->erase_download(download);
     };
 
-  m_resource_manager->insert(d->main(), 1);
-  auto rollback = utils::scope_guard([&] { m_resource_manager->erase(d->main()); });
+  m_resource_manager->insert(d->protocol(), 1);
+  auto rollback = utils::scope_guard([&] { m_resource_manager->erase(d->protocol()); });
 
   m_chunk_manager->insert(d->chunk_list());
   rollback.append([&] { m_chunk_manager->erase(d->chunk_list()); });
 
   d->chunk_list()->set_chunk_size(d->file_list()->chunk_size());
 
-  d->main()->set_upload_throttle(m_uploadThrottle->throttle_list());
-  d->main()->set_download_throttle(m_downloadThrottle->throttle_list());
+  d->protocol()->set_upload_throttle(m_uploadThrottle->throttle_list());
+  d->protocol()->set_download_throttle(m_downloadThrottle->throttle_list());
 
   runtime::download_manager()->insert(download);
   rollback.reset();
