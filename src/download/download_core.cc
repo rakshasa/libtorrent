@@ -25,9 +25,34 @@
 namespace torrent::download {
 
 DownloadCore::DownloadCore()
-  : m_protocol(std::make_unique<DownloadProtocol>(&m_context, &m_file_list, &m_chunk_list)) {
-  m_context.get_completed_bytes = [this] { return m_file_list.completed_bytes(); };
+  : m_protocol(std::make_unique<DownloadProtocol>(&m_context, data(), &m_chunk_list)) {
+
+  m_context.do_is_valid_piece = [this](const Piece& piece) { return m_file_list.is_valid_piece(piece); };
+
+  m_context.get_chunk_index_size = [this](uint32_t index) { return m_file_list.chunk_index_size(index); };
+  m_context.get_chunk_size       = [this] { return m_file_list.chunk_size(); };
+  m_context.get_completed_bytes  = [this] { return m_file_list.completed_bytes(); };
+  m_context.get_size_bytes       = [this] { return m_file_list.size_bytes(); };
+
+  m_context.set_metadata_size = [this](size_t size) { set_metadata_size(size); };
+
+  m_chunk_list.slot_create_chunk() = [this](uint32_t index, int prot) {
+      return m_file_list.create_chunk_index(index, prot);
+    };
+  m_chunk_list.slot_create_hashing_chunk() = [this](uint32_t index, int prot) {
+      return m_file_list.create_hashing_chunk_index(index, prot);
+    };
+  m_chunk_list.slot_free_diskspace() = [this](FileList::cache_list& cache) {
+      return m_file_list.free_diskspace(cache);
+    };
+  m_protocol->delegator()->slot_chunk_size() = [this](auto index) {
+      return m_file_list.chunk_index_size(index);
+    };
+
+  m_context.do_open.emplace_back([this](uint32_t) { m_protocol->open(FileList::open_no_create, m_file_list); });
+
   m_file_list.register_events(&m_context);
+  m_chunk_list.set_data(data());
 
   m_protocol->tracker_list()->register_events(&m_context);
   m_protocol->tracker_list()->set_info(info());
@@ -52,11 +77,11 @@ DownloadCore::cleanup() {
 
 void
 DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_t tracker_key) {
-  char hashObfuscated[20];
-  sha1_salt("req2", 4, hash.c_str(), hash.length(), hashObfuscated);
+  char hash_obfuscated[20];
+  sha1_salt("req2", 4, hash.c_str(), hash.length(), hash_obfuscated);
 
   info()->mutable_hash().assign(hash.c_str());
-  info()->mutable_hash_obfuscated().assign(hashObfuscated);
+  info()->mutable_hash_obfuscated().assign(hash_obfuscated);
 
   info()->mutable_local_id().assign(id.c_str());
 
@@ -70,16 +95,39 @@ DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_
   // Hash cleanup must be registered before storage sync and protocol close.
   m_hash_checker = std::make_unique<data::HashChecker>(&m_chunk_list, hash_queue(), m_hash, &m_context);
 
-  // Connect various signals and slots.
-  m_hash_checker->slot_hash_done()       = [protocol = m_protocol.get()](const auto& h, bool matches) { protocol->receive_chunk_hash_done(h, matches); };
-  m_hash_checker->slot_chunk_completed() = [this](auto index) { m_file_list.mark_completed(index); };
-  m_hash_checker->slot_checked()         = [protocol = m_protocol.get(), hash_checker = m_hash_checker.get(), queue = hash_queue()] {
-      protocol->receive_initial_hash(hash_checker, queue);
+  m_hash_checker->slot_hash_done() = [this](const auto& h, bool matches) {
+      m_protocol->receive_chunk_hash_done(h, matches, m_file_list);
+    };
+  m_hash_checker->slot_chunk_completed() = [this](auto index) {
+      m_file_list.mark_completed(index);
+    };
+  m_hash_checker->slot_checked() = [this] {
+      m_protocol->receive_initial_hash(m_hash_checker.get(), hash_queue(), m_file_list);
     };
 
   m_chunk_list.register_events(&m_context);
-  m_protocol->register_events();
+  m_protocol->register_events(m_file_list);
+
   m_protocol->tracker_list()->initialize_controller(&m_context);
+}
+
+void
+DownloadCore::set_metadata_size(size_t size) {
+  if (info()->is_meta_download()) {
+    if (size == 0 || size > (1 << 26))
+      throw communication_error("Peer-supplied invalid metadata size.");
+
+    if (m_file_list.size_bytes() < 2)
+      m_file_list.reset_filesize(size);
+    else if (size != m_file_list.size_bytes())
+      throw communication_error("Peer-supplied metadata size mismatch.");
+
+  } else {
+    if (info()->metadata_size() && info()->metadata_size() != size)
+      throw communication_error("Peer-supplied metadata size mismatch.");
+  }
+
+  info()->set_metadata_size(size);
 }
 
 void

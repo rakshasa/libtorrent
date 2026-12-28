@@ -50,7 +50,7 @@ PeerConnection<type>::initialize_custom() {
   }
 
 //   if (m_download->content()->chunks_completed() != 0) {
-//     m_up.protocol->write_bitfield(m_download->file_list()->bitfield()->size_bytes());
+//     m_up.protocol->write_bitfield(m_download->bitfield()->size_bytes());
 
 //     m_up.protocol->buffer()->prepare_end();
 //     m_up.protocol->set_position(0);
@@ -204,7 +204,7 @@ PeerConnection<type>::read_message() {
     // manager?
     m_down.mark_choked();
 
-    if (m_down.restore_interest(m_download->file_list()->is_done()))
+    if (m_down.restore_interest(m_download->is_done()))
       write_insert_poll_safe();
 
     down_chunk_release();
@@ -780,7 +780,7 @@ PeerConnection<type>::read_have_chunk(uint32_t index) {
   if (m_peer_chunks.bitfield()->get(index))
     return;
 
-  m_download->chunk_statistics()->received_have_chunk(&m_peer_chunks, index, m_download->file_list()->chunk_size());
+  m_download->chunk_statistics()->received_have_chunk(&m_peer_chunks, index, m_download->chunk_size());
 
   if (type == download::Download::CONNECTION_INITIAL_SEED)
     m_download->initial_seeding()->chunk_seen(index, this);
@@ -789,13 +789,13 @@ PeerConnection<type>::read_have_chunk(uint32_t index) {
   // so that we keep accurate chunk statistics until that is done).
   if (m_peer_chunks.bitfield()->is_all_set()) {
     if (type == download::Download::CONNECTION_SEED ||
-        (type != download::Download::CONNECTION_INITIAL_SEED && m_download->file_list()->is_done()))
+        (type != download::Download::CONNECTION_INITIAL_SEED && m_download->is_done()))
       throw close_connection();
 
     m_download->choke_group()->up_queue()->set_not_queued(this, &m_up.choke);
   }
 
-  if (type != download::Download::CONNECTION_LEECH || m_download->file_list()->is_done())
+  if (type != download::Download::CONNECTION_LEECH || m_download->is_done())
     return;
 
   if (m_down.is_interested() && m_down.has_pending_request())
@@ -835,7 +835,7 @@ PeerConnection<download::Download::CONNECTION_INITIAL_SEED>::offer_chunk() {
 
   m_up.protocol->write_have(index);
   m_data.lastIndex = index;
-  m_data.bytesLeft = m_download->file_list()->chunk_index_size(index);
+  m_data.bytesLeft = m_download->chunk_index_size(index);
 }
 
 template<>
@@ -845,7 +845,7 @@ PeerConnection<download::Download::CONNECTION_INITIAL_SEED>::should_upload() {
   // remove it from the queue to better use our bandwidth on rare chunks.
   while (!m_peer_chunks.upload_queue()->empty() &&
          !m_download->initial_seeding()->should_upload(m_peer_chunks.upload_queue()->front().index()))
-    reject_request(m_peer_chunks.upload_queue()->pop_front());
+    reject_request(m_peer_chunks.upload_queue_pop_front());
 
   // If queue ends up empty, choke peer to let it know that it
   // shouldn't wait for the cancelled pieces to be sent.

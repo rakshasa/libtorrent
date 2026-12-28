@@ -55,6 +55,7 @@ struct RequestListGuard {
   auto delegator = std::make_unique<torrent::Delegator>();              \
   delegator->slot_chunk_find() = std::bind(&fpc_prefix ## _find_peer_chunk, std::placeholders::_1); \
   delegator->slot_chunk_size() = std::bind(&chunk_index_size, std::placeholders::_1); \
+  delegator->slot_memory_short() = [] { return false; };                \
   delegator->transfer_list()->slot_canceled()  = std::bind(&transfer_list_void); \
   delegator->transfer_list()->slot_queued()    = std::bind(&transfer_list_void); \
   delegator->transfer_list()->slot_completed() = std::bind(&transfer_list_completed, delegator->transfer_list(), std::placeholders::_1); \
@@ -184,6 +185,55 @@ TestRequestList::test_selected_priority() {
   auto itr = delegator->transfer_list()->find(0);
   CPPUNIT_ASSERT(itr != delegator->transfer_list()->end());
   CPPUNIT_ASSERT((*itr)->priority() == torrent::PRIORITY_NORMAL);
+
+  request_list->clear();
+}
+
+void
+TestRequestList::test_delegate_memory_short() {
+  SETUP_ALL(basic);
+
+  uint32_t next_chunk   = 0;
+  bool     memory_short = false;
+
+  delegator->slot_chunk_find()   = [&](torrent::PeerChunks*) { return torrent::ChunkSelector::find_result{next_chunk++, false}; };
+  delegator->slot_chunk_size()   = [](uint32_t) { return 3 * torrent::Delegator::block_size; };
+  delegator->slot_memory_short() = [&] { return memory_short; };
+
+  auto other_info   = std::make_unique<torrent::PeerInfo>(wrap_ai_get_first_sa("1.2.3.5", "5000").get());
+  auto other_chunks = std::make_unique<torrent::PeerChunks>();
+  other_chunks->set_peer_info(other_info.get());
+  other_chunks->bitfield()->set_size_bits(8);
+  other_chunks->bitfield()->allocate();
+  other_chunks->bitfield()->set_range(0, 7);
+
+  // Declared after the other peer, as the transfers cleared here still point to it.
+  auto scope_guard = torrent::utils::scope_guard([&]() {
+      CLEAR_TRANSFERS();
+    });
+
+  auto delegate_to_other = [&](uint32_t max_blocks) {
+      std::vector<std::pair<uint32_t, uint32_t>> blocks;
+
+      for (auto transfer : delegator->delegate(other_chunks.get(), std::nullopt, max_blocks))
+        blocks.emplace_back(transfer->piece().index(), transfer->piece().offset() / torrent::Delegator::block_size);
+
+      return blocks;
+    };
+
+  using blocks_type = std::vector<std::pair<uint32_t, uint32_t>>;
+
+  CPPUNIT_ASSERT(request_list->delegate(1).size() == 1);
+
+  // Each peer gets a piece of its own.
+  CPPUNIT_ASSERT((delegate_to_other(1) == blocks_type{{1, 0}}));
+
+  // The blocks left in the started pieces come first, a new piece only when there are no more.
+  memory_short = true;
+
+  CPPUNIT_ASSERT((delegate_to_other(3) == blocks_type{{0, 1}, {0, 2}, {1, 1}}));
+  CPPUNIT_ASSERT((delegate_to_other(2) == blocks_type{{1, 2}, {2, 0}}));
+  CPPUNIT_ASSERT(delegator->transfer_list()->size() == 3);
 
   request_list->clear();
 }

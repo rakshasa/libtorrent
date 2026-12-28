@@ -7,6 +7,7 @@
 #include <limits>
 
 #include "manager.h"
+#include "download/download_context.h"
 #include "download/download_protocol.h"
 #include "download/download_core.h"
 #include "protocol/encryption_policy.h"
@@ -314,7 +315,7 @@ ProtocolExtension::parse_handshake() {
   }
 
   if (message[key_metadataSize].is_value())
-    m_download->set_metadata_size(message[key_metadataSize].as_value());
+    m_download->context()->set_metadata_size(message[key_metadataSize].as_value());
 
   if (message[key_reqq].is_value()) {
     int64_t reqq = message[key_reqq].as_value();

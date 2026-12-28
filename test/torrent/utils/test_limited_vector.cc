@@ -11,15 +11,15 @@
 CPPUNIT_TEST_SUITE_NAMED_REGISTRATION(test_limited_vector, "torrent/utils");
 
 void
-test_limited_vector::test_insert_sorted() {
+test_limited_vector::test_insert_fill() {
   torrent::ext::limited_vector<int> values(5);
 
   CPPUNIT_ASSERT(values.limit() == 5);
-  CPPUNIT_ASSERT(*values.insert_sorted(4) == 4);
-  values.insert_sorted(1);
-  values.insert_sorted(3);
-  values.insert_sorted(3);
-  values.insert_sorted(2);
+  CPPUNIT_ASSERT(*values.insert_fill(4) == 4);
+  values.insert_fill(1);
+  values.insert_fill(3);
+  values.insert_fill(3);
+  values.insert_fill(2);
 
   CPPUNIT_ASSERT(std::vector<int>(values.begin(), values.end()) == (std::vector<int>{ 4, 3, 3, 2, 1 }));
 }
@@ -27,9 +27,9 @@ test_limited_vector::test_insert_sorted() {
 void
 test_limited_vector::test_insert_bounded() {
   torrent::ext::limited_vector<int> values(3);
-  values.insert_sorted(4);
-  values.insert_sorted(1);
-  values.insert_sorted(3);
+  values.insert_fill(4);
+  values.insert_fill(1);
+  values.insert_fill(3);
 
   CPPUNIT_ASSERT(!values.insert_bounded(0));
   CPPUNIT_ASSERT(!values.insert_bounded(1));
@@ -39,9 +39,9 @@ test_limited_vector::test_insert_bounded() {
   CPPUNIT_ASSERT(std::vector<int>(values.begin(), values.end()) == (std::vector<int>{ 5, 4, 3 }));
 
   values.clear();
-  values.insert_sorted(7);
-  values.insert_sorted(9);
-  values.insert_sorted(8);
+  values.insert_fill(7);
+  values.insert_fill(9);
+  values.insert_fill(8);
   CPPUNIT_ASSERT(values.insert_bounded(10));
   CPPUNIT_ASSERT(std::vector<int>(values.begin(), values.end()) == (std::vector<int>{ 10, 9, 8 }));
 }
@@ -49,9 +49,9 @@ test_limited_vector::test_insert_bounded() {
 void
 test_limited_vector::test_custom_compare() {
   torrent::ext::limited_vector<int, std::less<int>> values(3);
-  values.insert_sorted(4);
-  values.insert_sorted(1);
-  values.insert_sorted(3);
+  values.insert_fill(4);
+  values.insert_fill(1);
+  values.insert_fill(3);
 
   CPPUNIT_ASSERT(!values.insert_bounded(5));
   CPPUNIT_ASSERT(values.insert_bounded(2));
@@ -62,7 +62,7 @@ test_limited_vector::test_custom_compare() {
 void
 test_limited_vector::test_single_element() {
   torrent::ext::limited_vector<int> values(1);
-  values.insert_sorted(3);
+  values.insert_fill(3);
 
   CPPUNIT_ASSERT(!values.insert_bounded(2));
   CPPUNIT_ASSERT(!values.insert_bounded(3));
