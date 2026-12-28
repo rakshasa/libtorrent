@@ -49,6 +49,9 @@ public:
   // TODO: Add as a subscription.
   void                try_free_memory(uint64_t size);
 
+  // The chunks in use, which 'try_free_memory' cannot free, take more than half of the memory.
+  bool                is_memory_short() const;
+
   void                periodic_sync();
 
 private:

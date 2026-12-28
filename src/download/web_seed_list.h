@@ -6,15 +6,17 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "torrent/system/scheduler.h"
 
 namespace torrent {
 
+class Bitfield;
 class Block;
 class DownloadProtocol;
-class File;
+class FileList;
 class PeerInfo;
 
 } // namespace torrent
@@ -42,7 +44,7 @@ public:
 
   // The paths are the names the torrent gives its files, one per file in the file list, escaped for
   // use in an url. They are added to the urls that end with a slash.
-  WebSeedList(DownloadProtocol* download, std::vector<std::string> urls, std::vector<std::string> file_paths);
+  WebSeedList(DownloadProtocol* download, const FileList& files, std::vector<std::string> urls, std::vector<std::string> file_paths);
   ~WebSeedList();
 
   static bool         is_supported_url(const std::string& url);
@@ -50,6 +52,8 @@ public:
 
   const auto&         seeds() const;
   std::string         request_url(const WebSeed& seed, uint32_t file_index) const;
+
+  std::pair<uint32_t, uint32_t> find_longest_gap(const Bitfield& available) const;
 
   void                start();
   void                stop();
@@ -92,9 +96,11 @@ private:
 
   void                catch_storage_error(const std::function<void()>& fn);
 
+  uint32_t            block_left(uint64_t position) const;
   uint32_t            file_index_at(uint64_t position) const;
 
   DownloadProtocol*   m_download;
+  const FileList&     m_files;
 
   std::vector<std::unique_ptr<WebSeed>> m_seeds;
   std::vector<std::string>              m_file_paths;

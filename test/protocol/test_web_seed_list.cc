@@ -46,7 +46,6 @@
 #include "torrent/runtime/download_manager.h"
 #include "torrent/system/thread.h"
 #include "torrent/torrent.h"
-#include "torrent/utils/random.h"
 
 CPPUNIT_TEST_SUITE_REGISTRATION(test_web_seed_list);
 
@@ -86,7 +85,6 @@ random_content(const std::vector<test_file>& files) {
 class accessible_file_list : public torrent::FileList {
 public:
   using torrent::FileList::initialize;
-  using torrent::FileList::mutable_data;
 };
 
 class accessible_download_data : public torrent::DownloadData {
@@ -119,12 +117,15 @@ public:
   void                             process_until(std::function<bool()> done);
   void                             add_time(std::chrono::microseconds time) { m_time_offset += time; }
 
-  bool                             is_done()             { return m_protocol->file_list()->is_done(); }
+  bool                             is_done() const       { return m_core.protocol()->is_done(); }
   void                             assert_files_on_disk() const;
 
-  auto*                             protocol()           { return m_protocol.get(); }
-  auto*                             transfer_list()      { return m_protocol->delegator()->transfer_list(); }
-  const torrent::download::WebSeed& seed(size_t index)   { return *m_protocol->web_seeds()->seeds().at(index); }
+  auto*                             protocol() const     { return m_core.protocol(); }
+  auto*                             file_list()          { return m_core.file_list(); }
+  void                              start()              { protocol()->start(0, *file_list()); }
+  void                              update_priorities()  { protocol()->receive_update_priorities(*file_list()); }
+  auto*                             transfer_list()      { return protocol()->delegator()->transfer_list(); }
+  const torrent::download::WebSeed& seed(size_t index)   { return *protocol()->web_seeds()->seeds().at(index); }
   std::vector<Request>              requests(size_t server_index) const { return m_servers.at(server_index)->requests(); }
 
   std::string                      content;
@@ -145,11 +146,8 @@ private:
   std::vector<test_file>                    m_files;
   std::vector<torrent::ChunkHandle>         m_hashing;
 
-  torrent::ChunkManager                         m_chunk_manager;
-  torrent::download::DownloadContext            m_context;
-  torrent::FileList                             m_file_list;
-  torrent::ChunkList                            m_chunk_list;
-  std::unique_ptr<torrent::DownloadProtocol>    m_protocol;
+  torrent::ChunkManager                        m_chunk_manager;
+  torrent::download::DownloadCore              m_core;
 
   std::vector<std::unique_ptr<LoopbackHttpServer>> m_servers;
 };
@@ -160,11 +158,11 @@ web_seed_download::web_seed_download(const std::vector<test_file>& files)
 
   CPPUNIT_ASSERT(::mkdtemp(m_directory.data()) != nullptr);
 
-  m_context.do_stop_handshakes = [](auto) {};
-  m_context.do_hash_check_add  = [this](auto& handle) { m_hashing.push_back(handle); };
+  m_core.context()->do_stop_handshakes = [](auto) {};
+  m_core.context()->do_hash_check_add  = [this](auto& handle) { m_hashing.push_back(handle); };
 
-  m_protocol = std::make_unique<torrent::DownloadProtocol>(&m_context, &m_file_list, &m_chunk_list);
-  m_protocol->set_download_throttle(&throttle);
+  protocol()->register_events(*m_core.file_list());
+  protocol()->set_download_throttle(&throttle);
 
   std::vector<torrent::FileList::split_type> splits;
 
@@ -174,7 +172,7 @@ web_seed_download::web_seed_download(const std::vector<test_file>& files)
     splits.emplace_back(file.size, path, file.is_padding ? torrent::File::flag_attr_padding : 0);
   }
 
-  auto* file_list = m_protocol->file_list();
+  auto* file_list = m_core.file_list();
 
   file_list->set_multi_file(true);
   (file_list->*&accessible_file_list::initialize)(content.size(), chunk_size);
@@ -185,29 +183,28 @@ web_seed_download::web_seed_download(const std::vector<test_file>& files)
   for (auto& file : *file_list)
     file->set_flags(torrent::File::flag_create_queued | torrent::File::flag_resize_queued);
 
-  m_protocol->chunk_list()->set_manager(&m_chunk_manager);
-  m_protocol->chunk_list()->set_chunk_size(chunk_size);
+  protocol()->chunk_list()->set_manager(&m_chunk_manager);
+  protocol()->chunk_list()->set_chunk_size(chunk_size);
 
-  auto* data      = (file_list->*&accessible_file_list::mutable_data)();
+  auto* data      = m_core.data();
   auto* completed = (data->*&accessible_download_data::mutable_completed_bitfield)();
 
   completed->allocate();
   completed->unset_all();
 
-  m_protocol->open(0);
-  m_protocol->chunk_selector()->initialize(m_protocol->chunk_statistics());
-  m_protocol->receive_update_priorities();
+  protocol()->open(0, *file_list);
+  protocol()->chunk_selector()->initialize(protocol()->chunk_statistics());
+  update_priorities();
 }
 
 web_seed_download::~web_seed_download() {
-  if (m_protocol->info()->is_active())
-    m_protocol->stop();
+  if (protocol()->info()->is_active())
+    protocol()->stop();
 
   for (auto& handle : m_hashing)
-    m_protocol->chunk_list()->release(&handle, torrent::ChunkList::release_default);
+    protocol()->chunk_list()->release(&handle, torrent::ChunkList::release_default);
 
-  m_protocol->close();
-  m_protocol.reset();
+  m_core.cleanup();
 
   std::filesystem::remove_all(m_directory);
 }
@@ -228,7 +225,7 @@ web_seed_download::set_urls(std::vector<std::string> urls) {
   for (size_t i = 0; i < m_files.size(); i++)
     paths.push_back(escaped_path(i));
 
-  m_protocol->set_web_seeds(std::make_unique<torrent::download::WebSeedList>(m_protocol.get(), std::move(urls), std::move(paths)));
+  protocol()->set_web_seeds(std::make_unique<torrent::download::WebSeedList>(protocol(), *file_list(), std::move(urls), std::move(paths)));
 }
 
 std::string
@@ -262,8 +259,8 @@ web_seed_download::hash_chunks() {
     auto position = uint64_t{handle.index()} * chunk_size;
     auto matches  = handle.chunk()->compare_buffer(content.data() + position, 0, handle.chunk()->chunk_size());
 
-    m_protocol->receive_chunk_hash_done(handle, matches);
-    m_protocol->chunk_list()->release(&handle, torrent::ChunkList::release_default);
+    protocol()->receive_chunk_hash_done(handle, matches, *file_list());
+    protocol()->chunk_list()->release(&handle, torrent::ChunkList::release_default);
   }
 }
 
@@ -320,9 +317,6 @@ void
 test_web_seed_list::setUp() {
   test_fixture::setUp();
   mock_redirect_defaults();
-  mock_redirect(torrent::random_uniform_uint32, std::function<uint32_t(uint32_t, uint32_t)>([](uint32_t min, uint32_t max) {
-      return min + std::rand() % (uint64_t{max} - min + 1);
-    }));
 
   torrent::initialize_main_thread();
   torrent::initialize();
@@ -348,7 +342,7 @@ test_web_seed_list::test_url_list_of_torrent() {
       object->insert_key("url-list", std::move(url_list));
 
       auto  download  = torrent::runtime::download_manager()->add_new(std::move(object), 0);
-      auto* web_seeds = download.ptr()->main()->web_seeds();
+      auto* web_seeds = download.ptr()->protocol()->web_seeds();
 
       std::vector<std::string> urls;
 
@@ -397,7 +391,7 @@ test_web_seed_list::test_request_url() {
 
   web_seed_download single({{"file", 1000}});
   single.set_urls({"http://127.0.0.1:1/dir/", "http://127.0.0.1:1/get?id=1"});
-  single.protocol()->file_list()->set_multi_file(false);
+  single.file_list()->set_multi_file(false);
 
   auto* single_seeds = single.protocol()->web_seeds();
 
@@ -416,26 +410,28 @@ test_web_seed_list::test_find_longest_gap() {
   available.allocate();
   available.set_all();
 
+  download.set_urls({"http://example.com/"});
+  auto* seeds    = download.protocol()->web_seeds();
   auto* selector = download.protocol()->chunk_selector();
 
-  CPPUNIT_ASSERT((selector->find_longest_gap(available) == gap_type{0, 20}));
+  CPPUNIT_ASSERT((seeds->find_longest_gap(available) == gap_type{0, 20}));
 
   selector->using_index(8);
-  CPPUNIT_ASSERT((selector->find_longest_gap(available) == gap_type{9, 20}));
+  CPPUNIT_ASSERT((seeds->find_longest_gap(available) == gap_type{9, 20}));
 
   available.unset(12);
-  CPPUNIT_ASSERT((selector->find_longest_gap(available) == gap_type{0, 8}));
+  CPPUNIT_ASSERT((seeds->find_longest_gap(available) == gap_type{0, 8}));
 
   selector->using_index(0);
   selector->using_index(16);
-  CPPUNIT_ASSERT((selector->find_longest_gap(available) == gap_type{1, 8}));
+  CPPUNIT_ASSERT((seeds->find_longest_gap(available) == gap_type{1, 8}));
 
-  download.protocol()->file_list()->at(1)->set_priority(torrent::PRIORITY_HIGH);
-  download.protocol()->receive_update_priorities();
-  CPPUNIT_ASSERT((selector->find_longest_gap(available) == gap_type{9, 11}));
+  download.file_list()->at(1)->set_priority(torrent::PRIORITY_HIGH);
+  download.update_priorities();
+  CPPUNIT_ASSERT((seeds->find_longest_gap(available) == gap_type{9, 11}));
 
   available.unset_all();
-  CPPUNIT_ASSERT((selector->find_longest_gap(available) == gap_type{}));
+  CPPUNIT_ASSERT((seeds->find_longest_gap(available) == gap_type{}));
 }
 
 void
@@ -443,7 +439,7 @@ test_web_seed_list::test_downloads_all_files() {
   web_seed_download download(many_files);
 
   download.set_urls({download.serve(&web_seed_download::answer)});
-  download.protocol()->start(0);
+  download.start();
   download.process_until([&] { return download.is_done(); });
   download.assert_files_on_disk();
 
@@ -463,7 +459,7 @@ test_web_seed_list::test_downloads_through_throttle() {
   download.throttle_quota = 10000;
 
   download.set_urls({download.serve(&web_seed_download::answer)});
-  download.protocol()->start(0);
+  download.start();
 
   int updates{};
 
@@ -481,18 +477,24 @@ test_web_seed_list::test_leaves_the_blocks_of_peers() {
   web_seed_download download({{"wanted", 16 * chunk_size}, {"unwanted", 16 * chunk_size}});
   torrent::PeerInfo peer(torrent::sa_make_unspec().get());
 
-  auto* file_list = download.protocol()->file_list();
+  auto* file_list = download.file_list();
 
   file_list->at(1)->set_priority(torrent::PRIORITY_OFF);
-  download.protocol()->receive_update_priorities();
+  download.update_priorities();
 
   auto* block_list = *download.transfer_list()->insert(torrent::Piece(10, 0, chunk_size), torrent::Delegator::block_size);
   auto* transfer   = (*block_list)[2].insert(&peer);
 
+  download.protocol()->delegator()->slot_memory_short() = [] { return true; };
+
   download.set_urls({download.serve(&web_seed_download::answer)});
-  download.protocol()->start(0);
+  download.start();
   download.process_until([&] { return file_list->completed_chunks() == 15 && block_list->finished() == 3; });
 
+  // With little memory the web seed should finish the started piece first.
+  auto requests = download.requests(0);
+  CPPUNIT_ASSERT(!requests.empty());
+  CPPUNIT_ASSERT_EQUAL(std::string("bytes=655360-688127"), requests.front().header("Range"));
   CPPUNIT_ASSERT(transfer->is_queued());
   CPPUNIT_ASSERT(!(*block_list)[2].is_finished());
 
@@ -520,11 +522,11 @@ test_web_seed_list::test_corrupt_data_disables() {
     };
 
   download.set_urls({download.serve(corrupt_answer)});
-  download.protocol()->start(0);
+  download.start();
   download.process_until([&] { return download.seed(0).is_disabled; });
 
   CPPUNIT_ASSERT(!download.seed(0).is_active);
-  CPPUNIT_ASSERT(!download.protocol()->file_list()->bitfield()->get(5));
+  CPPUNIT_ASSERT(!download.protocol()->bitfield()->get(5));
 
   auto request_count = download.requests(0).size();
 
@@ -546,11 +548,11 @@ test_web_seed_list::test_missing_file_is_skipped() {
 
   // The file is in the second and third piece.
   download.set_urls({download.serve(incomplete_answer)});
-  download.protocol()->start(0);
-  download.process_until([&] { return download.protocol()->file_list()->completed_chunks() == download.protocol()->file_list()->size_chunks() - 2; });
+  download.start();
+  download.process_until([&] { return download.protocol()->completed_chunks() == download.protocol()->size_chunks() - 2; });
 
-  CPPUNIT_ASSERT(!download.protocol()->file_list()->bitfield()->get(1));
-  CPPUNIT_ASSERT(!download.protocol()->file_list()->bitfield()->get(2));
+  CPPUNIT_ASSERT(!download.protocol()->bitfield()->get(1));
+  CPPUNIT_ASSERT(!download.protocol()->bitfield()->get(2));
   CPPUNIT_ASSERT(!download.seed(0).is_disabled);
   CPPUNIT_ASSERT(!download.seed(0).is_active);
 }
@@ -566,7 +568,7 @@ test_web_seed_list::test_failure_is_retried_later() {
     };
 
   download.set_urls({download.serve(busy_answer)});
-  download.protocol()->start(0);
+  download.start();
   download.process_until([&] { return download.seed(0).failures == 1; });
 
   CPPUNIT_ASSERT(!download.seed(0).is_active);
@@ -599,8 +601,8 @@ test_web_seed_list::test_stop_while_downloading() {
   web_seed_download download({{"file", 256 * chunk_size}});
 
   download.set_urls({download.serve(&web_seed_download::answer)});
-  download.protocol()->start(0);
-  download.process_until([&] { return download.protocol()->file_list()->completed_chunks() > 10; });
+  download.start();
+  download.process_until([&] { return download.protocol()->completed_chunks() > 10; });
 
   CPPUNIT_ASSERT(download.seed(0).is_active);
 
@@ -614,7 +616,7 @@ test_web_seed_list::test_stop_while_downloading() {
       CPPUNIT_ASSERT(block.is_finished() || block.is_stalled());
   }
 
-  download.protocol()->start(0);
+  download.start();
   download.process_until([&] { return download.is_done(); });
   download.assert_files_on_disk();
 }

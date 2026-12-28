@@ -188,7 +188,7 @@ DownloadConstructor::parse_tracker(const Object& b) {
   }
 
   if (!m_download->info()->is_private())
-    m_download->main()->tracker_list()->insert_url(m_download->main()->tracker_list()->size_group(), "dht://");
+    m_download->protocol()->tracker_list()->insert_url(m_download->protocol()->tracker_list()->size_group(), "dht://");
 
   // Deprecating DHT nodes key in torrent files as this is no longer needed.
   // if (b.has_key_list("nodes")) {
@@ -196,7 +196,7 @@ DownloadConstructor::parse_tracker(const Object& b) {
   //     add_dht_node(node);
   // }
 
-  m_download->main()->tracker_list()->randomize_group_entries();
+  m_download->protocol()->tracker_list()->randomize_group_entries();
 }
 
 void
@@ -204,7 +204,7 @@ DownloadConstructor::add_tracker_group(const Object& b) {
   if (!b.is_list())
     throw bencode_error("Tracker group list not a list");
 
-  auto group = m_download->main()->tracker_list()->size_group();
+  auto group = m_download->protocol()->tracker_list()->size_group();
 
   for (const auto& tracker : b.as_list()) {
     add_tracker_single(tracker, group);
@@ -216,7 +216,7 @@ DownloadConstructor::add_tracker_single(const Object& b, int group) {
   if (!b.is_string())
     throw bencode_error("Tracker entry not a string");
 
-  m_download->main()->tracker_list()->insert_url(group, utils::trim_spaces_str(b.as_string()));
+  m_download->protocol()->tracker_list()->insert_url(group, utils::trim_spaces_str(b.as_string()));
 }
 
 void
@@ -270,7 +270,7 @@ DownloadConstructor::parse_web_seeds(const Object& b) {
 
   std::vector<std::string> file_paths;
 
-  if (m_download->main()->file_list()->is_multi_file()) {
+  if (m_download->file_list()->is_multi_file()) {
     for (const auto& file : info.get_key_list("files")) {
       auto& path = file_paths.emplace_back(name);
 
@@ -284,7 +284,8 @@ DownloadConstructor::parse_web_seeds(const Object& b) {
     file_paths.push_back(name);
   }
 
-  m_download->main()->set_web_seeds(std::make_unique<download::WebSeedList>(m_download->main(), std::move(urls), std::move(file_paths)));
+  auto* protocol = m_download->protocol();
+  protocol->set_web_seeds(std::make_unique<download::WebSeedList>(protocol, *m_download->file_list(), std::move(urls), std::move(file_paths)));
 }
 
 void

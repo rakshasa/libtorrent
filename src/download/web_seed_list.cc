@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cinttypes>
+#include <cstdlib>
 #include <cstring>
 #include <strings.h>
 
@@ -27,7 +28,6 @@
 #include "torrent/runtime/network_config.h"
 #include "torrent/system/callbacks.h"
 #include "torrent/utils/log.h"
-#include "torrent/utils/random.h"
 #include "torrent/utils/string_manip.h"
 
 #define LT_LOG(log_fmt, ...)                                            \
@@ -43,17 +43,18 @@ max_all_active() {
   return std::max(net_thread::http_stack()->max_total_connections() / 2, 1u);
 }
 
-WebSeedList::WebSeedList(DownloadProtocol* download, std::vector<std::string> urls, std::vector<std::string> file_paths)
+WebSeedList::WebSeedList(DownloadProtocol* download, const FileList& files, std::vector<std::string> urls, std::vector<std::string> file_paths)
   : m_download(download),
+    m_files(files),
     m_file_paths(std::move(file_paths)) {
 
-  if (m_file_paths.size() != m_download->file_list()->size_files())
+  if (m_file_paths.size() != m_files.size_files())
     throw internal_error("WebSeedList::WebSeedList() number of file paths does not match the file list.");
 
   for (auto& url : urls) {
     auto& seed = m_seeds.emplace_back(std::make_unique<WebSeed>(std::move(url)));
 
-    seed->available.set_size_bits(m_download->file_list()->size_chunks());
+    seed->available.set_size_bits(m_files.size_chunks());
     seed->available.allocate();
 
     // The throttle calls this while it walks the list of nodes.
@@ -101,7 +102,7 @@ WebSeedList::request_url(const WebSeed& seed, uint32_t file_index) const {
     return seed.url + m_file_paths.at(file_index);
 
   // A multi-file torrent has nowhere else to put the path.
-  if (m_download->file_list()->is_multi_file())
+  if (m_files.is_multi_file())
     return seed.url + "/" + m_file_paths.at(file_index);
 
   return seed.url;
@@ -165,14 +166,14 @@ WebSeedList::receive_corrupt(PeerInfo* peer_info) {
 void
 WebSeedList::update() {
   catch_storage_error([this] {
-      if (m_download->file_list()->data()->wanted_chunks() == 0 || runtime::network_config()->is_block_outgoing())
+      if (m_files.data()->is_partially_done() || runtime::network_config()->is_block_outgoing())
         return;
 
       auto now         = this_thread::cached_time();
       auto next_update = std::chrono::microseconds::max();
 
       // Some torrents name hundreds of mirrors, which should share the load.
-      auto first = random_uniform_uint32(0, m_seeds.size() - 1);
+      auto first = random() % m_seeds.size();
 
       for (size_t i = 0; i < m_seeds.size(); i++) {
         auto& seed = m_seeds[(first + i) % m_seeds.size()];
@@ -241,22 +242,38 @@ WebSeedList::find_work(WebSeed* seed) {
   return false;
 }
 
+// A gap is a run of untouched pieces the server has. Prefer the high priority ranges.
+std::pair<uint32_t, uint32_t>
+WebSeedList::find_longest_gap(const Bitfield& available) const {
+  auto* data = m_files.data();
+
+  for (auto* ranges : {data->high_priority(), data->normal_priority()}) {
+    std::pair<uint32_t, uint32_t> longest{};
+
+    for (const auto& range : *ranges) {
+      uint32_t first = range.first;
+
+      for (uint32_t index = first; index < range.second; ++index) {
+        if (!data->untouched_bitfield()->get(index) || !available.get(index)) {
+          first = index + 1;
+          continue;
+        }
+
+        if (index + 1 - first > longest.second - longest.first)
+          longest = {first, index + 1};
+      }
+    }
+
+    if (longest.first != longest.second)
+      return longest;
+  }
+
+  return {};
+}
+
 bool
 WebSeedList::select_run(WebSeed* seed) const {
-  auto* file_list  = m_download->file_list();
-  auto  chunk_size = uint64_t{file_list->chunk_size()};
-
-  // Start within the first half of the gap, so several downloaders of a new torrent don't all begin
-  // with the same pieces.
-  auto gap = m_download->chunk_selector()->find_longest_gap(seed->available);
-
-  if (gap.first != gap.second) {
-    auto first = gap.first + random_uniform_uint32(0, (gap.second - gap.first - 1) / 2);
-
-    seed->position = first * chunk_size;
-    seed->run_end  = std::min(gap.second * chunk_size, file_list->size_bytes());
-    return true;
-  }
+  auto chunk_size = uint64_t{m_files.chunk_size()};
 
   auto select_blocks = [&](bool aggressive) {
       for (auto* block_list : *m_download->delegator()->transfer_list()) {
@@ -280,7 +297,25 @@ WebSeedList::select_run(WebSeed* seed) const {
       return false;
     };
 
-  return select_blocks(false) || (m_download->delegator()->get_aggressive() && select_blocks(true));
+  auto* delegator     = m_download->delegator();
+  bool  started_first = delegator->slot_memory_short()();
+
+  if (started_first && select_blocks(false))
+    return true;
+
+  // Start in the first half of the gap so that downloaders can exchange pieces.
+  auto gap = find_longest_gap(seed->available);
+
+  if (gap.first != gap.second) {
+    auto length = uint64_t{gap.second} - gap.first;
+    auto first  = gap.first + random() % ((length + 1) / 2);
+
+    seed->position = first * chunk_size;
+    seed->run_end  = std::min(gap.second * chunk_size, m_files.size_bytes());
+    return true;
+  }
+
+  return (!started_first && select_blocks(false)) || (delegator->get_aggressive() && select_blocks(true));
 }
 
 // Continues at the current position, and returns false if the run ended without a new request.
@@ -293,7 +328,7 @@ WebSeedList::continue_run(WebSeed* seed) {
       break;
 
     auto  file_index = file_index_at(seed->position);
-    auto* file       = m_download->file_list()->at(file_index).get();
+    auto* file       = m_files.at(file_index).get();
     auto  end        = std::min(seed->run_end, file->offset() + file->size_bytes());
 
     if (!file->is_padding()) {
@@ -302,9 +337,7 @@ WebSeedList::continue_run(WebSeed* seed) {
     }
 
     // Servers don't have the padding files.
-    auto block_left = Delegator::block_size - seed->position % m_download->file_list()->chunk_size() % Delegator::block_size;
-
-    write(seed, zeros, std::min<uint64_t>(end - seed->position, block_left));
+    write(seed, zeros, std::min<uint64_t>(end - seed->position, block_left(seed->position)));
   }
 
   end_run(seed);
@@ -333,11 +366,10 @@ WebSeedList::is_free(const Block& block, bool aggressive) const {
 // peer has it or if it isn't wanted.
 bool
 WebSeedList::reserve(WebSeed* seed) {
-  auto* file_list     = m_download->file_list();
   auto* transfer_list = m_download->delegator()->transfer_list();
 
-  uint32_t index  = seed->position / file_list->chunk_size();
-  uint32_t offset = seed->position % file_list->chunk_size();
+  uint32_t index  = seed->position / m_files.chunk_size();
+  uint32_t offset = seed->position % m_files.chunk_size();
 
   if (offset % Delegator::block_size != 0)
     return true;
@@ -350,11 +382,14 @@ WebSeedList::reserve(WebSeed* seed) {
     if (offset != 0 || !seed->available.get(index) || wanted.index == ChunkSelector::invalid_chunk)
       return false;
 
-    itr = transfer_list->insert(Piece(index, 0, file_list->chunk_index_size(index)), Delegator::block_size);
+    itr = transfer_list->insert(Piece(index, 0, m_files.chunk_index_size(index)), Delegator::block_size);
 
     (*itr)->set_by_seeder(true);
     (*itr)->set_priority(wanted.high ? PRIORITY_HIGH : PRIORITY_NORMAL);
   }
+
+  if (offset >= (*itr)->piece().length())
+    return false;
 
   auto block      = (*itr)->begin() + offset / Delegator::block_size;
   bool aggressive = m_download->delegator()->get_aggressive();
@@ -377,7 +412,7 @@ WebSeedList::release_reserved(WebSeed* seed) {
     return;
 
   auto* transfer_list = m_download->delegator()->transfer_list();
-  auto  itr           = transfer_list->find(seed->position / m_download->file_list()->chunk_size());
+  auto  itr           = transfer_list->find(seed->position / m_files.chunk_size());
 
   if (itr == transfer_list->end())
     return;
@@ -392,7 +427,7 @@ WebSeedList::release_reserved(WebSeed* seed) {
 
 void
 WebSeedList::start_request(WebSeed* seed, uint32_t file_index, uint64_t end) {
-  auto* file = m_download->file_list()->at(file_index).get();
+  auto* file = m_files.at(file_index).get();
   auto  url  = request_url(*seed, file_index);
 
   auto offset = seed->position - file->offset();
@@ -508,10 +543,8 @@ WebSeedList::process_data(WebSeed* seed) {
     return false;
   }
 
-  uint32_t block_left = Delegator::block_size - seed->position % m_download->file_list()->chunk_size() % Delegator::block_size;
-
   uint32_t size = std::min<uint64_t>({quota,
-                                      block_left,
+                                      block_left(seed->position),
                                       seed->received.size() - seed->received_position,
                                       seed->request_end - seed->position});
 
@@ -549,7 +582,7 @@ WebSeedList::process_failure(WebSeed* seed) {
 
   // The server is fine but doesn't have the file, or has a shorter one.
   if (status == 404 || status == 410 || status == 416) {
-    auto range = m_download->file_list()->at(seed->request_file)->range();
+    auto range = m_files.at(seed->request_file)->range();
 
     seed->available.unset_range(range.first, range.second);
     seed->is_disabled = seed->available.is_all_unset();
@@ -573,7 +606,7 @@ WebSeedList::process_failure(WebSeed* seed) {
 // The data is never more than what is left of the block.
 void
 WebSeedList::write(WebSeed* seed, const char* data, uint32_t size) {
-  auto     chunk_size = m_download->file_list()->chunk_size();
+  auto     chunk_size = m_files.chunk_size();
   uint32_t index      = seed->position / chunk_size;
   uint32_t offset     = seed->position % chunk_size;
 
@@ -581,7 +614,7 @@ WebSeedList::write(WebSeed* seed, const char* data, uint32_t size) {
 
   offset += size;
 
-  if (offset % Delegator::block_size == 0 || offset == m_download->file_list()->chunk_index_size(index))
+  if (offset % Delegator::block_size == 0 || offset == m_files.chunk_index_size(index))
     finish_block(seed);
 
   seed->position += size;
@@ -589,16 +622,15 @@ WebSeedList::write(WebSeed* seed, const char* data, uint32_t size) {
 
 void
 WebSeedList::finish_block(WebSeed* seed) {
-  auto* file_list     = m_download->file_list();
   auto* transfer_list = m_download->delegator()->transfer_list();
 
-  uint32_t index       = seed->position / file_list->chunk_size();
-  uint32_t offset      = seed->position % file_list->chunk_size();
+  uint32_t index       = seed->position / m_files.chunk_size();
+  uint32_t offset      = seed->position % m_files.chunk_size();
   uint32_t block_index = offset / Delegator::block_size;
 
   auto itr = transfer_list->find(index);
 
-  if (itr == transfer_list->end())
+  if (itr == transfer_list->end() || block_index >= (*itr)->size())
     return;
 
   auto& block    = (**itr)[block_index];
@@ -644,19 +676,25 @@ WebSeedList::catch_storage_error(const std::function<void()>& fn) {
   }
 }
 
+// A piece need not be a multiple of the block size.
+uint32_t
+WebSeedList::block_left(uint64_t position) const {
+  uint32_t offset = position % m_files.chunk_size();
+
+  return std::min(Delegator::block_size - offset % Delegator::block_size, m_files.chunk_size() - offset);
+}
+
 uint32_t
 WebSeedList::file_index_at(uint64_t position) const {
-  auto* file_list = m_download->file_list();
-
   // Skips the empty files, as they end where they start.
-  auto itr = std::partition_point(file_list->begin(), file_list->end(), [position](auto& file) {
+  auto itr = std::partition_point(m_files.begin(), m_files.end(), [position](auto& file) {
       return file->offset() + file->size_bytes() <= position;
     });
 
-  if (itr == file_list->end())
+  if (itr == m_files.end())
     throw internal_error("WebSeedList::file_index_at() position is past the last file.");
 
-  return std::distance(file_list->begin(), itr);
+  return std::distance(m_files.begin(), itr);
 }
 
 } // namespace torrent::download

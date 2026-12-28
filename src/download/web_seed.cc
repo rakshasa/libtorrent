@@ -15,10 +15,10 @@ net::HttpGet::receive_result
 WebSeedBuffer::receive(const char* data, size_t size) {
   auto guard = std::scoped_lock(m_mutex);
 
-  if (m_notify == nullptr)
+  if (m_notify == nullptr || size > m_max_size)
     return net::HttpGet::receive_result::refused;
 
-  if (m_data.size() >= m_max_size) {
+  if (size > m_max_size - m_data.size()) {
     m_paused = true;
     return net::HttpGet::receive_result::paused;
   }
