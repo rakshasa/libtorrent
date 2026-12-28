@@ -145,7 +145,7 @@ TestThreadPool::test_max_thread_count() {
 }
 
 void
-TestThreadPool::test_no_descriptors_for_more_threads() {
+TestThreadPool::test_workers_need_no_descriptors() {
   auto* socket_manager = torrent::runtime::socket_manager();
 
   socket_manager->set_category_max_allocation(torrent::runtime::category_internal, 1);
@@ -158,11 +158,13 @@ TestThreadPool::test_no_descriptors_for_more_threads() {
 
   CPPUNIT_ASSERT(pool.add_task(task_1));
   CPPUNIT_ASSERT(pool.add_task(task_2));
-  CPPUNIT_ASSERT(pool.thread_count() == 1);
+  bool second_finished = poll_until_true([&] { return task_2->is_finished(); });
 
   unblock_task(task_1);
 
-  CPPUNIT_ASSERT(poll_until_true([&] { return task_1->is_finished() && task_2->is_finished(); }));
+  CPPUNIT_ASSERT(second_finished);
+  CPPUNIT_ASSERT(pool.thread_count() == 2);
+  CPPUNIT_ASSERT(poll_until_true([&] { return task_1->is_finished(); }));
 }
 
 void

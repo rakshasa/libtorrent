@@ -8,7 +8,7 @@ class TestThreadPool : public TestFixtureWithMainThread {
   CPPUNIT_TEST(test_task_is_received_as_event);
   CPPUNIT_TEST(test_idle_thread_is_used_again);
   CPPUNIT_TEST(test_max_thread_count);
-  CPPUNIT_TEST(test_no_descriptors_for_more_threads);
+  CPPUNIT_TEST(test_workers_need_no_descriptors);
   CPPUNIT_TEST(test_no_descriptors_for_any_thread);
   CPPUNIT_TEST(test_cancel_waiting_task);
   CPPUNIT_TEST(test_cancel_running_task);
@@ -27,7 +27,7 @@ public:
   void test_task_is_received_as_event();
   void test_idle_thread_is_used_again();
   void test_max_thread_count();
-  void test_no_descriptors_for_more_threads();
+  void test_workers_need_no_descriptors();
   void test_no_descriptors_for_any_thread();
   void test_cancel_waiting_task();
   void test_cancel_running_task();

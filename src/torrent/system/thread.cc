@@ -277,11 +277,10 @@ Thread::cancel_callback_and_wait(callback_id& id, Thread* other_thread) {
   id->notify_all();
 }
 
-// Unlike with callbacks there is nothing for the poll to check before it waits, so the interrupt has
-// to be remembered if the thread isn't polling yet.
+// Fix interrupting when shutting down thread.
 void
 Thread::interrupt() {
-  m_poll->do_shutdown_interrupt();
+  m_poll->do_interrupt();
 }
 
 void
