@@ -6,11 +6,11 @@
 
 #include <algorithm>
 #include <cassert>
+#include <climits>
 #include <map>
 #include <unistd.h>
 #include <sys/event.h>
 #include <sys/types.h>
-#include <sys/sysctl.h>
 
 #include "torrent/utils/log.h"
 #include "torrent/exceptions.h"
@@ -18,12 +18,8 @@
 #include "torrent/net/fd.h"
 #include "torrent/system/event.h"
 #include "torrent/system/thread.h"
-#include "torrent/system/types.h"
 
 // TODO: Change to use unordered_map, and at regular intervals trim the size?
-
-#define LT_LOG(log_fmt, ...)                                        \
-  lt_log_print(LOG_SYSTEM_POLL, "kqueue: " log_fmt, __VA_ARGS__);
 
 #define LT_LOG_EVENT(log_fmt, ...)                                      \
   lt_log_print(LOG_SYSTEM_POLL, "kqueue->%i : %s : " log_fmt, event->file_descriptor(), event->type_name(), __VA_ARGS__);
@@ -158,26 +154,13 @@ PollInternal::poke_user_event() {
 std::unique_ptr<Poll>
 Poll::create() {
   auto socket_open_max = []() {
-      auto sysconf_result = ::sysconf(_SC_OPEN_MAX);
-      int  sysconf_errno  = errno;
+      auto result = ::sysconf(_SC_OPEN_MAX);
 
-      if (sysconf_result != -1 && sysconf_result < INT_MAX / 2)
-        return static_cast<unsigned int>(sysconf_result);
+      // Unlimited or unknown.
+      if (result == -1 || result >= INT_MAX / 2)
+        return 16384u;
 
-      int    maxfiles_perproc{};
-
-      size_t size   = sizeof(maxfiles_perproc);
-      int    mib[2] = {CTL_KERN, KERN_MAXFILES};
-
-      if (sysctl(mib, 2, &maxfiles_perproc, &size, nullptr, 0) == -1) {
-        auto msg = "Poll::create() : sysconf(_SC_OPEN_MAX) and sysctl(KERN_MAXFILESPERPROC) failed : " +
-          system::errno_enum_str(sysconf_errno) + " : " + system::errno_enum_str(errno);
-
-        LT_LOG("%s", msg.c_str());
-        throw internal_error(msg);
-      }
-
-      return std::min<unsigned int>(maxfiles_perproc, 16384u);
+      return static_cast<unsigned int>(result);
     }();
 
   int fd = fd_open_kqueue();
