@@ -324,31 +324,27 @@ FileList::update_padding_chunks() {
   m_padding_chunks.clear();
 
   uint64_t data_end{};
-  uint32_t last_index{Piece::invalid_index};
 
   for (const auto& file : *this) {
     if (file->size_bytes() == 0)
       continue;
 
-    if (file->is_padding()) {
-      uint32_t index = data_end / m_chunk_size;
-
-      // Either already added, or the data ends together with its chunk.
-      if (index == last_index || data_end % m_chunk_size == 0)
-        continue;
-
-      m_padding_chunks.emplace_hint(m_padding_chunks.end(), index, data_end % m_chunk_size);
-      last_index = index;
+    if (!file->is_padding()) {
+      data_end = file->offset() + file->size_bytes();
       continue;
     }
 
-    // Offsets only increase, so this can only be more data in the last chunk that was added.
-    if (file->offset() / m_chunk_size == last_index) {
-      m_padding_chunks.erase(std::prev(m_padding_chunks.end()));
-      last_index = Piece::invalid_index;
-    }
+    if (data_end % m_chunk_size == 0)
+      continue;
 
-    data_end = file->offset() + file->size_bytes();
+    // Wait until the padding reaches the end of the chunk. More data may follow in the same chunk.
+    uint32_t index = data_end / m_chunk_size;
+
+    if (file->offset() + file->size_bytes() < chunk_index_position(index) + chunk_index_size(index))
+      continue;
+
+    m_padding_chunks.emplace_hint(m_padding_chunks.end(), index, data_end % m_chunk_size);
+    data_end = 0;
   }
 }
 
@@ -447,8 +443,6 @@ FileList::initialize(uint64_t torrentSize, uint32_t chunkSize) {
   new_file->set_range(m_chunk_size);
 
   base_type::push_back(std::move(new_file));
-
-  update_padding_chunks();
 }
 
 struct file_list_cstr_less {
@@ -830,8 +824,6 @@ FileList::reset_filesize(int64_t size) {
   m_torrent_size = size;
   (*begin())->set_size_bytes(size);
   (*begin())->set_range(m_chunk_size);
-
-  update_padding_chunks();
 
   m_data.mutable_completed_bitfield()->allocate();
   m_data.mutable_completed_bitfield()->unset_all();

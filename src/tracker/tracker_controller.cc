@@ -3,11 +3,11 @@
 #include "tracker/tracker_controller.h"
 
 #include "download/download_context.h"
-#include "torrent/data/file_list.h"
 #include "torrent/download_info.h"
 #include "torrent/exceptions.h"
 #include "torrent/ext/chrono.h"
 #include "torrent/runtime/runtime.h"
+#include "torrent/utils/functional.h"
 #include "torrent/utils/log.h"
 #include "tracker/tracker_list.h"
 
@@ -49,9 +49,11 @@ TrackerController::TrackerController(TrackerList* trackers)
   m_task_scrape.slot()  = [this] { do_scrape(); };
 }
 
-TrackerController::TrackerController(TrackerList* trackers, download::DownloadContext* context, DownloadInfo* info, FileList* file_list)
+TrackerController::TrackerController(TrackerList* trackers, download::DownloadContext* context)
   : TrackerController(trackers) {
-  context->do_start.emplace_back([this, info, file_list](uint32_t flags) {
+  auto* info = context->info;
+
+  context->do_start.emplace_back([this, context, info](uint32_t flags) {
       if (flags & runtime::download_start_skip_tracker)
         enable(enable_dont_reset_stats);
       else
@@ -59,7 +61,7 @@ TrackerController::TrackerController(TrackerList* trackers, download::DownloadCo
 
       if (!(flags & runtime::download_start_keep_baseline)) {
         info->set_uploaded_baseline(info->up_rate()->total());
-        info->set_completed_baseline(file_list->completed_bytes());
+        info->set_completed_baseline(context->get_completed_bytes());
 
         lt_log_print_info(LOG_TRACKER_EVENTS, info,
                           "download", "Setting new baseline on start: uploaded:%" PRIu64 " completed:%" PRIu64 ".",
@@ -71,6 +73,8 @@ TrackerController::TrackerController(TrackerList* trackers, download::DownloadCo
     });
 
   context->do_stop.emplace_back([this, context](uint32_t flags) {
+      this_thread::scheduler()->erase(&m_task_peer_request);
+
       if (context->lifetime().expired())
         return;
 
@@ -79,11 +83,37 @@ TrackerController::TrackerController(TrackerList* trackers, download::DownloadCo
 
       disable();
     });
+
+  context->do_close.emplace_back([this] { this_thread::scheduler()->erase(&m_task_peer_request); });
+  context->do_storage_error.emplace_back([this] {
+      disable();
+      close();
+    });
+  m_task_peer_request.slot() = [this, context, info] {
+      if ((info->is_pex_enabled() && info->size_pex()) > 0 || !context->do_want_tracker_peers()) {
+        stop_requesting();
+        return;
+      }
+
+      start_requesting();
+    };
+
+  m_slot_success = [this, context, info](auto* addresses) {
+      uint32_t inserted = context->do_add_tracker_peers(addresses);
+
+      if (info->is_active())
+        this_thread::scheduler()->update_wait_for_ceil_seconds(&m_task_peer_request, 10s);
+
+      utils::slot_list_call(info->signal_tracker_success());
+      return inserted;
+    };
+  m_slot_failure = [info](const auto& message) { utils::slot_list_call(info->signal_tracker_failed(), message); };
 }
 
 TrackerController::~TrackerController() {
   this_thread::scheduler()->erase(&m_task_timeout);
   this_thread::scheduler()->erase(&m_task_scrape);
+  this_thread::scheduler()->erase(&m_task_peer_request);
 }
 
 bool
@@ -563,6 +593,8 @@ TrackerController::do_scrape() {
 
 uint32_t
 TrackerController::receive_success(const tracker::Tracker& tracker, TrackerController::address_list* l) {
+  auto lifetime = weak_from_this().lock();
+
   if (!(m_flags & flag_active))
     return m_slot_success(l);
 
@@ -593,6 +625,8 @@ TrackerController::receive_success(const tracker::Tracker& tracker, TrackerContr
 
 void
 TrackerController::receive_failure([[maybe_unused]] const tracker::Tracker& tracker, const std::string& msg) {
+  auto lifetime = weak_from_this().lock();
+
   if (!(m_flags & flag_active)) {
     m_slot_failure(msg);
     return;
@@ -631,11 +665,15 @@ TrackerController::receive_scrape([[maybe_unused]] const tracker::Tracker& track
 
 uint32_t
 TrackerController::receive_new_peers(address_list* l) {
+  auto lifetime = weak_from_this().lock();
+
   return m_slot_success(l);
 }
 
 void
 TrackerController::receive_tracker_enabled(const tracker::Tracker& tb) {
+  auto lifetime = weak_from_this().lock();
+
   // TODO: This won't be needed if we rely only on Tracker::m_enable,
   // rather than a virtual function.
   if (!m_tracker_list->has_usable())
@@ -655,6 +693,8 @@ TrackerController::receive_tracker_enabled(const tracker::Tracker& tb) {
 
 void
 TrackerController::receive_tracker_disabled(const tracker::Tracker& tb) {
+  auto lifetime = weak_from_this().lock();
+
   if ((m_flags & flag_active) && !m_task_timeout.is_scheduled())
     update_timeout(0);
 

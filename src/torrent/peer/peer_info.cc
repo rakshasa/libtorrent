@@ -1,12 +1,12 @@
 #include "config.h"
 
-#include "utils/instrumentation.h"
+#include "torrent/peer/peer_info.h"
 
 #include <cassert>
 
+#include "utils/instrumentation.h"
 #include "torrent/exceptions.h"
 #include "torrent/net/socket_address.h"
-#include "torrent/peer/peer_info.h"
 
 namespace torrent {
 

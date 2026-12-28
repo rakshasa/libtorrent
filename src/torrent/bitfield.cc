@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <bit>
 
-#include "exceptions.h"
+#include "torrent/exceptions.h"
 #include "utils/instrumentation.h"
 
 namespace torrent {

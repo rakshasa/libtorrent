@@ -1,5 +1,7 @@
 #include "config.h"
 
+#include "hash_checker.h"
+
 #include <cstring>
 
 #include "data/chunk_list.h"
@@ -9,8 +11,6 @@
 #include "torrent/data/download_data.h"
 #include "torrent/system/types.h"
 #include "torrent/utils/log.h"
-
-#include "hash_checker.h"
 
 #define LT_LOG_DEBUG(log_fmt, ...)                                      \
   lt_log_print_hash(LOG_STORAGE_DEBUG, m_chunk_list->data()->hash(), "hash_checker : " log_fmt, __VA_ARGS__);

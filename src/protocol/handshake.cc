@@ -608,7 +608,7 @@ Handshake::read_peer() {
   // we're sending it (if it can't be sent in one write() call).
   m_initialized_time = this_thread::cached_time();
 
-  if (m_download->file_list()->bitfield()->is_all_unset() || m_download->initial_seeding() != nullptr) {
+  if (m_download->bitfield()->is_all_unset() || m_download->initial_seeding() != nullptr) {
     // The download is just starting, or initial seeding announces its
     // pieces one by one, so we're not sending any bitfield.
     if (m_peerInfo->supports_fast())
@@ -616,7 +616,7 @@ Handshake::read_peer() {
     else
       prepare_keepalive();
 
-  } else if (m_download->file_list()->bitfield()->is_all_set() && m_peerInfo->supports_fast()) {
+  } else if (m_download->bitfield()->is_all_set() && m_peerInfo->supports_fast()) {
     prepare_have_all_or_none(true);
 
   } else {
@@ -654,7 +654,7 @@ Handshake::read_have_all_or_none() {
   if (!m_bitfield.empty() || m_readBuffer.read_32() != 1)
     throw handshake_error(handshake_failed, e_handshake_invalid_value);
 
-  m_bitfield.set_size_bits(m_download->file_list()->bitfield()->size_bits());
+  m_bitfield.set_size_bits(m_download->bitfield()->size_bits());
   m_bitfield.allocate();
 
   if (m_readBuffer.read_8() == protocol_have_all)
@@ -750,7 +750,7 @@ Handshake::read_done() {
   this_thread::poll()->remove_read(this);
 
   if (m_bitfield.empty()) {
-    m_bitfield.set_size_bits(m_download->file_list()->bitfield()->size_bits());
+    m_bitfield.set_size_bits(m_download->bitfield()->size_bits());
     m_bitfield.allocate();
     m_bitfield.unset_all();
 
@@ -761,8 +761,8 @@ Handshake::read_done() {
   // Should've started to write post handshake data already, but we were
   // still reading the bitfield/extension and postponed it. If we had no
   // bitfield to send, we need to send a keep-alive now.
-  if (m_writePos == m_download->file_list()->bitfield()->size_bytes())
-    prepare_post_handshake(m_download->file_list()->bitfield()->is_all_unset() || m_download->initial_seeding() != NULL);
+  if (m_writePos == m_download->bitfield()->size_bytes())
+    prepare_post_handshake(m_download->bitfield()->is_all_unset() || m_download->initial_seeding() != NULL);
 
   if (m_writeDone)
     throw handshake_succeeded();
@@ -909,7 +909,7 @@ restart:
       // bitfield, as the second extension message will be part of the
       // normal traffic, not the handshake.
       if (m_readBuffer.peek_8_at(4) == protocol_bitfield) {
-        const Bitfield* bitfield = m_download->file_list()->bitfield();
+        const Bitfield* bitfield = m_download->bitfield();
 
         if (!m_bitfield.empty() || m_readBuffer.read_32() != bitfield->size_bytes() + 1)
           throw handshake_error(handshake_failed, e_handshake_invalid_value);
@@ -1226,7 +1226,7 @@ Handshake::prepare_peer_info() {
 
 void
 Handshake::prepare_bitfield() {
-  m_writeBuffer.write_32(m_download->file_list()->bitfield()->size_bytes() + 1);
+  m_writeBuffer.write_32(m_download->bitfield()->size_bytes() + 1);
   m_writeBuffer.write_8(protocol_bitfield);
 
   if (m_encryption.info()->is_encrypted())
@@ -1244,7 +1244,7 @@ Handshake::prepare_have_all_or_none(bool have_all) {
     m_encryption.info()->encrypt(m_writeBuffer.end() - 5, 5);
 
   // Pretend we wrote the bitfield already.
-  m_writePos = m_download->file_list()->bitfield()->size_bytes();
+  m_writePos = m_download->bitfield()->size_bytes();
 }
 
 void
@@ -1255,12 +1255,12 @@ Handshake::prepare_keepalive() {
     m_encryption.info()->encrypt(m_writeBuffer.end() - 4, 4);
 
   // Pretend we wrote the bitfield already.
-  m_writePos = m_download->file_list()->bitfield()->size_bytes();
+  m_writePos = m_download->bitfield()->size_bytes();
 }
 
 void
 Handshake::prepare_post_handshake(bool must_write) {
-  if (m_writePos != m_download->file_list()->bitfield()->size_bytes())
+  if (m_writePos != m_download->bitfield()->size_bytes())
     throw internal_error("Handshake::prepare_post_handshake called while bitfield not written completely.");
 
   m_state = POST_HANDSHAKE;
@@ -1356,20 +1356,24 @@ Handshake::write_extension_handshake() {
 
 void
 Handshake::write_bitfield() {
-  const Bitfield* bitfield = m_download->file_list()->bitfield();
+  const Bitfield* bitfield = m_download->bitfield();
 
   if (m_writeDone != false)
     throw internal_error("Handshake::event_write() m_writeDone != false.");
 
-  if (m_writeBuffer.remaining())
-    if (!m_writeBuffer.consume(write_unthrottled(m_writeBuffer.position(), m_writeBuffer.remaining())))
+  // Only the messages before the bitfield go out here. What is left of an encrypted bitfield
+  // is in the same buffer, and is sent and counted below.
+  if (!m_writeBitfield) {
+    if (m_writeBuffer.remaining() &&
+        !m_writeBuffer.consume(write_unthrottled(m_writeBuffer.position(), m_writeBuffer.remaining())))
       return;
+
+    m_writeBuffer.reset();
+    m_writeBitfield = true;
+  }
 
   if (m_writePos != bitfield->size_bytes()) {
     if (m_encryption.info()->is_encrypted()) {
-      if (m_writePos == 0)
-        m_writeBuffer.reset();	// this should be unnecessary now
-
       uint32_t length = std::min<uint32_t>(bitfield->size_bytes() - m_writePos, m_writeBuffer.reserved()) - m_writeBuffer.size_end();
 
       if (length > 0) {

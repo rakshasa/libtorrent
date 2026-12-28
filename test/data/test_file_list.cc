@@ -44,6 +44,7 @@ constexpr uint64_t max_u64    = std::numeric_limits<uint64_t>::max();
 // data/test_file_manager.cc exposes File::set_frozen_path via a derived type.
 class accessible_file_list : public torrent::FileList {
 public:
+  using torrent::FileList::chunk_request_size;
   using torrent::FileList::initialize;
 
   struct entry { uint64_t size; bool padding; };
@@ -147,11 +148,14 @@ test_file_list::test_chunk_request_size_padding_inside_chunk() {
                        {chunk_size - 2 * block_size, false},
                        {block_size, false},
                        {block_size, true},
-                       {chunk_size - 2 * block_size, true}},
+                       {chunk_size - 2 * block_size, true},
+                       {block_size, false},
+                       {block_size, true}},
                       chunk_size);
 
   CPPUNIT_ASSERT_EQUAL(chunk_size, file_list.chunk_request_size(0, block_size));
   CPPUNIT_ASSERT_EQUAL(block_size, file_list.chunk_request_size(1, block_size));
+  CPPUNIT_ASSERT_EQUAL(block_size, file_list.chunk_request_size(2, block_size));
 }
 
 void

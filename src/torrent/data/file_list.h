@@ -85,9 +85,6 @@ public:
   uint32_t            chunk_index_size(uint32_t index) const;
   uint64_t            chunk_index_position(uint32_t index) const      { return static_cast<uint64_t>(index) * chunk_size(); }
 
-  // The part of the chunk to request from peers, without the blocks at its end that are only padding.
-  uint32_t            chunk_request_size(uint32_t index, uint32_t block_size) const;
-
   const DownloadData*  data() const                                   { return &m_data; }
   const Bitfield*      bitfield() const                               { return m_data.completed_bitfield(); }
 
@@ -135,6 +132,9 @@ protected:
   void                close_all_files() LIBTORRENT_NO_EXPORT;
 
   DownloadData*       mutable_data()                                   { return &m_data; }
+
+  // The part of the chunk to request from peers, without the blocks at its end that are only padding.
+  uint32_t            chunk_request_size(uint32_t index, uint32_t block_size) const LIBTORRENT_NO_EXPORT;
 
   // Before calling this function, make sure you clear errno. If
   // creating the chunk failed, NULL is returned and errno is set.

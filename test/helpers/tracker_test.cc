@@ -35,12 +35,10 @@ TrackerTest::insert_tracker(torrent::TrackerList* parent, int group, torrent::tr
   parent->insert(tracker);
 
   tracker.get_worker()->m_slot_enabled = [parent, tracker]() {
-      if (parent->slot_tracker_enabled())
-        parent->slot_tracker_enabled()(tracker);
+      parent->receive_tracker_enabled(tracker);
     };
   tracker.get_worker()->m_slot_disabled = [parent, tracker]() {
-      if (parent->slot_tracker_disabled())
-        parent->slot_tracker_disabled()(tracker);
+      parent->receive_tracker_disabled(tracker);
     };
   tracker.get_worker()->m_slot_success = [parent, tracker](torrent::AddressList&& l) {
       auto t = tracker;

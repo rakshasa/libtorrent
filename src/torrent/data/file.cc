@@ -4,7 +4,7 @@
 
 #include <cassert>
 
-#include "exceptions.h"
+#include "torrent/exceptions.h"
 #include "manager.h"
 #include "data/socket_file.h"
 #include "torrent/data/file_manager.h"
