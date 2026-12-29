@@ -93,8 +93,8 @@ protected:
   // Insert, or find a PeerInfo with socket address 'sa'. Returns end
   // if no more connections are allowed from that host.
   //
-  // Several clients may share an address, so an incoming peer is told apart by its id, 20 bytes at 'peer_id'.
-  PeerInfo*           connected(const sockaddr* sa, int flags, const char* peer_id = nullptr) LIBTORRENT_NO_EXPORT;
+  // Several clients may share an address, so an incoming peer is told apart by its id.
+  PeerInfo*           connected(const sockaddr* sa, int flags, const HashString* peer_id = nullptr) LIBTORRENT_NO_EXPORT;
 
   void                disconnected(PeerInfo* p, int flags) LIBTORRENT_NO_EXPORT;
   iterator            disconnected(iterator itr, int flags) LIBTORRENT_NO_EXPORT;
@@ -106,7 +106,7 @@ private:
   PeerList(const PeerList&) = delete;
   PeerList& operator=(const PeerList&) = delete;
 
-  static iterator     find_disconnected(range_type range, const char* peer_id) LIBTORRENT_NO_EXPORT;
+  static iterator     find_disconnected(range_type range, const HashString& peer_id) LIBTORRENT_NO_EXPORT;
   void                queue_redial(PeerInfo* peer_info) LIBTORRENT_NO_EXPORT;
 
   static ipv4_table   m_ipv4_table;

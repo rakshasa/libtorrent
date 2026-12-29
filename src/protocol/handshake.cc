@@ -1202,7 +1202,7 @@ Handshake::prepare_peer_info() {
       throw internal_error("Handshake::prepare_peer_info() !m_incoming.");
 
     m_peerInfo = m_download->peer_list()->connected(m_address.get(), PeerList::connect_incoming,
-                                                    reinterpret_cast<const char*>(m_readBuffer.position()));
+                                                    HashString::cast_from(reinterpret_cast<const char*>(m_readBuffer.position())));
 
     if (m_peerInfo == nullptr)
       throw handshake_error(handshake_failed, e_handshake_no_peer_info);

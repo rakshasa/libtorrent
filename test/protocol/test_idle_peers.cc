@@ -91,7 +91,7 @@ torrent::PeerInfo*
 call_in(peer_list& list, const sockaddr_in& sa, const std::string& id) {
   CPPUNIT_ASSERT_EQUAL(size_t{20}, id.size());
 
-  auto* peer = list.connected(reinterpret_cast<const sockaddr*>(&sa), torrent::PeerList::connect_incoming, id.c_str());
+  auto* peer = list.connected(reinterpret_cast<const sockaddr*>(&sa), torrent::PeerList::connect_incoming, torrent::HashString::cast_from(id));
 
   if (peer != nullptr)
     handshaked_peer::set_id(peer, id);

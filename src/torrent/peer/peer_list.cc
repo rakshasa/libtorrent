@@ -225,17 +225,9 @@ PeerList::available_list_size() const {
 
 // The entry of an earlier connection from the address that is over, or range.second when the caller gets a new one.
 PeerList::iterator
-PeerList::find_disconnected(range_type range, const char* peer_id) {
-  // A peer we dial is known by its address alone.
-  if (peer_id == nullptr) {
-    if (range.first == range.second || range.first->second->is_connected())
-      return range.second;
-
-    return range.first;
-  }
-
-  auto itr = std::find_if(range.first, range.second, [peer_id](const auto& entry) {
-      return !entry.second->is_connected() && entry.second->id().equal_to(peer_id);
+PeerList::find_disconnected(range_type range, const HashString& peer_id) {
+  auto itr = std::find_if(range.first, range.second, [&peer_id](const auto& entry) {
+      return !entry.second->is_connected() && entry.second->id() == peer_id;
     });
 
   if (itr != range.second)
@@ -264,7 +256,7 @@ PeerList::find_disconnected(range_type range, const char* peer_id) {
 
 // TODO: Rename connecting:
 PeerInfo*
-PeerList::connected(const sockaddr* sa, int flags, const char* peer_id) {
+PeerList::connected(const sockaddr* sa, int flags, const HashString* peer_id) {
   // TODO: Rewrite to use new socket address api after fixing bug.
 
   // TODO: Handle 4in6 addresses.
@@ -301,7 +293,7 @@ PeerList::connected(const sockaddr* sa, int flags, const char* peer_id) {
 
   PeerInfo* peer_info;
   range_type range = base_type::equal_range(sock_key);
-  auto       itr   = find_disconnected(range, peer_id);
+  auto       itr   = peer_id == nullptr ? range.first : find_disconnected(range, *peer_id);
 
   if (range.first == range.second) {
     // Create a new entry.
@@ -310,7 +302,7 @@ PeerList::connected(const sockaddr* sa, int flags, const char* peer_id) {
 
     base_type::insert(range.second, value_type(sock_key, peer_info));
 
-  } else if (itr != range.second) {
+  } else if (itr != range.second && !itr->second->is_connected()) {
     // Use an old entry.
     peer_info = itr->second.get();
 
