@@ -4,6 +4,7 @@
 #ifndef LIBTORRENT_HASH_STRING_H
 #define LIBTORRENT_HASH_STRING_H
 
+#include <cstdint>
 #include <cstring>
 #include <string>
 #include <iterator>
@@ -65,11 +66,17 @@ public:
   static const HashString* cast_from(const char* src)        { return reinterpret_cast<const HashString*>(src); }
   static const HashString* cast_from(const std::string& src) { return reinterpret_cast<const HashString*>(src.c_str()); }
 
+  static const HashString* cast_from(const uint8_t* src);
   static HashString*  cast_from(char* src)                   { return reinterpret_cast<HashString*>(src); }
 
 private:
   char                m_data[size_data];
 };
+
+inline const HashString*
+HashString::cast_from(const uint8_t* src) {
+  return reinterpret_cast<const HashString*>(src);
+}
 
 inline HashString
 HashString::new_zero() {

@@ -223,37 +223,6 @@ PeerList::available_list_size() const {
   return m_available_list->size();
 }
 
-// The entry of an earlier connection from the address that is over, or range.second when the caller gets a new one.
-PeerList::iterator
-PeerList::find_disconnected(range_type range, const HashString& peer_id) {
-  auto itr = std::find_if(range.first, range.second, [&peer_id](const auto& entry) {
-      return !entry.second->is_connected() && entry.second->id() == peer_id;
-    });
-
-  if (itr != range.second)
-    return itr;
-
-  // One that was banned may return with another id, so its entry stands for every id that is new.
-  itr = std::find_if(range.first, range.second, [](const auto& entry) {
-      return !entry.second->is_connected() && entry.second->failed_counter() != 0;
-    });
-
-  if (itr != range.second)
-    return itr;
-
-  // The address stands for the peer, but its idle drop is not held against another client.
-  auto now = static_cast<uint32_t>(this_thread::cached_seconds().count());
-
-  itr = std::find_if(range.first, range.second, [now](const auto& entry) {
-      return !entry.second->is_idle_dropped() || now - entry.second->last_connection() >= idle_refuse_seconds;
-    });
-
-  if (itr == range.second || itr->second->is_connected())
-    return range.second;
-
-  return itr;
-}
-
 // TODO: Rename connecting:
 PeerInfo*
 PeerList::connected(const sockaddr* sa, int flags, const HashString* peer_id) {
@@ -292,8 +261,32 @@ PeerList::connected(const sockaddr* sa, int flags, const HashString* peer_id) {
   }
 
   PeerInfo* peer_info;
-  range_type range = base_type::equal_range(sock_key);
-  auto       itr   = peer_id == nullptr ? range.first : find_disconnected(range, *peer_id);
+  auto range = base_type::equal_range(sock_key);
+  auto itr   = [&]() {
+      if (peer_id == nullptr)
+        return range.first;
+
+      auto now      = static_cast<uint32_t>(this_thread::cached_seconds().count());
+      auto failed   = range.second;
+      auto fallback = range.second;
+
+      for (auto i = range.first; i != range.second; ++i) {
+        const auto& peer = *i->second;
+
+        if (!peer.is_connected()) {
+          if (peer.id() == *peer_id)
+            return i;
+
+          if (failed == range.second && peer.failed_counter() != 0)
+            failed = i;
+        }
+
+        if (fallback == range.second && (!peer.is_idle_dropped() || now - peer.last_connection() >= idle_refuse_seconds))
+          fallback = i;
+      }
+
+      return failed != range.second ? failed : fallback;
+    }();
 
   if (range.first == range.second) {
     // Create a new entry.

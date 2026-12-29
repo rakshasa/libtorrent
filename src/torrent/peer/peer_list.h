@@ -106,7 +106,6 @@ private:
   PeerList(const PeerList&) = delete;
   PeerList& operator=(const PeerList&) = delete;
 
-  static iterator     find_disconnected(range_type range, const HashString& peer_id) LIBTORRENT_NO_EXPORT;
   void                queue_redial(PeerInfo* peer_info) LIBTORRENT_NO_EXPORT;
 
   static ipv4_table   m_ipv4_table;
