@@ -6,29 +6,32 @@
 #include <string>
 #include <vector>
 
-#include "utils/merkle.h"
+#include "utils/sha256.h"
 
 namespace torrent {
 
 struct HashRequest;
 class Object;
 
-// The hashes of a BEP 52 torrent. Each file has the root of its own merkle tree, and a piece layer with the hash of each
-// of its chunks. A file that fits in one chunk has no layer, as the root is also the hash of the chunk.
+namespace download {
+
+// The hashes of a BEP 52 torrent.
+//
+// Each file has the root of its own merkle tree, and a piece layer with the hash of each of its
+// chunks. A file that fits in one chunk has no layer, as the root is also the hash of the chunk.
+
 class PieceLayers {
 public:
   struct File {
-    Sha256Digest root;
-    uint32_t     first_chunk;
-    uint32_t     size_chunks;
+    auto                has_layer() const;
 
-    // The height of the merkle tree of each chunk.
-    uint32_t     chunk_height;
+    Sha256Digest        root;
+    uint32_t            first_chunk;
+    uint32_t            size_chunks;
+    uint32_t            chunk_height; // The height of the merkle tree of each chunk.
 
     // The nodes from the piece layer to the root, without padding.
     std::vector<std::vector<Sha256Digest>> layers;
-
-    bool         has_layer() const;
 
     // The 'layer' is counted from the piece layer.
     const Sha256Digest& node(uint32_t layer, uint64_t index) const;
@@ -36,7 +39,7 @@ public:
 
   explicit PieceLayers(uint32_t chunk_size);
 
-  const std::vector<File>& files() const;
+  auto&               files() const;
 
   // Files must be inserted in the order of their chunks, without the empty ones. Returns false if a file of another size has
   // the same root, as files with the same root have the same content.
@@ -51,7 +54,7 @@ public:
 
   bool                is_complete() const;
 
-  uint32_t            chunk_height(uint32_t index) const;
+  auto                chunk_height(uint32_t index) const;
 
   // The 32 byte hash of the chunk, or nullptr if the layer of its file is missing.
   const char*         chunk_hash(uint32_t index) const;
@@ -61,6 +64,9 @@ public:
   std::vector<Sha256Digest> hashes(const HashRequest& request) const;
 
 private:
+  PieceLayers(const PieceLayers&) = delete;
+  PieceLayers& operator=(const PieceLayers&) = delete;
+
   const File&         find(uint32_t index) const;
 
   uint32_t            m_chunk_size;
@@ -70,14 +76,14 @@ private:
   std::map<Sha256Digest, size_t> m_roots;
 };
 
-inline bool PieceLayers::File::has_layer() const { return !layers.empty(); }
+inline auto  PieceLayers::File::has_layer() const { return !layers.empty(); }
 
-inline PieceLayers::PieceLayers(uint32_t chunk_size) : m_chunk_size(chunk_size) {}
+inline       PieceLayers::PieceLayers(uint32_t chunk_size) : m_chunk_size(chunk_size) {}
 
-inline const std::vector<PieceLayers::File>& PieceLayers::files() const { return m_files; }
+inline auto& PieceLayers::files() const                      { return m_files; }
+inline auto  PieceLayers::chunk_height(uint32_t index) const { return find(index).chunk_height; }
 
-inline uint32_t PieceLayers::chunk_height(uint32_t index) const { return find(index).chunk_height; }
-
+} // namespace download
 } // namespace torrent
 
 #endif

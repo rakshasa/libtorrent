@@ -14,8 +14,10 @@ namespace torrent {
 
 class ChunkList;
 class HashQueue;
+namespace download {
 class PieceLayers;
-namespace download { struct DownloadContext; }
+struct DownloadContext;
+}
 
 namespace data {
 
@@ -27,7 +29,7 @@ public:
   using hash_done_type    = std::function<void(const ChunkHandle&, bool)>;
   using index_type        = std::function<void(uint32_t)>;
 
-  HashChecker(ChunkList* c, HashQueue* hash_queue, const std::string& hashes, const PieceLayers* piece_layers, download::DownloadContext* context);
+  HashChecker(ChunkList* c, HashQueue* hash_queue, const std::string& hashes, const download::PieceLayers* piece_layers, download::DownloadContext* context);
   ~HashChecker() { clear(); }
 
   // The metadata of a BEP 52 magnet link has a SHA-256 hash.
@@ -78,7 +80,7 @@ private:
 
   // The SHA-1 hashes of the chunks, or the merkle trees of a BEP 52 torrent.
   const std::string&  m_hashes;
-  const PieceLayers*  m_piece_layers;
+  const download::PieceLayers* m_piece_layers;
   bool                m_sha256{false};
 
   hash_done_type         m_slot_hash_done;

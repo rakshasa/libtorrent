@@ -1,8 +1,9 @@
 #include "config.h"
 
+#include "hash_chunk.h"
+
 #include "chunk.h"
 #include "chunk_list_node.h"
-#include "hash_chunk.h"
 #include "torrent/hash_string.h"
 
 namespace torrent {
@@ -12,19 +13,19 @@ HashChunk::set_chunk(ChunkHandle h) {
   m_position = 0;
   m_chunk    = h;
 
-  std::visit([](auto& hash) { hash.init(); }, m_hash);
+  std::visit([](auto& hasher) { hasher.init(); }, m_hasher);
 }
 
 std::string
 HashChunk::final() {
-  if (auto* sha1 = std::get_if<Sha1>(&m_hash)) {
+  if (auto* sha1 = std::get_if<Sha1>(&m_hasher)) {
     std::string hash(HashString::size_data, '\0');
     sha1->final_c(hash.data());
     return hash;
   }
 
-  auto* sha256 = std::get_if<Sha256>(&m_hash);
-  auto  digest = sha256 != nullptr ? sha256->final() : std::get<MerkleHash>(m_hash).final();
+  auto* sha256 = std::get_if<Sha256>(&m_hasher);
+  auto  digest = sha256 != nullptr ? sha256->final() : std::get<MerkleHash>(m_hasher).final();
 
   return std::string(digest.data(), digest.size());
 }
@@ -78,7 +79,7 @@ HashChunk::perform_part(Chunk::iterator itr, uint32_t length) {
 
   const char* data = itr->chunk().begin() + m_position - itr->position();
 
-  std::visit([data, length](auto& hash) { hash.update(data, length); }, m_hash);
+  std::visit([data, length](auto& hasher) { hasher.update(data, length); }, m_hasher);
   m_position += length;
 
   return length;

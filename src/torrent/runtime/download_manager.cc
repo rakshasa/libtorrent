@@ -100,7 +100,7 @@ DownloadManager::add_internal(Object* object, uint32_t tracker_key, bool is_sess
 
   if (download->info()->is_meta_download())
     info_hash = object->get_key("info").get_key("pieces").as_string().substr(0, HashString::size_data);
-  else if (download->main()->piece_layers() != nullptr)
+  else if (download->piece_layers() != nullptr)
     // BEP 52: trackers, the DHT and peers use the first 20 bytes of the SHA-256 hash.
     info_hash = object_sha256(&object->get_key("info")).substr(0, HashString::size_data);
   else
@@ -117,7 +117,7 @@ DownloadManager::add_internal(Object* object, uint32_t tracker_key, bool is_sess
     uint64_t metadata_size{};
 
     object_write_bencode_c(&object_write_to_size, &metadata_size, object_buffer_t(buffer, buffer + sizeof(buffer)), &object->get_key("info"));
-    download->main()->set_metadata_size(metadata_size);
+    download->set_metadata_size(metadata_size);
   }
 
   std::string local_id = PEER_NAME + generate_random(20 - std::string(PEER_NAME).size());
@@ -127,7 +127,7 @@ DownloadManager::add_internal(Object* object, uint32_t tracker_key, bool is_sess
 
   ctor.parse_tracker(*object);
 
-  download->main()->connection_list()->slot_new_connection(&createPeerConnectionDefault);
+  download->protocol()->connection_list()->slot_new_connection(&createPeerConnectionDefault);
 
   manager->initialize_download(download);
   download->set_bencode(object);
@@ -158,8 +158,8 @@ DownloadManager::remove(download::Download download) {
 
   d->close();
 
-  manager->resource_manager()->erase(d->main());
-  manager->chunk_manager()->erase(d->main()->chunk_list());
+  manager->resource_manager()->erase(d->protocol());
+  manager->chunk_manager()->erase(d->chunk_list());
   d->cleanup();
 
   erase(d);
@@ -190,7 +190,7 @@ DownloadManager::find_with_chunk_address(void* address) const {
 
 uint32_t
 DownloadManager::priority(download::Download download) const {
-  auto itr = manager->resource_manager()->find(download.ptr()->main());
+  auto itr = manager->resource_manager()->find(download.ptr()->protocol());
 
   if (itr == manager->resource_manager()->end())
     throw internal_error("DownloadManager::priority could not find the download in the resource manager.");
@@ -200,7 +200,7 @@ DownloadManager::priority(download::Download download) const {
 
 void
 DownloadManager::set_priority(download::Download download, uint32_t priority) {
-  auto itr = manager->resource_manager()->find(download.ptr()->main());
+  auto itr = manager->resource_manager()->find(download.ptr()->protocol());
 
   if (itr == manager->resource_manager()->end())
     throw internal_error("DownloadManager::set_priority could not find the download in the resource manager.");

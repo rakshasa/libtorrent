@@ -46,7 +46,7 @@ public:
 
   void                register_events(download::DownloadContext* context, HashQueueNode::id_type id);
 
-  void                push_back(ChunkHandle handle, HashQueueNode::id_type id, slot_done_type d, ChunkHash hash = Sha1());
+  void                push_back(ChunkHandle handle, HashQueueNode::id_type id, slot_done_type d, ChunkHasher hasher = Sha1());
 
   bool                has(HashQueueNode::id_type id);
   bool                has(HashQueueNode::id_type id, uint32_t index);

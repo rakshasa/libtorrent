@@ -10,8 +10,9 @@
 #include "protocol/hash_request.h"
 #include "torrent/exceptions.h"
 #include "torrent/object.h"
+#include "utils/merkle.h"
 
-namespace torrent {
+namespace torrent::download {
 
 namespace {
 
@@ -175,4 +176,4 @@ PieceLayers::find(uint32_t index) const {
   return *std::prev(itr);
 }
 
-} // namespace torrent
+} // namespace torrent::download

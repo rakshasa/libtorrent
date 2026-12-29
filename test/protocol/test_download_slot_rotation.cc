@@ -11,6 +11,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include "data/chunk_list.h"
 #include "download/chunk_selector.h"
 #include "download/download_context.h"
 #include "download/download_protocol.h"
@@ -18,6 +19,7 @@
 #include "protocol/extensions.h"
 #include "protocol/peer_connection_base.h"
 #include "protocol/peer_connection_leech.h"
+#include "torrent/data/download_data.h"
 #include "torrent/download/choke_group.h"
 #include "torrent/download/choke_queue.h"
 #include "torrent/download/group_entry.h"
@@ -525,7 +527,9 @@ test_download_slot_rotation::test_no_pieces_sends_not_interested() {
     CPPUNIT_ASSERT(::socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
 
     torrent::download::DownloadContext context;
-    torrent::DownloadProtocol download(&context);
+    torrent::DownloadData data;
+    torrent::ChunkList chunks;
+    torrent::DownloadProtocol download(&context, &data, &chunks);
     torrent::choke_group group;
     slot_entry entry;
     auto* queue = group.down_queue();
@@ -534,6 +538,7 @@ test_download_slot_rotation::test_no_pieces_sends_not_interested() {
     download.delegator()->slot_chunk_find() = [](auto*) {
       return torrent::ChunkSelector::find_result{torrent::ChunkSelector::invalid_chunk, false};
     };
+    download.delegator()->slot_memory_short() = [] { return false; };
 
     leech_connection connection(&download, fds[0], pending_interest);
     connection.down_choke()->set_entry(&entry);

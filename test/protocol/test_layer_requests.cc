@@ -15,8 +15,8 @@ CPPUNIT_TEST_SUITE_REGISTRATION(test_layer_requests);
 using namespace std::chrono_literals;
 
 using torrent::Bitfield;
-using torrent::LayerRequests;
-using torrent::PieceLayers;
+using torrent::download::LayerRequests;
+using torrent::download::PieceLayers;
 using torrent::Sha256Digest;
 
 namespace {
