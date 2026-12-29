@@ -8,8 +8,9 @@
 #include "torrent/bitfield.h"
 #include "torrent/common.h"
 #include "torrent/exceptions.h"
+#include "utils/merkle.h"
 
-namespace torrent {
+namespace torrent::download {
 
 namespace {
 
@@ -159,4 +160,4 @@ LayerRequests::find(const HashRequest& request) {
   return std::find_if(m_runs.begin(), m_runs.end(), [&request](const auto& run) { return run.request == request; });
 }
 
-} // namespace torrent
+} // namespace torrent::download

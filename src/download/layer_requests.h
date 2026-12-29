@@ -16,6 +16,8 @@ namespace torrent {
 
 class Bitfield;
 
+namespace download {
+
 // Gets the missing piece layers of a BEP 52 torrent from its peers, as a magnet link only leads to the info dictionary.
 //
 // The layers are requested in runs of up to 512 hashes, each with a proof up to the root of the file, so every answer is
@@ -44,6 +46,9 @@ public:
   static uint32_t     answer_size(const HashRequest& request);
 
 private:
+  LayerRequests(const LayerRequests&) = delete;
+  LayerRequests& operator=(const LayerRequests&) = delete;
+
   struct Run {
     HashRequest               request;
     size_t                    file_index;
@@ -66,6 +71,7 @@ private:
 
 inline bool LayerRequests::empty() const { return m_runs.empty(); }
 
+} // namespace download
 } // namespace torrent
 
 #endif

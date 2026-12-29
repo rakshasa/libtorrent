@@ -21,12 +21,12 @@ namespace torrent {
 
 class ChunkListNode;
 
-// The hash used for a chunk. BEP 52 has a merkle tree for the files, and a plain SHA-256 hash for the metadata.
-using ChunkHash = std::variant<Sha1, Sha256, MerkleHash>;
+// BEP 52 uses a merkle tree for file data and plain SHA-256 for metadata.
+using ChunkHasher = std::variant<Sha1, Sha256, MerkleHash>;
 
 class HashChunk {
 public:
-  HashChunk(ChunkHandle h, ChunkHash hash = Sha1());
+  HashChunk(ChunkHandle h, ChunkHasher hasher = Sha1());
   ~HashChunk() = default;
 
   ChunkHandle*        chunk()                                 { return &m_chunk; }
@@ -53,11 +53,11 @@ private:
   uint32_t            m_position;
 
   ChunkHandle         m_chunk;
-  ChunkHash           m_hash;
+  ChunkHasher         m_hasher;
 };
 
 inline
-HashChunk::HashChunk(ChunkHandle h, ChunkHash hash) : m_hash(std::move(hash)) {
+HashChunk::HashChunk(ChunkHandle h, ChunkHasher hasher) : m_hasher(std::move(hasher)) {
   set_chunk(h);
 }
 

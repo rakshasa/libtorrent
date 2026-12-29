@@ -1,10 +1,10 @@
 #include "config.h"
 
-#include "torrent/exceptions.h"
+#include "download_data.h"
 
 #include <algorithm>
 
-#include "download_data.h"
+#include "torrent/exceptions.h"
 
 namespace torrent {
 

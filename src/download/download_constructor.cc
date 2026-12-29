@@ -19,6 +19,7 @@
 #include "torrent/runtime/client_config.h"
 #include "torrent/utils/string_manip.h"
 #include "tracker/tracker_list.h"
+#include "utils/merkle.h"
 #include "utils/sha256.h"
 
 namespace torrent {
@@ -160,7 +161,7 @@ DownloadConstructor::initialize(Object& b, bool is_session) {
   parse_name(b.get_key("info"));
   parse_info(b.get_key("info"));
 
-  if (m_download->main()->piece_layers() != nullptr)
+  if (m_download->piece_layers() != nullptr)
     parse_piece_layers(b);
 }
 
@@ -192,7 +193,7 @@ DownloadConstructor::parse_name(const Object& b) {
 
 void
 DownloadConstructor::parse_info(const Object& b) {
-  FileList* fileList = m_download->main()->file_list();
+  FileList* fileList = m_download->file_list();
 
   if (!fileList->empty())
     throw internal_error("parse_info received an already initialized Content object.");
@@ -278,7 +279,7 @@ DownloadConstructor::parse_tracker(const Object& b) {
   }
 
   if (!m_download->info()->is_private())
-    m_download->main()->tracker_list()->insert_url(m_download->main()->tracker_list()->size_group(), "dht://");
+    m_download->protocol()->tracker_list()->insert_url(m_download->protocol()->tracker_list()->size_group(), "dht://");
 
   // Deprecating DHT nodes key in torrent files as this is no longer needed.
   // if (b.has_key_list("nodes")) {
@@ -286,7 +287,7 @@ DownloadConstructor::parse_tracker(const Object& b) {
   //     add_dht_node(node);
   // }
 
-  m_download->main()->tracker_list()->randomize_group_entries();
+  m_download->protocol()->tracker_list()->randomize_group_entries();
 }
 
 void
@@ -294,7 +295,7 @@ DownloadConstructor::add_tracker_group(const Object& b) {
   if (!b.is_list())
     throw bencode_error("Tracker group list not a list");
 
-  auto group = m_download->main()->tracker_list()->size_group();
+  auto group = m_download->protocol()->tracker_list()->size_group();
 
   for (const auto& tracker : b.as_list()) {
     add_tracker_single(tracker, group);
@@ -306,7 +307,7 @@ DownloadConstructor::add_tracker_single(const Object& b, int group) {
   if (!b.is_string())
     throw bencode_error("Tracker entry not a string");
 
-  m_download->main()->tracker_list()->insert_url(group, utils::trim_spaces_str(b.as_string()));
+  m_download->protocol()->tracker_list()->insert_url(group, utils::trim_spaces_str(b.as_string()));
 }
 
 void
@@ -316,7 +317,7 @@ DownloadConstructor::parse_single_file(const Object& b, uint32_t chunkSize) {
   if (length < 0)
     throw input_error("Bad torrent file, invalid length for file.");
 
-  FileList* fileList = m_download->main()->file_list();
+  FileList* fileList = m_download->file_list();
   fileList->initialize(length, chunkSize);
   fileList->set_multi_file(false);
 
@@ -382,7 +383,7 @@ DownloadConstructor::parse_multi_files(const Object& b, uint32_t chunk_size) {
   if (any_of_shared_prefix(split_list))
     throw input_error("Bad torrent file, a file path is a duplicate or the prefix of another.");
 
-  FileList* file_list = m_download->main()->file_list();
+  FileList* file_list = m_download->file_list();
   file_list->set_multi_file(true);
 
   file_list->initialize(torrent_size, chunk_size);
@@ -425,7 +426,7 @@ DownloadConstructor::parse_info_v2(const Object& b, uint32_t chunk_size) {
   if (any_of_shared_prefix(split_list))
     throw input_error("Bad torrent file, a file path is a duplicate or the prefix of another.");
 
-  FileList* file_list = m_download->main()->file_list();
+  FileList* file_list = m_download->file_list();
   file_list->set_multi_file(entries.size() != 1 || entries.front().path.size() != 1);
 
   file_list->initialize(torrent_size, chunk_size);
@@ -435,14 +436,14 @@ DownloadConstructor::parse_info_v2(const Object& b, uint32_t chunk_size) {
   if (file_list->is_multi_file())
     file_list->set_root_dir("./" + sanitize_file_name(m_download->info()->name().str(), "dict-key \"name\" or \"name.utf-8\""));
 
-  auto piece_layers = std::make_unique<PieceLayers>(chunk_size);
+  auto piece_layers = std::make_unique<download::PieceLayers>(chunk_size);
 
   for (size_t i = 0; i < entries.size(); i++) {
     if (entries[i].length != 0 && !piece_layers->insert(entries[i].pieces_root, file_list->at(i)->range_first(), entries[i].length))
       throw input_error("Bad torrent file, files of different sizes have the same \"pieces root\".");
   }
 
-  m_download->main()->set_piece_layers(std::move(piece_layers));
+  m_download->set_piece_layers(std::move(piece_layers));
 }
 
 // The files and chunks of a hybrid torrent are those of its v1 keys. The merkle trees are only used to answer peers that
@@ -457,10 +458,10 @@ DownloadConstructor::parse_info_hybrid(const Object& b, uint32_t chunk_size) {
     return;
   }
 
-  auto piece_layers = std::make_unique<PieceLayers>(chunk_size);
+  auto piece_layers = std::make_unique<download::PieceLayers>(chunk_size);
   auto entry        = entries.begin();
 
-  for (const auto& file : *m_download->main()->file_list()) {
+  for (const auto& file : *m_download->file_list()) {
     if (file->is_padding())
       continue;
 
@@ -476,20 +477,20 @@ DownloadConstructor::parse_info_hybrid(const Object& b, uint32_t chunk_size) {
   }
 
   if (entry == entries.end())
-    m_download->main()->set_piece_layers(std::move(piece_layers));
+    m_download->set_piece_layers(std::move(piece_layers));
 }
 
 // The layers are not a part of the info dictionary, so they are verified against the roots of the files. Those that are
 // missing, as they are for a magnet link, are requested from peers.
 void
 DownloadConstructor::parse_piece_layers(const Object& b) {
-  if (!b.has_key_map("piece layers") || m_download->main()->piece_layers()->load(b.get_key("piece layers")))
+  if (!b.has_key("piece layers") || (b.has_key_map("piece layers") && m_download->piece_layers()->load(b.get_key("piece layers"))))
     return;
 
   if (is_v2_only(b.get_key("info")))
     throw input_error("Torrent has an invalid \"piece layers\" entry.");
 
-  m_download->main()->set_piece_layers(nullptr);
+  m_download->set_piece_layers(nullptr);
 }
 
 Path

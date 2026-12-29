@@ -2,6 +2,7 @@
 
 #include "protocol/peer_connection_base.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 
@@ -131,7 +132,7 @@ PeerConnectionBase::initialize(DownloadProtocol* download, PeerInfo* peerInfo, i
 
   m_peer_chunks.download_cache()->clear();
 
-  if (!m_download->file_list()->is_done()) {
+  if (!m_download->is_done()) {
     m_down.mark_interested_and_schedule();
   }
 }
@@ -320,6 +321,9 @@ PeerConnectionBase::load_up_chunk() {
     if (lt_log_is_valid(LOG_INSTRUMENTATION_MINCORE))
       log_mincore_stats_func(m_up.chunk.chunk()->is_incore(m_up.piece.offset(), m_up.piece.length()), false, m_incore_continous);
 
+    if (m_up.preload_end != 0)
+      up_chunk_preload(runtime::memory_manager()->preload_type());
+
     return;
   }
 
@@ -353,6 +357,7 @@ PeerConnectionBase::load_up_chunk() {
 
   if (m_up.chunk.object()->time_preloaded() + 60s >= this_thread::cached_time()) {
     memory_manager->increment_stats_not_preloaded();
+    up_chunk_preload(preload_type);
     return;
   }
 
@@ -366,7 +371,21 @@ PeerConnectionBase::load_up_chunk() {
   memory_manager->increment_stats_preloaded();
 
   m_up.chunk.object()->set_time_preloaded(this_thread::cached_time());
-  m_up.chunk.chunk()->preload(m_up.piece.offset(), m_up.chunk.chunk()->chunk_size(), (preload_type == 1));
+  up_chunk_preload(preload_type);
+}
+
+void
+PeerConnectionBase::up_chunk_preload(uint32_t preload_type) {
+  if (preload_type == 0)
+    return;
+
+  uint32_t requested_end = std::min(m_peer_chunks.upload_queue_end(m_up.piece), m_up.chunk.chunk()->chunk_size());
+  auto [offset, length]  = m_up.next_preload(requested_end);
+
+  if (length == 0)
+    return;
+
+  m_up.chunk.chunk()->preload(offset, length, (preload_type == 1));
 }
 
 void
@@ -418,7 +437,7 @@ PeerConnectionBase::down_chunk_start(const Piece& piece) {
     return false;
   }
 
-  if (!m_download->file_list()->is_valid_piece(piece))
+  if (!m_download->is_valid_piece(piece))
     throw internal_error("Incoming pieces list contains a bad piece.");
 
   if (!m_down.chunk.is_valid() || piece.index() != m_down.chunk.index()) {
@@ -846,14 +865,15 @@ void
 PeerConnectionBase::up_chunk_release() {
   if (m_up.chunk.is_valid())
     m_download->chunk_list()->release(&m_up.chunk, ChunkList::release_default);
+
+  // It is an offset into the released chunk.
+  m_up.preload_end = 0;
 }
 
 void
 PeerConnectionBase::read_request_piece(const Piece& p) {
-  auto* upload_queue = m_peer_chunks.upload_queue();
-
   if (m_up.is_choked() ||
-      upload_queue->size() >= ProtocolExtension::max_request_queue_size ||
+      m_peer_chunks.upload_queue()->size() >= ProtocolExtension::max_request_queue_size ||
       p.length() > (1 << 17)) {
     LT_LOG_PIECE_EVENTS("(up)   request_ignored  %" PRIu32 " %" PRIu32 " %" PRIu32,
                         p.index(), p.offset(), p.length());
@@ -862,7 +882,7 @@ PeerConnectionBase::read_request_piece(const Piece& p) {
   }
 
   // A repeated request gets the answer of the first one.
-  if (!upload_queue->insert_back(p)) {
+  if (!m_peer_chunks.upload_queue_insert(p)) {
     LT_LOG_PIECE_EVENTS("(up)   request_ignored  %" PRIu32 " %" PRIu32 " %" PRIu32,
                         p.index(), p.offset(), p.length());
     return;
@@ -876,7 +896,7 @@ PeerConnectionBase::read_request_piece(const Piece& p) {
 
 void
 PeerConnectionBase::read_cancel_piece(const Piece& p) {
-  if (m_peer_chunks.upload_queue()->erase(p)) {
+  if (m_peer_chunks.upload_queue_erase(p)) {
     LT_LOG_PIECE_EVENTS("(up)   cancel_requested %" PRIu32 " %" PRIu32 " %" PRIu32,
                         p.index(), p.offset(), p.length());
     reject_request(p);
@@ -889,7 +909,7 @@ PeerConnectionBase::read_cancel_piece(const Piece& p) {
 // Returns false if the rest of the message has not been received yet.
 bool
 PeerConnectionBase::read_hash_request(uint32_t length) {
-  if (m_download->piece_layers() == nullptr)
+  if (m_download->context()->piece_layers == nullptr)
     throw communication_error("Received a hash request for a torrent without merkle trees.");
 
   if (length != 1 + ProtocolBase::sizeof_hash_request_body)
@@ -918,7 +938,7 @@ PeerConnectionBase::read_hashes(uint32_t length) {
   if (std::find(m_sent_hash_requests.begin(), m_sent_hash_requests.end(), m_hashes_request) == m_sent_hash_requests.end())
     throw communication_error("Received hashes that were not requested.");
 
-  auto size = LayerRequests::answer_size(m_hashes_request);
+  auto size = download::LayerRequests::answer_size(m_hashes_request);
 
   if (length != 1 + ProtocolBase::sizeof_hash_request_body + size * sizeof(Sha256Digest))
     throw communication_error("Received a hashes message with an invalid length.");
@@ -1008,12 +1028,12 @@ PeerConnectionBase::reject_request(const Piece& piece) {
 
 void
 PeerConnectionBase::reject_upload_queue() {
-  auto* upload_queue = m_peer_chunks.upload_queue();
+  const auto* upload_queue = m_peer_chunks.upload_queue();
 
   if (m_peerInfo->supports_fast())
     m_peer_chunks.reject_queue()->insert(m_peer_chunks.reject_queue()->end(), upload_queue->begin(), upload_queue->end());
 
-  upload_queue->clear();
+  m_peer_chunks.upload_queue_clear();
 }
 
 void
@@ -1034,11 +1054,11 @@ PeerConnectionBase::write_rejected_requests() {
 
 void
 PeerConnectionBase::write_prepare_piece() {
-  m_up.piece = m_peer_chunks.upload_queue()->pop_front();
+  m_up.piece = m_peer_chunks.upload_queue_pop_front();
 
   // Move these checks somewhere else?
-  if (!m_download->file_list()->is_valid_piece(m_up.piece) ||
-      !m_download->file_list()->bitfield()->get(m_up.piece.index())) {
+  if (!m_download->is_valid_piece(m_up.piece) ||
+      !m_download->bitfield()->get(m_up.piece.index())) {
     char buffer[128];
 
     snprintf(buffer, 128, "Peer requested an invalid piece: %u %u %u",
@@ -1145,7 +1165,7 @@ PeerConnectionBase::try_request_pieces() {
     }
 
     for (auto& p : pieces) {
-      if (!m_download->file_list()->is_valid_piece(*p) || !m_peer_chunks.bitfield()->get(p->index()))
+      if (!m_download->is_valid_piece(*p) || !m_peer_chunks.bitfield()->get(p->index()))
         throw internal_error("PeerConnectionBase::try_request_pieces() tried to use an invalid piece.");
 
       m_up.protocol->write_request(*p);
@@ -1218,7 +1238,7 @@ bool
 PeerConnectionBase::send_pending_hashes() {
   while (!m_hash_requests.empty() && m_up.protocol->can_write_hash_message()) {
     auto request = m_hash_requests.front();
-    auto hashes  = m_download->piece_layers()->hashes(request);
+    auto hashes  = m_download->context()->piece_layers->hashes(request);
 
     m_hash_requests.erase(m_hash_requests.begin());
 

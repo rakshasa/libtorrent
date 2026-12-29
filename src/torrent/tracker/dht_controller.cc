@@ -2,8 +2,9 @@
 
 #include "dht_controller.h"
 
+#include <manager.h>
+
 #include "dht/dht_router.h"
-#include "src/manager.h"
 #include "torrent/exceptions.h"
 #include "torrent/net/socket_address.h"
 #include "torrent/runtime/network_config.h"

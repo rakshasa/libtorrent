@@ -8,6 +8,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include "data/chunk_list.h"
 #include "download/download_context.h"
 #include "download/download_protocol.h"
 #include "download/piece_layers.h"
@@ -15,15 +16,16 @@
 #include "protocol/extensions.h"
 #include "protocol/hash_request.h"
 #include "protocol/peer_connection_leech.h"
+#include "torrent/common.h"
+#include "torrent/data/download_data.h"
 #include "torrent/exceptions.h"
 #include "torrent/system/poll.h"
-#include "torrent/system/thread.h"
 #include "utils/merkle.h"
 
 CPPUNIT_TEST_SUITE_REGISTRATION(test_hash_requests);
 
 using torrent::HashRequest;
-using torrent::PieceLayers;
+using torrent::download::PieceLayers;
 using torrent::ProtocolBase;
 using torrent::Sha256Digest;
 using torrent::merkle_padding;
@@ -73,6 +75,13 @@ create_piece_layers(const file_tree& tree) {
   CPPUNIT_ASSERT(piece_layers->set_layer(1, tree.layer()));
   return piece_layers;
 }
+
+struct seed_download {
+  torrent::download::DownloadContext context;
+  torrent::DownloadData              data;
+  torrent::ChunkList                 chunks;
+  torrent::DownloadProtocol          protocol{&context, &data, &chunks};
+};
 
 // The seeding end of a socket pair.
 class seed_connection : public torrent::PeerConnection<torrent::download::Download::CONNECTION_SEED> {
@@ -222,12 +231,12 @@ test_hash_requests::test_hashes_not_available() {
 
 void
 test_hash_requests::test_answer() {
-  file_tree                          tree;
-  torrent::download::DownloadContext context;
-  torrent::DownloadProtocol          download(&context);
-  download.set_piece_layers(create_piece_layers(tree));
+  file_tree     tree;
+  auto          layers = create_piece_layers(tree);
+  seed_download download;
+  download.context.piece_layers = layers.get();
 
-  seed_connection connection(&download, m_fds[0]);
+  seed_connection connection(&download.protocol, m_fds[0]);
 
   HashRequest first{tree.root, chunk_height, 2, 2, 0};
   HashRequest second{tree.root, chunk_height, 0, 2, 0};
@@ -246,12 +255,12 @@ test_hash_requests::test_answer() {
 
 void
 test_hash_requests::test_reject() {
-  file_tree                          tree;
-  torrent::download::DownloadContext context;
-  torrent::DownloadProtocol          download(&context);
-  download.set_piece_layers(create_piece_layers(tree));
+  file_tree     tree;
+  auto          layers = create_piece_layers(tree);
+  seed_download download;
+  download.context.piece_layers = layers.get();
 
-  seed_connection connection(&download, m_fds[0]);
+  seed_connection connection(&download.protocol, m_fds[0]);
 
   HashRequest blocks{tree.root, 0, 0, 2, 0};
   HashRequest chunks{tree.root, chunk_height, 0, 2, 0};
@@ -267,12 +276,12 @@ test_hash_requests::test_reject() {
 
 void
 test_hash_requests::test_partial_message() {
-  file_tree                          tree;
-  torrent::download::DownloadContext context;
-  torrent::DownloadProtocol          download(&context);
-  download.set_piece_layers(create_piece_layers(tree));
+  file_tree     tree;
+  auto          layers = create_piece_layers(tree);
+  seed_download download;
+  download.context.piece_layers = layers.get();
 
-  seed_connection connection(&download, m_fds[0]);
+  seed_connection connection(&download.protocol, m_fds[0]);
 
   HashRequest request{tree.root, chunk_height, 0, 2, 0};
   auto        message = create_message(ProtocolBase::HASH_REQUEST, request);
@@ -290,15 +299,15 @@ test_hash_requests::test_partial_message() {
 
 void
 test_hash_requests::test_invalid_messages() {
-  file_tree                          tree;
-  torrent::download::DownloadContext context;
-  torrent::DownloadProtocol          download(&context);
+  file_tree     tree;
+  auto          layers = create_piece_layers(tree);
+  seed_download download;
 
-  seed_connection connection(&download, m_fds[0]);
+  seed_connection connection(&download.protocol, m_fds[0]);
 
   CPPUNIT_ASSERT_THROW(connection.read_hash_request(49), torrent::communication_error);
 
-  download.set_piece_layers(create_piece_layers(tree));
+  download.context.piece_layers = layers.get();
   CPPUNIT_ASSERT_THROW(connection.read_hash_request(48), torrent::communication_error);
   CPPUNIT_ASSERT_THROW(connection.read_hash_request(50), torrent::communication_error);
 
@@ -308,12 +317,12 @@ test_hash_requests::test_invalid_messages() {
 
 void
 test_hash_requests::test_too_many_requests() {
-  file_tree                          tree;
-  torrent::download::DownloadContext context;
-  torrent::DownloadProtocol          download(&context);
-  download.set_piece_layers(create_piece_layers(tree));
+  file_tree     tree;
+  auto          layers = create_piece_layers(tree);
+  seed_download download;
+  download.context.piece_layers = layers.get();
 
-  seed_connection connection(&download, m_fds[0]);
+  seed_connection connection(&download.protocol, m_fds[0]);
 
   auto read_request = [&] {
     connection.down_protocol()->buffer()->reset();

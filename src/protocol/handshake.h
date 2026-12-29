@@ -214,6 +214,7 @@ protected:
 
   bool                m_readDone{false};
   bool                m_writeDone{false};
+  bool                m_writeBitfield{false};
 
   bool                m_incoming;
 

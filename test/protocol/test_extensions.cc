@@ -4,12 +4,14 @@
 
 #include <memory>
 
+#include "data/chunk_list.h"
 #include "download/download_context.h"
 #include "download/download_protocol.h"
 #include "download/peer_exchange.h"
 #include "protocol/extensions.h"
 #include "protocol/peer_connection_base.h"
 #include "protocol/peer_connection_state.h"
+#include "torrent/data/download_data.h"
 #include "torrent/download_info.h"
 #include "torrent/exceptions.h"
 #include "torrent/peer/connection_list.h"
@@ -42,7 +44,9 @@ public:
 void
 TestExtensions::test_pex_count_released_on_destroy() {
   torrent::download::DownloadContext context;
-  auto download = std::make_unique<torrent::DownloadProtocol>(&context);
+  torrent::DownloadData data;
+  torrent::ChunkList chunks;
+  auto download = std::make_unique<torrent::DownloadProtocol>(&context, &data, &chunks);
 
   auto* extensions = new torrent::ProtocolExtension;
   extensions->set_info(nullptr, download.get());
@@ -62,7 +66,9 @@ TestExtensions::test_pex_count_released_on_destroy() {
 void
 TestExtensions::test_pex_count_not_released_twice() {
   torrent::download::DownloadContext context;
-  auto download = std::make_unique<torrent::DownloadProtocol>(&context);
+  torrent::DownloadData data;
+  torrent::ChunkList chunks;
+  auto download = std::make_unique<torrent::DownloadProtocol>(&context, &data, &chunks);
 
   auto* extensions = new torrent::ProtocolExtension;
   extensions->set_info(nullptr, download.get());
@@ -80,7 +86,9 @@ TestExtensions::test_pex_count_not_released_twice() {
 void
 TestExtensions::test_pex_tick_state() {
   torrent::download::DownloadContext context;
-  auto  download = std::make_unique<torrent::DownloadProtocol>(&context);
+  torrent::DownloadData data;
+  torrent::ChunkList chunks;
+  auto  download = std::make_unique<torrent::DownloadProtocol>(&context, &data, &chunks);
   auto* info     = download->info();
   auto* pex      = download->peer_exchange();
 
@@ -113,7 +121,9 @@ TestExtensions::test_pex_tick_state() {
 void
 TestExtensions::test_pex_context_ticks() {
   torrent::download::DownloadContext context;
-  auto  download = std::make_unique<torrent::DownloadProtocol>(&context);
+  torrent::DownloadData data;
+  torrent::ChunkList chunks;
+  auto  download = std::make_unique<torrent::DownloadProtocol>(&context, &data, &chunks);
   auto* info     = download->info();
 
   info->unset_flags(torrent::DownloadInfo::flag_pex_active);
