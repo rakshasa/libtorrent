@@ -8,7 +8,7 @@
 #include <torrent/data/chunk_utils.h>
 #include <torrent/download/download.h>
 #include <torrent/ext/linked_unordered_set.h>
-#include <torrent/hash_string.h>
+#include <torrent/types/sha1_hash.h>
 
 namespace torrent {
 
@@ -27,7 +27,7 @@ struct LIBTORRENT_EXPORT download_hash {
 
   size_t              operator()(const std::shared_ptr<download::DownloadCore>& download) const noexcept;
   size_t              operator()(download::DownloadCore* download) const noexcept;
-  size_t              operator()(const HashString& hash) const noexcept;
+  size_t              operator()(const sha1_hash& hash) const noexcept;
   size_t              operator()(const std::string& hash) const noexcept;
 };
 
@@ -40,7 +40,7 @@ struct LIBTORRENT_EXPORT download_equal {
 private:
   static std::string_view key(const std::shared_ptr<download::DownloadCore>& download) noexcept;
   static std::string_view key(download::DownloadCore* download) noexcept;
-  static std::string_view key(const HashString& hash) noexcept;
+  static std::string_view key(const sha1_hash& hash) noexcept;
   static std::string_view key(const std::string& hash) noexcept;
 };
 
@@ -57,7 +57,7 @@ public:
   using base_type::find;
   using base_type::size;
 
-  iterator            find_or_throw(const HashString& hash) const;
+  iterator            find_or_throw(const sha1_hash& hash) const;
 
   download::Download  add_new(std::unique_ptr<Object> object, uint32_t tracker_key);
   download::Download  add_session(std::unique_ptr<Object> object, uint32_t tracker_key);
@@ -96,7 +96,7 @@ download_hash::operator()(const std::shared_ptr<download::DownloadCore>& downloa
 }
 
 inline size_t
-download_hash::operator()(const HashString& hash) const noexcept {
+download_hash::operator()(const sha1_hash& hash) const noexcept {
   return std::hash<std::string_view>{}(std::string_view(hash.data(), hash.size()));
 }
 
@@ -111,7 +111,7 @@ download_equal::key(const std::shared_ptr<download::DownloadCore>& download) noe
 }
 
 inline std::string_view
-download_equal::key(const HashString& hash) noexcept {
+download_equal::key(const sha1_hash& hash) noexcept {
   return std::string_view(hash.data(), hash.size());
 }
 

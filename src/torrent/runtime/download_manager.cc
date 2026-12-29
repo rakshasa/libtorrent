@@ -59,7 +59,7 @@ DownloadManager::DownloadManager() = default;
 DownloadManager::~DownloadManager() = default;
 
 DownloadManager::iterator
-DownloadManager::find_or_throw(const HashString& hash) const {
+DownloadManager::find_or_throw(const sha1_hash& hash) const {
   auto itr = find(hash);
 
   if (itr == end())
@@ -103,7 +103,7 @@ DownloadManager::add_internal(Object* object, uint32_t tracker_key, bool is_sess
   else
     info_hash = object_sha1(&object->get_key("info"));
 
-  if (info_hash == std::string(HashString::size_data, '\0'))
+  if (info_hash == std::string(sha1_hash::size_data, '\0'))
     throw input_error("Info hash is zero.");
 
   if (find(info_hash) != end())

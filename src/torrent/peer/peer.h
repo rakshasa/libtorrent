@@ -41,7 +41,7 @@ public:
   void                 set_snubbed(bool v);
   void                 set_banned(bool v);
 
-  const HashString&    id() const;
+  const sha1_hash&     id() const;
   const char*          options() const;
   const sockaddr*      address() const;
 

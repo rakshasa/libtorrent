@@ -38,7 +38,7 @@ public:
                                     const char* upperVersion,
                                     const char* shortDescription);
 
-  bool                retrieve_id(ClientInfo* dest, const HashString& id) const;
+  bool                retrieve_id(ClientInfo* dest, const sha1_hash& id) const;
   void                retrieve_unknown(ClientInfo* dest) const;
 
 private:

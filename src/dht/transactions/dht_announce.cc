@@ -11,7 +11,7 @@
 
 namespace torrent::dht {
 
-DhtAnnounce::DhtAnnounce(DhtServer* server, const HashString& infoHash, std::weak_ptr<TrackerDht> tracker, bool primary)
+DhtAnnounce::DhtAnnounce(DhtServer* server, const sha1_hash& infoHash, std::weak_ptr<TrackerDht> tracker, bool primary)
   : DhtSearch(server, infoHash),
     m_tracker(tracker),
     m_primary(primary) {
@@ -84,7 +84,7 @@ DhtAnnounce::start_announce() {
 }
 
 void
-DhtAnnounce::set_token(const HashString& id, raw_string token) {
+DhtAnnounce::set_token(const sha1_hash& id, raw_string token) {
   m_tokens[id].assign(token.data(), token.size());
 }
 

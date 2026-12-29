@@ -23,20 +23,20 @@ namespace {
 pthread_mutex_t done_chunks_lock = PTHREAD_MUTEX_INITIALIZER;
 
 void
-chunk_done(done_chunks_type* done_chunks, torrent::HashChunk* hash_chunk, const torrent::HashString& hash_value) {
+chunk_done(done_chunks_type* done_chunks, torrent::HashChunk* hash_chunk, const torrent::sha1_hash& hash_value) {
   pthread_mutex_lock(&done_chunks_lock);
   (*done_chunks)[hash_chunk->handle().index()] = hash_value;
   pthread_mutex_unlock(&done_chunks_lock);
 }
 } // namespace
 
-torrent::HashString
+torrent::sha1_hash
 hash_for_index(uint32_t index) {
   char buffer[10];
   std::memset(buffer, index, 10);
 
   torrent::Sha1 sha1;
-  torrent::HashString hash;
+  torrent::sha1_hash hash;
   sha1.init();
   sha1.update(buffer, 10);
   sha1.final_c(hash.data());
@@ -45,7 +45,7 @@ hash_for_index(uint32_t index) {
 }
 
 bool
-verify_hash(const done_chunks_type* done_chunks, int index, const torrent::HashString& hash) {
+verify_hash(const done_chunks_type* done_chunks, int index, const torrent::sha1_hash& hash) {
   pthread_mutex_lock(&done_chunks_lock);
   done_chunks_type::const_iterator itr = done_chunks->find(index);
 

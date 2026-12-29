@@ -11,7 +11,7 @@
 #include <string>
 
 #include "torrent/exceptions.h"
-#include "torrent/hash_string.h"
+#include "torrent/types/sha1_hash.h"
 #include "torrent/utils/log.h"
 
 CPPUNIT_TEST_SUITE_NAMED_REGISTRATION(test_log, "torrent/utils");
@@ -144,7 +144,7 @@ test_log::test_print_long_line() {
                            std::bind(&::test_output_length, std::placeholders::_1, std::placeholders::_2, 0x1));
   torrent::log_add_group_output(0, "test_long_line");
 
-  torrent::HashString hash;
+  torrent::sha1_hash hash;
   hash.clear();
 
   std::string message(5000, 'x');

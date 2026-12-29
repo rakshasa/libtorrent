@@ -2,7 +2,7 @@
 #define LIBTORRENT_PEER_INFO_H
 
 #include <torrent/exceptions.h>
-#include <torrent/hash_string.h>
+#include <torrent/types/sha1_hash.h>
 #include <torrent/net/types.h>
 #include <torrent/peer/client_info.h>
 
@@ -43,7 +43,7 @@ public:
 
   int                 flags() const                         { return m_flags; }
 
-  const HashString&   id() const                            { return m_id; }
+  const sha1_hash&    id() const                            { return m_id; }
   const char*         id_hex() const                        { return m_id_hex; }
 
   const ClientInfo&   client_info() const                   { return m_clientInfo; }
@@ -85,7 +85,7 @@ protected:
   void                set_flags(int flags)                  { m_flags |= flags; }
   void                unset_flags(int flags)                { m_flags &= ~flags; }
 
-  HashString&         mutable_id()                          { return m_id; }
+  sha1_hash&          mutable_id()                          { return m_id; }
   char*               mutable_id_hex()                      { return m_id_hex; }
   ClientInfo&         mutable_client_info()                 { return m_clientInfo; }
 
@@ -101,7 +101,7 @@ private:
 
   // Replace id with a char buffer, or a cheap struct?
   int                 m_flags{0};
-  HashString          m_id;
+  sha1_hash           m_id;
   char                m_id_hex[40];
 
   ClientInfo          m_clientInfo;
