@@ -1,8 +1,3 @@
-// Keeps the blocks a peer has requested coming from the disk ahead of the ones being sent to it.
-//
-// Looks at the requests in the peer's upload queue, reads the first few megabytes of them on the
-// threads of a pool and tells the connection whether the next block is in memory.
-
 #ifndef LIBTORRENT_PROTOCOL_UPLOAD_READER_H
 #define LIBTORRENT_PROTOCOL_UPLOAD_READER_H
 
@@ -18,11 +13,12 @@ namespace torrent {
 
 class ChunkList;
 
+// Group consecutive requests into reads of up to 1 MiB. Only the read covering the first
+// queued block can wake the connection for writing.
 class UploadReader {
 public:
   using request_queue_type = PeerChunks::piece_list_type;
   using slot_block_type    = std::function<bool(const Piece&)>;
-  using slot_void          = std::function<void()>;
 
   // A hard disk spends about as long on finding a megabyte as on reading it.
   static constexpr uint32_t max_read_length = 1 << 20;
@@ -32,7 +28,7 @@ public:
 
   // A slow peer may take minutes to be sent what was read for it. Check if the kernel has dropped
   // the block from memory when the read is older than this.
-  static constexpr auto     max_unchecked_read_age    = std::chrono::seconds(10);
+  static constexpr auto     max_unchecked_read_age    = 10s;
 
   UploadReader() = default;
   ~UploadReader();
@@ -60,7 +56,7 @@ public:
   size_t              read_count() const;
 
   slot_block_type&    slot_is_valid_block();
-  slot_void&          slot_next_block_ready();
+  auto&               slot_next_block_ready();
 
 private:
   UploadReader(const UploadReader&) = delete;
@@ -103,7 +99,7 @@ private:
   std::shared_ptr<ChunkReadTask>    m_task_waited_for;
 
   slot_block_type                   m_slot_is_valid_block;
-  slot_void                         m_slot_next_block_ready;
+  std::function<void()>             m_slot_next_block_ready;
 };
 
 inline void   UploadReader::set_min_read_length(uint32_t length) { m_min_read_length = length; }
@@ -112,7 +108,7 @@ inline bool   UploadReader::has_block(const Piece& block)        { return find_r
 inline size_t UploadReader::read_count() const                   { return m_reads.size(); }
 
 inline UploadReader::slot_block_type& UploadReader::slot_is_valid_block()   { return m_slot_is_valid_block; }
-inline UploadReader::slot_void&       UploadReader::slot_next_block_ready() { return m_slot_next_block_ready; }
+inline auto&                          UploadReader::slot_next_block_ready() { return m_slot_next_block_ready; }
 
 } // namespace torrent
 

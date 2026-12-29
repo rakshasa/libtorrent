@@ -215,7 +215,7 @@ UploadReader::receive_read_finished() {
 
   m_task_waited_for = nullptr;
 
-  // Writing the block may close the connection, which deletes this and the slot.
+  // The callback can destroy this reader.
   auto slot = m_slot_next_block_ready;
   slot();
 }
