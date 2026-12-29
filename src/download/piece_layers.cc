@@ -7,6 +7,7 @@
 #include <tuple>
 
 #include "torrent/exceptions.h"
+#include "utils/merkle.h"
 
 namespace torrent::download {
 

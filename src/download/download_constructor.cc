@@ -19,6 +19,7 @@
 #include "torrent/runtime/client_config.h"
 #include "torrent/utils/string_manip.h"
 #include "tracker/tracker_list.h"
+#include "utils/merkle.h"
 
 namespace torrent {
 

@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "utils/merkle.h"
+#include "utils/sha256.h"
 
 namespace torrent::download {
 
