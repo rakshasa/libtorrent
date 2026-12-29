@@ -5,8 +5,8 @@
 #include <cassert>
 
 #include "data/hash_chunk.h"
-#include "torrent/hash_string.h"
 #include "torrent/system/callbacks.h"
+#include "torrent/types/sha1_hash.h"
 #include "utils/instrumentation.h"
 
 namespace torrent {
@@ -115,7 +115,7 @@ HashCheckQueue::perform() {
     if (!hash_chunk->perform(~uint32_t(), true))
       throw internal_error("HashCheckQueue::perform(): !hash_chunk->perform(~uint32_t(), true).");
 
-    HashString hash;
+    sha1_hash hash;
     hash_chunk->hash_c(hash.data());
 
     m_slot_chunk_done(hash_chunk, hash);

@@ -8,7 +8,8 @@
 #include "data/hash_queue.h"
 #include "data/hash_queue_node.h"
 #include "torrent/exceptions.h"
-#include "torrent/hash_string.h"
+#include "torrent/types/hash_view.h"
+#include "torrent/types/sha1_hash.h"
 #include "data/thread_disk.h"
 
 #include "test_chunk_list.h"
@@ -18,13 +19,15 @@
 
 CPPUNIT_TEST_SUITE_NAMED_REGISTRATION(test_hash_queue, "data");
 
-typedef std::map<int, torrent::HashString> done_chunks_type;
+using done_chunks_type = std::map<int, torrent::sha1_hash>;
 
 namespace {
 void
-chunk_done(torrent::ChunkList* chunk_list, done_chunks_type* done_chunks, torrent::ChunkHandle handle, const char* hash_value) {
-  if (hash_value != NULL)
-    (*done_chunks)[handle.index()] = *torrent::HashString::cast_from(hash_value);
+chunk_done(torrent::ChunkList* chunk_list, done_chunks_type* done_chunks, torrent::ChunkHandle handle, torrent::hash_view hash_value) {
+  if (!hash_value.empty()) {
+    CPPUNIT_ASSERT_EQUAL(torrent::sha1_hash::size_data, hash_value.view().size());
+    (*done_chunks)[handle.index()].assign(hash_value.view().data());
+  }
 
   chunk_list->release(&handle, torrent::ChunkList::release_default);
 }
@@ -44,6 +47,24 @@ check_for_chunk_done(torrent::HashQueue* hash_queue, done_chunks_type* done_chun
   torrent::ThreadDisk::thread_disk()->hash_check_queue()->slot_chunk_done() = [&](auto hc, const auto& hv) { \
       hash_queue->chunk_done(hc, hv);                                   \
     };
+
+void
+test_hash_queue::test_hash_view() {
+  using torrent::hash_view;
+
+  auto        sha1   = torrent::sha1_hash::new_zero();
+  std::string sha256(32, '\0');
+  sha256.back() = 'x';
+
+  CPPUNIT_ASSERT(hash_view().empty());
+  CPPUNIT_ASSERT(hash_view(sha1).view() == sha1.str());
+  CPPUNIT_ASSERT(hash_view(sha1).view().data() == sha1.data());
+  CPPUNIT_ASSERT(hash_view(std::string_view(sha256).substr(0, 20)).view() == sha1.str());
+  CPPUNIT_ASSERT(hash_view(sha256).view() == sha256);
+  CPPUNIT_ASSERT(hash_view(sha256).view().data() == sha256.data());
+  CPPUNIT_ASSERT(hash_view(sha1).view() != hash_view(sha256).view());
+  CPPUNIT_ASSERT_THROW(hash_view(std::string_view(sha256).substr(0, 31)), torrent::input_error);
+}
 
 void
 test_hash_queue::test_single() {
