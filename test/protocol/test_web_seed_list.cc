@@ -543,7 +543,10 @@ test_web_seed_list::test_missing_file_is_skipped() {
   web_seed_download download(many_files);
 
   auto incomplete_answer = [](auto& download, auto& request) {
-      return request.path.ends_with("/second") ? LoopbackHttpServer::status_answer("404 Not Found", "none") : download.answer(request);
+      if (request.path.ends_with("/second"))
+        return LoopbackHttpServer::status_answer("404 Not Found", "none");
+
+      return download.answer(request);
     };
 
   // The file is in the second and third piece.
@@ -564,7 +567,10 @@ test_web_seed_list::test_failure_is_retried_later() {
   std::atomic<bool> is_busy{true};
 
   auto busy_answer = [&](auto& download, auto& request) {
-      return is_busy ? LoopbackHttpServer::status_answer("503 Service Unavailable") : download.answer(request);
+      if (is_busy)
+        return LoopbackHttpServer::status_answer("503 Service Unavailable");
+
+      return download.answer(request);
     };
 
   download.set_urls({download.serve(busy_answer)});
