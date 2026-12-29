@@ -20,12 +20,12 @@ namespace torrent {
 
 class ChunkListNode;
 
-// The hash used for a chunk, either SHA-1 or a BEP 52 merkle tree.
-using ChunkHash = std::variant<Sha1, MerkleHash>;
+// Calculates the hash of a chunk, either SHA-1 or a BEP 52 merkle tree.
+using ChunkHasher = std::variant<Sha1, MerkleHash>;
 
 class HashChunk {
 public:
-  HashChunk(ChunkHandle h, ChunkHash hash = Sha1());
+  HashChunk(ChunkHandle h, ChunkHasher hasher = Sha1());
   ~HashChunk() = default;
 
   ChunkHandle*        chunk()                                 { return &m_chunk; }
@@ -52,11 +52,11 @@ private:
   uint32_t            m_position;
 
   ChunkHandle         m_chunk;
-  ChunkHash           m_hash;
+  ChunkHasher         m_hasher;
 };
 
 inline
-HashChunk::HashChunk(ChunkHandle h, ChunkHash hash) : m_hash(std::move(hash)) {
+HashChunk::HashChunk(ChunkHandle h, ChunkHasher hasher) : m_hasher(std::move(hasher)) {
   set_chunk(h);
 }
 

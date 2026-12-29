@@ -23,7 +23,12 @@ public:
   static constexpr int flag_prioritize_last    = (1 << 6);
 
   static constexpr int flag_attr_padding       = (1 << 7);
-  static constexpr int flag_chunk_aligned      = (1 << 8); // Starts at a chunk boundary, with a gap after the previous file.
+
+  // Set when the file may not be opened without updating its access time, e.g. if somebody else owns it.
+  static constexpr int flag_noatime_refused    = (1 << 8);
+
+  // The file starts at a chunk boundary, with a gap after the previous file.
+  static constexpr int flag_chunk_aligned      = (1 << 9);
 
   File() =default;
   ~File();
@@ -143,7 +148,8 @@ File::is_valid_position(uint64_t p) const {
 
 inline void
 File::set_flags(int flags) {
-  set_flags_protected(flags & (flag_create_queued | flag_resize_queued | flag_fallocate | flag_prioritize_first | flag_prioritize_last | flag_attr_padding | flag_chunk_aligned));
+  set_flags_protected(flags & (flag_create_queued | flag_resize_queued | flag_fallocate | flag_prioritize_first | flag_prioritize_last |
+                               flag_attr_padding | flag_noatime_refused | flag_chunk_aligned));
 }
 
 inline void

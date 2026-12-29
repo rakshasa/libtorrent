@@ -8,12 +8,11 @@
 #include <set>
 
 #include "data/chunk.h"
-#include "peer/peer_info.h"
-
+#include "torrent/peer/peer_info.h"
 #include "block_failed.h"
 #include "block_transfer.h"
 #include "block_list.h"
-#include "exceptions.h"
+#include "torrent/exceptions.h"
 #include "piece.h"
 
 namespace torrent {

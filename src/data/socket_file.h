@@ -19,6 +19,11 @@ public:
   static constexpr int o_create               = O_CREAT;
   static constexpr int o_truncate             = O_TRUNC;
   static constexpr int o_nonblock             = O_NONBLOCK;
+#ifdef O_NOATIME
+  static constexpr int o_noatime              = O_NOATIME;
+#else
+  static constexpr int o_noatime              = 0;
+#endif
 
   static constexpr int flag_fallocate          = (1 << 0);
   static constexpr int flag_fallocate_blocking = (1 << 1);

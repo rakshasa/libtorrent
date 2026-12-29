@@ -1,7 +1,8 @@
 #include "config.h"
 
-#include "hash_chunk.h"
 #include "hash_queue_node.h"
+
+#include "hash_chunk.h"
 
 namespace torrent {
 

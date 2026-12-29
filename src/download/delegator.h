@@ -24,6 +24,7 @@ public:
   using slot_peer_chunk = std::function<ChunkSelector::find_result(PeerChunks*)>;
   using slot_wanted     = std::function<ChunkSelector::find_result(uint32_t)>;
   using slot_size       = std::function<uint32_t(uint32_t)>;
+  using slot_bool       = std::function<bool()>;
 
   static constexpr unsigned int block_size = 1 << 14;
 
@@ -41,6 +42,7 @@ public:
   slot_peer_chunk&   slot_chunk_find()                    { return m_slot_chunk_find; }
   slot_wanted&       slot_chunk_find_wanted()             { return m_slot_chunk_find_wanted; }
   slot_size&         slot_chunk_size()                    { return m_slot_chunk_size; }
+  slot_bool&         slot_memory_short()                  { return m_slot_memory_short; }
 
 private:
   static void        delegate_from_blocklist(std::vector<BlockTransfer*> &transfers, uint32_t maxPieces, BlockList* c, PeerInfo* peerInfo);
@@ -56,6 +58,7 @@ private:
   slot_peer_chunk    m_slot_chunk_find;
   slot_wanted        m_slot_chunk_find_wanted;
   slot_size          m_slot_chunk_size;
+  slot_bool          m_slot_memory_short;
 };
 
 } // namespace torrent

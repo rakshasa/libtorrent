@@ -1,5 +1,7 @@
 #include "config.h"
 
+#include "hash_checker.h"
+
 #include <cstring>
 
 #include "data/chunk_list.h"
@@ -11,8 +13,6 @@
 #include "torrent/system/types.h"
 #include "torrent/utils/log.h"
 
-#include "hash_checker.h"
-
 #define LT_LOG_DEBUG(log_fmt, ...)                                      \
   lt_log_print_hash(LOG_STORAGE_DEBUG, m_chunk_list->data()->hash(), "hash_checker : " log_fmt, __VA_ARGS__);
 #define LT_LOG_EVENTS(log_fmt, ...)                                     \
@@ -22,7 +22,7 @@
 
 namespace torrent::data {
 
-HashChecker::HashChecker(ChunkList* c, HashQueue* hash_queue, const std::string& hashes, const PieceLayers* piece_layers, download::DownloadContext* context) :
+HashChecker::HashChecker(ChunkList* c, HashQueue* hash_queue, const std::string& hashes, const download::PieceLayers* piece_layers, download::DownloadContext* context) :
     m_chunk_list(c),
     m_hash_queue(hash_queue),
     m_hashes(hashes),
@@ -133,12 +133,12 @@ HashChecker::check_chunk(ChunkHandle handle, bool hashing) {
   ChunkHandle new_handle = m_chunk_list->get(index, flags);
   m_chunk_list->release(&handle, ChunkList::release_default);
 
-  ChunkHash hash_type;
+  ChunkHasher hasher;
 
   if (m_piece_layers != nullptr)
-    hash_type = MerkleHash(m_piece_layers->chunk_height(index));
+    hasher = MerkleHash(m_piece_layers->chunk_height(index));
 
-  m_hash_queue->push_back(new_handle, m_chunk_list->data(), [this](auto h, auto hash) { receive_hash_done(h, hash); }, std::move(hash_type));
+  m_hash_queue->push_back(new_handle, m_chunk_list->data(), [this](auto h, auto hash) { receive_hash_done(h, hash); }, std::move(hasher));
 }
 
 bool

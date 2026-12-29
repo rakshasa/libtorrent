@@ -1,8 +1,9 @@
 #include "config.h"
 
-#include "exceptions.h"
-#include "file.h"
 #include "file_utils.h"
+
+#include "torrent/exceptions.h"
+#include "file.h"
 
 namespace torrent {
 

@@ -1,5 +1,7 @@
 #include "config.h"
 
+#include "resource_manager.h"
+
 #include <algorithm>
 #include <functional>
 #include <limits>
@@ -12,9 +14,7 @@
 #include "torrent/download_info.h"
 #include "torrent/exceptions.h"
 #include "torrent/utils/log.h"
-
 #include "choke_queue.h"
-#include "resource_manager.h"
 
 #define LT_LOG_DEBUG(log_fmt, ...)                                       \
   lt_log_print(LOG_TORRENT_DEBUG, "resource_manager : " log_fmt, __VA_ARGS__);
