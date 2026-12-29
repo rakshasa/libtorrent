@@ -109,6 +109,8 @@ libtorrent_torrent_la_SOURCES = \
 	tracker/tracker_state.cc \
 	tracker/tracker_state.h \
 \
+	types/hash_view.h \
+	types/sha1_hash.h \
 	types/string_utf8.cc \
 	types/string_utf8.h \
 \
@@ -244,6 +246,8 @@ libtorrent_torrent_tracker_include_HEADERS = \
 
 libtorrent_torrent_types_includedir = $(includedir)/torrent/types
 libtorrent_torrent_types_include_HEADERS = \
+	types/hash_view.h \
+	types/sha1_hash.h \
 	types/string_utf8.h
 
 libtorrent_torrent_ext_includedir = $(includedir)/torrent/ext
