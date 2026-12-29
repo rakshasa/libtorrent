@@ -7,6 +7,7 @@
 #include <string>
 #include <sys/socket.h>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 #include "data/chunk_list.h"
@@ -41,6 +42,7 @@ public:
 
   explicit remote_peer(bool fast) : remote_peer() { set_options()[7] = fast ? 0x04 : 0x00; }
 
+  using PeerInfo::set_connection;
   using PeerInfo::set_options;
 };
 
@@ -259,6 +261,13 @@ public:
       m_peer_chunks.bitfield()->set(index);
 
     m_down.mark_interested();
+  }
+
+  // Both sides are ready for our requests.
+  void start_downloading(std::initializer_list<uint32_t> chunks) {
+    start_interested(chunks);
+    m_down.mark_unchoked();
+    m_down.choke.set_unchoked(true);
   }
 
   ProtocolBase* down_protocol() { return m_down.protocol.get(); }
@@ -719,4 +728,56 @@ test_fast_extension::test_rejected_allowed_fast_is_not_asked_again() {
 
   CPPUNIT_ASSERT(connection.peer_chunks()->allowed_fast()->empty());
   CPPUNIT_ASSERT_EQUAL(size_t{1}, connection.request_list()->queued_size());
+}
+
+// With or without the extension: a peer that answers nothing after the cancels gets new requests at once.
+void
+test_fast_extension::test_canceled_requests_are_replaced() {
+  for (bool fast : {false, true}) {
+    download_with_peer rig;
+    remote_peer        peer(fast);
+    remote_peer        other_peer(fast);
+    leech_connection   connection(rig, peer);
+
+    // The only chunk that is left.
+    uint32_t next_chunk = 0;
+
+    rig.download.delegator()->slot_chunk_find() = [&](auto*) {
+        return torrent::ChunkSelector::find_result{std::exchange(next_chunk, torrent::ChunkSelector::invalid_chunk), false};
+      };
+
+    rig.download.delegator()->set_aggressive(true);
+    peer.set_connection(&connection);
+
+    connection.start_downloading({0});
+    connection.request_list()->delegate(2);
+
+    torrent::PeerChunks other_chunks;
+    other_chunks.set_peer_info(&other_peer);
+    other_chunks.bitfield()->copy(*connection.peer_chunks()->bitfield());
+
+    torrent::RequestList other;
+    other.set_delegator(rig.download.delegator());
+    other.set_peer_chunks(&other_chunks);
+
+    // The two blocks nobody has asked for, then those of the first peer.
+    CPPUNIT_ASSERT_EQUAL(size_t{4}, other.delegate(4).size());
+
+    for (uint32_t offset : {uint32_t{0}, block_size}) {
+      CPPUNIT_ASSERT(other.downloading(Piece(0, offset, block_size)));
+      other.transfer()->adjust_position(block_size);
+      other.finished();
+    }
+
+    CPPUNIT_ASSERT(connection.request_list()->queued_empty());
+
+    connection.event_write();
+
+    CPPUNIT_ASSERT(rig.peer_receives() == piece_message(ProtocolBase::REQUEST, Piece(0, 2 * block_size, block_size)) +
+                                          piece_message(ProtocolBase::CANCEL, Piece(0, 0, block_size)) +
+                                          piece_message(ProtocolBase::CANCEL, Piece(0, block_size, block_size)));
+
+    other.clear();
+    peer.set_connection(nullptr);
+  }
 }

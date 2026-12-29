@@ -34,6 +34,8 @@ class test_fast_extension : public TestFixtureWithMainThread {
   CPPUNIT_TEST(test_allowed_fast_stays_requested_after_choke);
   CPPUNIT_TEST(test_rejected_allowed_fast_is_not_asked_again);
 
+  CPPUNIT_TEST(test_canceled_requests_are_replaced);
+
   CPPUNIT_TEST_SUITE_END();
 
 public:
@@ -67,4 +69,6 @@ public:
   void test_allowed_fast_waits_for_interest_and_slot();
   void test_allowed_fast_stays_requested_after_choke();
   void test_rejected_allowed_fast_is_not_asked_again();
+
+  void test_canceled_requests_are_replaced();
 };

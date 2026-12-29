@@ -399,6 +399,10 @@ PeerConnectionBase::cancel_transfer(BlockTransfer* transfer) {
   write_insert_poll_safe();
 
   m_peer_chunks.cancel_queue()->insert_back(transfer->piece());
+
+  // Make room for another request, as this one might not get an answer. Deletes the transfer.
+  request_list()->rejected(transfer->piece());
+  m_down.schedule_request();
 }
 
 void
