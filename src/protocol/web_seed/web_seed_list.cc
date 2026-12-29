@@ -1,6 +1,6 @@
 #include "config.h"
 
-#include "download/web_seed_list.h"
+#include "protocol/web_seed/web_seed_list.h"
 
 #include <algorithm>
 #include <cinttypes>
@@ -13,8 +13,8 @@
 #include "data/chunk_list_node.h"
 #include "download/chunk_selector.h"
 #include "download/delegator.h"
-#include "download/download_protocol.h"
-#include "download/web_seed.h"
+#include "download/download_context.h"
+#include "protocol/web_seed/web_seed.h"
 #include "torrent/data/block.h"
 #include "torrent/data/block_list.h"
 #include "torrent/data/block_transfer.h"
@@ -31,7 +31,7 @@
 #include "torrent/utils/string_manip.h"
 
 #define LT_LOG(log_fmt, ...)                                            \
-  lt_log_print_hash(LOG_TORRENT_DEBUG, m_download->info()->hash(), "web_seed : " log_fmt, __VA_ARGS__);
+  lt_log_print_hash(LOG_TORRENT_DEBUG, m_context->info->hash(), "web_seed : " log_fmt, __VA_ARGS__);
 
 namespace torrent::download {
 
@@ -43,9 +43,11 @@ max_all_active() {
   return std::max(net_thread::http_stack()->max_total_connections() / 2, 1u);
 }
 
-WebSeedList::WebSeedList(DownloadProtocol* download, const FileList& files, std::vector<std::string> urls, std::vector<std::string> file_paths)
-  : m_download(download),
-    m_files(files),
+WebSeedList::WebSeedList(const FileList& files, ChunkList* chunks, Delegator* delegator,
+                         std::vector<std::string> urls, std::vector<std::string> file_paths)
+  : m_files(files),
+    m_chunks(chunks),
+    m_delegator(delegator),
     m_file_paths(std::move(file_paths)) {
 
   if (m_file_paths.size() != m_files.size_files())
@@ -71,6 +73,23 @@ WebSeedList::WebSeedList(DownloadProtocol* download, const FileList& files, std:
 
 WebSeedList::~WebSeedList() {
   stop();
+}
+
+void
+WebSeedList::register_events(DownloadContext* context) {
+  m_context = context;
+
+  context->do_start.emplace_back([this](uint32_t) {
+      if (!m_files.is_done())
+        start();
+    });
+  context->do_stop.emplace_back([this](uint32_t) { stop(); });
+
+  // Storage errors and cleanup can close the files without dispatching do_stop.
+  context->do_close.insert(context->do_close.begin(), [this] { stop(); });
+  context->event_completed.emplace_back([this] { stop(); });
+  context->event_priorities_updated.emplace_back([this] { wake(); });
+  context->do_handle_corrupt = [this](PeerInfo* peer) { return receive_corrupt(peer); };
 }
 
 bool
@@ -143,7 +162,7 @@ WebSeedList::stop() {
 void
 WebSeedList::wake() {
   if (m_started)
-    this_thread::scheduler()->update_wait_for(&m_task_update, std::chrono::microseconds(0));
+    this_thread::scheduler()->update_wait_for(&m_task_update, 0us);
 }
 
 bool
@@ -170,7 +189,7 @@ WebSeedList::update() {
         return;
 
       auto now         = this_thread::cached_time();
-      auto next_update = std::chrono::microseconds::max();
+      auto next_update = decltype(now)::max();
 
       // Some torrents name hundreds of mirrors, which should share the load.
       auto first = random() % m_seeds.size();
@@ -190,7 +209,7 @@ WebSeedList::update() {
           next_update = std::min(next_update, now + poll_interval);
       }
 
-      if (next_update != std::chrono::microseconds::max())
+      if (next_update != decltype(now)::max())
         this_thread::scheduler()->update_wait_until(&m_task_update, next_update);
     });
 }
@@ -202,7 +221,7 @@ WebSeedList::try_activate(WebSeed* seed) {
 
   seed->is_active     = true;
   seed->block_data    = std::make_unique<char[]>(Delegator::block_size);
-  seed->throttle_list = m_download->download_throttle();
+  seed->throttle_list = m_context->get_download_throttle();
 
   seed->throttle_node.set_list_iterator(seed->throttle_list->end());
   seed->throttle_list->insert(&seed->throttle_node);
@@ -276,7 +295,7 @@ WebSeedList::select_run(WebSeed* seed) const {
   auto chunk_size = uint64_t{m_files.chunk_size()};
 
   auto select_blocks = [&](bool aggressive) {
-      for (auto* block_list : *m_download->delegator()->transfer_list()) {
+      for (auto* block_list : *m_delegator->transfer_list()) {
         if (!seed->available.get(block_list->index()))
           continue;
 
@@ -297,8 +316,7 @@ WebSeedList::select_run(WebSeed* seed) const {
       return false;
     };
 
-  auto* delegator     = m_download->delegator();
-  bool  started_first = delegator->slot_memory_short()();
+  bool started_first = m_delegator->slot_memory_short()();
 
   if (started_first && select_blocks(false))
     return true;
@@ -315,7 +333,7 @@ WebSeedList::select_run(WebSeed* seed) const {
     return true;
   }
 
-  return (!started_first && select_blocks(false)) || (delegator->get_aggressive() && select_blocks(true));
+  return (!started_first && select_blocks(false)) || (m_delegator->get_aggressive() && select_blocks(true));
 }
 
 // Continues at the current position, and returns false if the run ended without a new request.
@@ -350,7 +368,7 @@ WebSeedList::end_run(WebSeed* seed) {
   release_reserved(seed);
 
   if (seed->chunk.is_valid())
-    m_download->chunk_list()->release(&seed->chunk, ChunkList::release_default);
+    m_chunks->release(&seed->chunk, ChunkList::release_default);
 
   seed->position = 0;
   seed->run_end  = 0;
@@ -366,7 +384,7 @@ WebSeedList::is_free(const Block& block, bool aggressive) const {
 // peer has it or if it isn't wanted.
 bool
 WebSeedList::reserve(WebSeed* seed) {
-  auto* transfer_list = m_download->delegator()->transfer_list();
+  auto* transfer_list = m_delegator->transfer_list();
 
   uint32_t index  = seed->position / m_files.chunk_size();
   uint32_t offset = seed->position % m_files.chunk_size();
@@ -377,7 +395,7 @@ WebSeedList::reserve(WebSeed* seed) {
   auto itr = transfer_list->find(index);
 
   if (itr == transfer_list->end()) {
-    auto wanted = m_download->chunk_selector()->find_wanted(index);
+    auto wanted = m_delegator->slot_chunk_find_wanted()(index);
 
     if (offset != 0 || !seed->available.get(index) || wanted.index == ChunkSelector::invalid_chunk)
       return false;
@@ -392,7 +410,7 @@ WebSeedList::reserve(WebSeed* seed) {
     return false;
 
   auto block      = (*itr)->begin() + offset / Delegator::block_size;
-  bool aggressive = m_download->delegator()->get_aggressive();
+  bool aggressive = m_delegator->get_aggressive();
 
   if (block->find_queued(&seed->peer_info) != nullptr)
     return true;
@@ -411,7 +429,7 @@ WebSeedList::release_reserved(WebSeed* seed) {
   if (seed->run_end == 0)
     return;
 
-  auto* transfer_list = m_download->delegator()->transfer_list();
+  auto* transfer_list = m_delegator->transfer_list();
   auto  itr           = transfer_list->find(seed->position / m_files.chunk_size());
 
   if (itr == transfer_list->end())
@@ -597,7 +615,7 @@ WebSeedList::process_failure(WebSeed* seed) {
     return;
   }
 
-  seed->retry_time = this_thread::cached_time() + std::min<std::chrono::seconds>(first_retry * (1 << std::min(seed->failures, 7u)), last_retry);
+  seed->retry_time = this_thread::cached_time() + std::min(first_retry * (1 << std::min(seed->failures, 7u)), last_retry);
   seed->failures++;
 
   deactivate(seed);
@@ -622,7 +640,7 @@ WebSeedList::write(WebSeed* seed, const char* data, uint32_t size) {
 
 void
 WebSeedList::finish_block(WebSeed* seed) {
-  auto* transfer_list = m_download->delegator()->transfer_list();
+  auto* transfer_list = m_delegator->transfer_list();
 
   uint32_t index       = seed->position / m_files.chunk_size();
   uint32_t offset      = seed->position % m_files.chunk_size();
@@ -638,15 +656,15 @@ WebSeedList::finish_block(WebSeed* seed) {
 
   // A peer was faster.
   if (transfer == nullptr) {
-    m_download->info()->mutable_skip_rate()->insert(block.piece().length());
+    m_context->info->mutable_skip_rate()->insert(block.piece().length());
     return;
   }
 
   if (!seed->chunk.is_valid() || seed->chunk.index() != index) {
     if (seed->chunk.is_valid())
-      m_download->chunk_list()->release(&seed->chunk, ChunkList::release_default);
+      m_chunks->release(&seed->chunk, ChunkList::release_default);
 
-    seed->chunk = m_download->chunk_list()->get(index, ChunkList::get_flags(ChunkList::get_not_hashing | ChunkList::get_writable));
+    seed->chunk = m_chunks->get(index, ChunkList::get_flags(ChunkList::get_not_hashing | ChunkList::get_writable));
 
     if (!seed->chunk.is_valid())
       throw storage_error("File chunk write error: " + std::string(std::strerror(seed->chunk.error_number())));
@@ -660,7 +678,7 @@ WebSeedList::finish_block(WebSeed* seed) {
 
   transfer->adjust_position(transfer->piece().length());
 
-  m_download->info()->mutable_down_rate()->insert(transfer->piece().length());
+  m_context->info->mutable_down_rate()->insert(transfer->piece().length());
   seed->failures = 0;
 
   transfer_list->finished(transfer);
@@ -672,7 +690,7 @@ WebSeedList::catch_storage_error(const std::function<void()>& fn) {
   try {
     fn();
   } catch (const storage_error& e) {
-    m_download->receive_storage_error(e.what());
+    m_chunks->slot_storage_error()(e.what());
   }
 }
 

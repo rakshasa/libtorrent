@@ -32,7 +32,6 @@ class HashChecker;
 
 namespace download {
 class PeerExchange;
-class WebSeedList;
 }
 
 class DownloadProtocol {
@@ -77,9 +76,6 @@ public:
   auto*               connection_list();
   auto*               peer_list();
   auto*               peer_exchange();
-
-  auto*               web_seeds();
-  void                set_web_seeds(std::unique_ptr<download::WebSeedList> web_seeds);
 
   auto*               bitfield() const;
   auto                is_done() const;
@@ -150,9 +146,6 @@ private:
   std::unique_ptr<ChunkSelector>   m_chunk_selector;
   std::unique_ptr<ChunkStatistics> m_chunk_statistics;
 
-  // The transfer list of the delegator points to these.
-  std::unique_ptr<download::WebSeedList> m_web_seeds;
-
   Delegator           m_delegator;
   have_queue_type     m_have_queue;
   std::unique_ptr<InitialSeeding> m_initial_seeding;
@@ -193,7 +186,6 @@ inline auto  DownloadProtocol::connection_type() const { return m_connection_typ
 inline auto* DownloadProtocol::connection_list() { return m_connection_list.get(); }
 inline auto* DownloadProtocol::peer_list()       { return m_peer_list.get(); }
 inline auto* DownloadProtocol::peer_exchange()   { return m_peer_exchange.get(); }
-inline auto* DownloadProtocol::web_seeds()       { return m_web_seeds.get(); }
 
 inline auto* DownloadProtocol::bitfield() const { return m_data->completed_bitfield(); }
 

@@ -1,5 +1,5 @@
-#ifndef LIBTORRENT_DOWNLOAD_WEB_SEED_H
-#define LIBTORRENT_DOWNLOAD_WEB_SEED_H
+#ifndef LIBTORRENT_PROTOCOL_WEB_SEED_H
+#define LIBTORRENT_PROTOCOL_WEB_SEED_H
 
 #include <chrono>
 #include <cstdint>

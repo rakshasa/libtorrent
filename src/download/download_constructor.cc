@@ -10,7 +10,7 @@
 
 #include "manager.h"
 #include "download/download_core.h"
-#include "download/web_seed_list.h"
+#include "protocol/web_seed/web_seed_list.h"
 #include "torrent/download_info.h"
 #include "torrent/exceptions.h"
 #include "torrent/data/file.h"
@@ -284,8 +284,7 @@ DownloadConstructor::parse_web_seeds(const Object& b) {
     file_paths.push_back(name);
   }
 
-  auto* protocol = m_download->protocol();
-  protocol->set_web_seeds(std::make_unique<download::WebSeedList>(protocol, *m_download->file_list(), std::move(urls), std::move(file_paths)));
+  m_download->set_web_seeds(std::move(urls), std::move(file_paths));
 }
 
 void

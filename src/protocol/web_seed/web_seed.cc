@@ -1,6 +1,6 @@
 #include "config.h"
 
-#include "download/web_seed.h"
+#include "protocol/web_seed/web_seed.h"
 
 #include "torrent/net/socket_address.h"
 

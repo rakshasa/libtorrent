@@ -1,7 +1,6 @@
-#ifndef LIBTORRENT_DOWNLOAD_WEB_SEED_LIST_H
-#define LIBTORRENT_DOWNLOAD_WEB_SEED_LIST_H
+#ifndef LIBTORRENT_PROTOCOL_WEB_SEED_LIST_H
+#define LIBTORRENT_PROTOCOL_WEB_SEED_LIST_H
 
-#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -15,7 +14,8 @@ namespace torrent {
 
 class Bitfield;
 class Block;
-class DownloadProtocol;
+class ChunkList;
+class Delegator;
 class FileList;
 class PeerInfo;
 
@@ -23,29 +23,26 @@ class PeerInfo;
 
 namespace torrent::download {
 
+struct DownloadContext;
 class WebSeed;
 
-// The HTTP servers a torrent names in "url-list" (BEP 19), used as sources next to the peers.
-//
-// A web seed reserves blocks in the transfer list as a peer does, so the two never fetch the same
-// block outside of endgame, and what it wrote is hashed and blamed the same way. What differs is the
-// choice of blocks. A request costs a round trip, so it asks for a long run and reserves the pieces
-// one by one as the data reaches them, which leaves the rest of the run to the peers. Reaching a piece
-// that a peer took ends the request.
+// BEP 19 sources share block reservations with peers. Each HTTP range extends until a peer
+// takes the next piece or the file ends.
 class WebSeedList {
 public:
   static constexpr uint32_t max_requests = 3;
   static constexpr size_t   max_buffered = 1 << 20;
 
-  static constexpr std::chrono::seconds poll_interval = std::chrono::seconds(2);
-  static constexpr std::chrono::seconds stall_timeout = std::chrono::seconds(30);
-  static constexpr std::chrono::seconds first_retry   = std::chrono::seconds(30);
-  static constexpr std::chrono::seconds last_retry    = std::chrono::hours(1);
+  static constexpr auto poll_interval = 2s;
+  static constexpr auto stall_timeout = 30s;
+  static constexpr auto first_retry   = 30s;
+  static constexpr auto last_retry    = 3600s;
 
-  // The paths are the names the torrent gives its files, one per file in the file list, escaped for
-  // use in an url. They are added to the urls that end with a slash.
-  WebSeedList(DownloadProtocol* download, const FileList& files, std::vector<std::string> urls, std::vector<std::string> file_paths);
+  WebSeedList(const FileList& files, ChunkList* chunks, Delegator* delegator,
+              std::vector<std::string> urls, std::vector<std::string> file_paths);
   ~WebSeedList();
+
+  void                register_events(DownloadContext* context);
 
   static bool         is_supported_url(const std::string& url);
   static std::string  escape_path_component(const std::string& name);
@@ -55,16 +52,12 @@ public:
 
   std::pair<uint32_t, uint32_t> find_longest_gap(const Bitfield& available) const;
 
+private:
   void                start();
   void                stop();
-
-  // Looks for work at once, e.g. after the priorities changed.
   void                wake();
-
-  // Returns false if the peer info isn't a web seed's.
   bool                receive_corrupt(PeerInfo* peer_info);
 
-private:
   WebSeedList(const WebSeedList&) = delete;
   WebSeedList& operator=(const WebSeedList&) = delete;
 
@@ -99,8 +92,10 @@ private:
   uint32_t            block_left(uint64_t position) const;
   uint32_t            file_index_at(uint64_t position) const;
 
-  DownloadProtocol*   m_download;
+  DownloadContext*    m_context{};
   const FileList&     m_files;
+  ChunkList*          m_chunks;
+  Delegator*          m_delegator;
 
   std::vector<std::unique_ptr<WebSeed>> m_seeds;
   std::vector<std::string>              m_file_paths;

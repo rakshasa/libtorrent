@@ -18,7 +18,6 @@
 #include "download/download_core.h"
 #include "download/peer_exchange.h"
 #include "download/stall_watch.h"
-#include "download/web_seed_list.h"
 #include "protocol/handshake_manager.h"
 #include "protocol/initial_seed.h"
 #include "protocol/peer_connection_base.h"
@@ -207,9 +206,6 @@ void DownloadProtocol::start(int flags, FileList& files) {
   update_endgame();
 
   receive_connect_peers();
-
-  if (m_web_seeds != nullptr && !files.is_done())
-    m_web_seeds->start();
 }
 
 void
@@ -228,9 +224,6 @@ DownloadProtocol::stop() {
   connection_list()->erase_remaining(connection_list()->begin(), ConnectionList::disconnect_available);
 
   stop_stall_watch();
-
-  if (m_web_seeds != nullptr)
-    m_web_seeds->stop();
 
   m_initial_seeding.reset();
 
@@ -360,8 +353,7 @@ DownloadProtocol::receive_chunk_hash_succeeded(const ChunkHandle& handle, FileLi
     connection_list()->erase_seeders();
     stop_stall_watch();
 
-    if (m_web_seeds != nullptr)
-      m_web_seeds->stop();
+    download::DownloadContext::dispatch(m_context->event_completed);
 
     info()->mutable_down_rate()->reset_rate();
   } else if (was_partial && m_data->wanted_chunks() == 0) {
@@ -422,8 +414,7 @@ DownloadProtocol::receive_update_priorities(FileList& files) {
   if (!info()->is_active() || is_done())
     return;
 
-  if (m_web_seeds != nullptr)
-    m_web_seeds->wake();
+  download::DownloadContext::dispatch(m_context->event_priorities_updated);
 
   if (was_partial && m_data->wanted_chunks() == 0)
     main_thread::replace_callback(m_callback_partial_state, [this] { m_data->call_partially_done(); });
@@ -456,7 +447,7 @@ DownloadProtocol::receive_chunk_done(unsigned int index) {
 
 void
 DownloadProtocol::receive_corrupt_chunk(PeerInfo* peerInfo) {
-  if (m_web_seeds != nullptr && m_web_seeds->receive_corrupt(peerInfo))
+  if (m_context->do_handle_corrupt && m_context->do_handle_corrupt(peerInfo))
     return;
 
   peerInfo->set_failed_counter(peerInfo->failed_counter() + 1);
@@ -567,14 +558,6 @@ DownloadProtocol::stop_stall_watch() {
   info()->set_peer_idle_timeout(std::chrono::seconds{});
 
   m_stall_watch.reset();
-}
-
-void
-DownloadProtocol::set_web_seeds(std::unique_ptr<download::WebSeedList> web_seeds) {
-  if (info()->is_active())
-    throw internal_error("DownloadProtocol::set_web_seeds() called on an active download.");
-
-  m_web_seeds = std::move(web_seeds);
 }
 
 } // namespace torrent
