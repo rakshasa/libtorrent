@@ -466,8 +466,12 @@ test_download_slot_rotation::test_remote_unchoke_after_choke() {
 
   download.set_choke_group(&group);
   download.down_group_entry()->set_max_slots(1);
-  int grants = 0;
-  queue->set_slot_unchoke([&](int n) { if (n > 0) grants += n; });
+  int grants{};
+
+  queue->set_slot_unchoke([&](int n) {
+      if (n > 0)
+        grants += n;
+    });
   queue->set_slot_connection(&torrent::PeerConnectionBase::receive_download_choke);
 
   leech_connection connection(&download, fds[0], false);

@@ -41,7 +41,7 @@ private:
   bool                m_unchoked{false};
   bool                m_snubbed{false};
   bool                m_queued_snub{false};
-  bool                m_released_by_peer{false};
+  bool                m_released_by_peer{};
 
   std::chrono::microseconds m_time_last_choke{};
 };
