@@ -10,8 +10,6 @@ class TestChunkReadTask : public TestFixtureWithMainThread {
   CPPUNIT_TEST_SUITE_END();
 
 public:
-  void setUp() override;
-
   void test_reads_file_into_memory();
   void test_cancelled_task_does_not_call_slot();
   void test_chunk_unmapped_while_being_read();

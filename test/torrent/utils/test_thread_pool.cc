@@ -67,12 +67,12 @@ TestThreadPool::setUp() {
 }
 
 bool
-TestThreadPool::poll_until_true(const std::function<bool()>& test_function) {
-  return wait_for_true([&] { m_main_thread->test_poll_events_without_cached_time(); return test_function(); });
+TestThreadPool::process_until_true(const std::function<bool()>& test_function) {
+  return wait_for_true([&] { m_main_thread->test_process_events_without_cached_time(); return test_function(); });
 }
 
 void
-TestThreadPool::test_task_is_received_as_event() {
+TestThreadPool::test_task_is_received_by_owner() {
   torrent::system::ThreadPool pool("test-pool", 4);
 
   CPPUNIT_ASSERT(pool.thread_count() == 0);
@@ -86,18 +86,15 @@ TestThreadPool::test_task_is_received_as_event() {
   CPPUNIT_ASSERT(task->is_running);
   CPPUNIT_ASSERT(task->run_thread_id.load() != std::this_thread::get_id());
 
-  // Only the poll receives it.
-  m_main_thread->test_process_events_without_cached_time();
-
   CPPUNIT_ASSERT(!task->is_finished());
   CPPUNIT_ASSERT(task->received_count == 0);
 
-  m_main_thread->test_poll_events_without_cached_time();
+  m_main_thread->test_process_events_without_cached_time();
 
   CPPUNIT_ASSERT(task->is_finished());
   CPPUNIT_ASSERT(task->received_count == 1);
 
-  m_main_thread->test_poll_events_without_cached_time();
+  m_main_thread->test_process_events_without_cached_time();
 
   CPPUNIT_ASSERT(task->received_count == 1);
 }
@@ -110,7 +107,7 @@ TestThreadPool::test_idle_thread_is_used_again() {
     auto task = TestTask::create();
 
     CPPUNIT_ASSERT(pool.add_task(task));
-    CPPUNIT_ASSERT(poll_until_true([&] { return task->is_finished(); }));
+    CPPUNIT_ASSERT(process_until_true([&] { return task->is_finished(); }));
     CPPUNIT_ASSERT(wait_for_true([&] { return pool.idle_thread_count() == 1; }));
   }
 
@@ -136,7 +133,7 @@ TestThreadPool::test_max_thread_count() {
   for (auto& task : tasks)
     unblock_task(task);
 
-  CPPUNIT_ASSERT(poll_until_true([&] {
+  CPPUNIT_ASSERT(process_until_true([&] {
       return std::all_of(tasks.begin(), tasks.end(), [](auto& task) { return task->received_count == 1; });
     }));
 
@@ -148,8 +145,8 @@ void
 TestThreadPool::test_workers_need_no_descriptors() {
   auto* socket_manager = torrent::runtime::socket_manager();
 
-  socket_manager->set_category_max_allocation(torrent::runtime::category_internal, 1);
-  socket_manager->adjust_allocation();
+  for (uint32_t i = 0; i < 1024; i++)
+    socket_manager->add_unmanaged_socket();
 
   torrent::system::ThreadPool pool("test-pool", 4);
 
@@ -158,35 +155,33 @@ TestThreadPool::test_workers_need_no_descriptors() {
 
   CPPUNIT_ASSERT(pool.add_task(task_1));
   CPPUNIT_ASSERT(pool.add_task(task_2));
-  bool second_finished = poll_until_true([&] { return task_2->is_finished(); });
+  bool second_finished = process_until_true([&] { return task_2->is_finished(); });
 
   unblock_task(task_1);
-
-  CPPUNIT_ASSERT(second_finished);
-  CPPUNIT_ASSERT(pool.thread_count() == 2);
-  CPPUNIT_ASSERT(poll_until_true([&] { return task_1->is_finished(); }));
-}
-
-void
-TestThreadPool::test_no_descriptors_for_any_thread() {
-  auto* socket_manager = torrent::runtime::socket_manager();
-
-  for (uint32_t i = 0; i < 1024; i++)
-    socket_manager->add_unmanaged_socket();
-
-  torrent::system::ThreadPool pool("test-pool", 4);
-
-  auto task = TestTask::create();
-
-  CPPUNIT_ASSERT(!pool.add_task(task));
-  CPPUNIT_ASSERT(pool.thread_count() == 0);
-  CPPUNIT_ASSERT(pool.waiting_task_count() == 0);
 
   for (uint32_t i = 0; i < 1024; i++)
     socket_manager->remove_unmanaged_socket();
 
-  CPPUNIT_ASSERT(pool.add_task(task));
-  CPPUNIT_ASSERT(poll_until_true([&] { return task->is_finished(); }));
+  CPPUNIT_ASSERT(second_finished);
+  CPPUNIT_ASSERT(pool.thread_count() == 2);
+  CPPUNIT_ASSERT(process_until_true([&] { return task_1->is_finished(); }));
+}
+
+void
+TestThreadPool::test_completion_after_pool_destruction() {
+  auto task = TestTask::create();
+
+  {
+    torrent::system::ThreadPool pool("test-pool", 1);
+
+    CPPUNIT_ASSERT(pool.add_task(task));
+    CPPUNIT_ASSERT(wait_for_true([&] { return pool.idle_thread_count() == 1; }));
+  }
+
+  m_main_thread->test_process_events_without_cached_time();
+
+  CPPUNIT_ASSERT(!task->is_finished());
+  CPPUNIT_ASSERT(task->received_count == 0);
 }
 
 void
@@ -204,7 +199,7 @@ TestThreadPool::test_cancel_waiting_task() {
   pool.cancel_task(task_2);
   unblock_task(task_1);
 
-  CPPUNIT_ASSERT(poll_until_true([&] { return task_3->is_finished(); }));
+  CPPUNIT_ASSERT(process_until_true([&] { return task_3->is_finished(); }));
   CPPUNIT_ASSERT(task_1->is_finished());
 
   CPPUNIT_ASSERT(!task_2->is_running);
@@ -227,7 +222,7 @@ TestThreadPool::test_cancel_running_task() {
   unblock_task(task_1);
 
   CPPUNIT_ASSERT(pool.add_task(task_2));
-  CPPUNIT_ASSERT(poll_until_true([&] { return task_2->is_finished(); }));
+  CPPUNIT_ASSERT(process_until_true([&] { return task_2->is_finished(); }));
 
   CPPUNIT_ASSERT(!task_1->is_finished());
   CPPUNIT_ASSERT(task_1->received_count == 0);
@@ -251,7 +246,7 @@ TestThreadPool::test_cancel_task_finished_at_the_same_time() {
   CPPUNIT_ASSERT(pool.add_task(task_2));
   CPPUNIT_ASSERT(wait_for_true([&] { return task_2->is_running && pool.idle_thread_count() == 1; }));
 
-  m_main_thread->test_poll_events_without_cached_time();
+  m_main_thread->test_process_events_without_cached_time();
 
   CPPUNIT_ASSERT(task_1 == nullptr);
   CPPUNIT_ASSERT(!task_2->is_finished());
@@ -268,7 +263,7 @@ TestThreadPool::test_add_task_when_one_is_received() {
   task_1->slot_received = [&] { pool.add_task(task_2); };
 
   CPPUNIT_ASSERT(pool.add_task(task_1));
-  CPPUNIT_ASSERT(poll_until_true([&] { return task_2->is_finished(); }));
+  CPPUNIT_ASSERT(process_until_true([&] { return task_2->is_finished(); }));
 }
 
 void
@@ -301,7 +296,7 @@ TestThreadPool::test_stop_threads() {
   pool.cancel_task(task_1);
   pool.cancel_task(task_2);
 
-  m_main_thread->test_poll_events_without_cached_time();
+  m_main_thread->test_process_events_without_cached_time();
 
   CPPUNIT_ASSERT(task_1->received_count == 0);
   CPPUNIT_ASSERT(task_2->received_count == 0);
@@ -320,7 +315,7 @@ TestThreadPool::test_stop_threads_when_task_is_received() {
   CPPUNIT_ASSERT(pool.add_task(task_2));
   CPPUNIT_ASSERT(wait_for_true([&] { return task_2->is_running && pool.idle_thread_count() == 1; }));
 
-  m_main_thread->test_poll_events_without_cached_time();
+  m_main_thread->test_process_events_without_cached_time();
 
   CPPUNIT_ASSERT(task_1->is_finished());
   CPPUNIT_ASSERT(task_2->received_count == 0);
@@ -335,7 +330,7 @@ TestThreadPool::test_add_task_twice() {
 
   CPPUNIT_ASSERT(pool.add_task(task));
   CPPUNIT_ASSERT_THROW(pool.add_task(task), torrent::internal_error);
-  CPPUNIT_ASSERT(poll_until_true([&] { return task->is_finished(); }));
+  CPPUNIT_ASSERT(process_until_true([&] { return task->is_finished(); }));
   CPPUNIT_ASSERT_THROW(pool.add_task(task), torrent::internal_error);
 }
 
@@ -356,12 +351,12 @@ TestThreadPool::test_many_tasks() {
 
     if (i % 3 == 0) {
       pool.cancel_task(tasks[i / 2]);
-      m_main_thread->test_poll_events_without_cached_time();
+      m_main_thread->test_process_events_without_cached_time();
     }
   }
 
-  CPPUNIT_ASSERT(poll_until_true([&] { return pool.waiting_task_count() == 0 && pool.idle_thread_count() == pool.thread_count(); }));
-  m_main_thread->test_poll_events_without_cached_time();
+  CPPUNIT_ASSERT(process_until_true([&] { return pool.waiting_task_count() == 0 && pool.idle_thread_count() == pool.thread_count(); }));
+  m_main_thread->test_process_events_without_cached_time();
 
   for (auto& task : tasks) {
     CPPUNIT_ASSERT(task->received_count == (task->is_finished() ? 1 : 0));

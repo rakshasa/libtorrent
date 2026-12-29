@@ -9,7 +9,6 @@
 #endif
 
 #include "torrent/exceptions.h"
-#include "torrent/net/fd.h"
 #include "torrent/runtime/socket_manager.h"
 #include "torrent/system/poll.h"
 
@@ -20,11 +19,6 @@ EventFd::~EventFd() {
   // Can be 0-2 if stdio was closed, which fd_close() refuses.
   if (is_open())
     ::close(file_descriptor());
-
-#ifndef USE_EPOLL
-  if (m_write_fd != -1)
-    ::close(m_write_fd);
-#endif
 }
 
 void
@@ -34,21 +28,11 @@ EventFd::add_to_poll() {
 #ifdef USE_EPOLL
   set_file_descriptor(::eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC));
 
+  m_safe_fd = file_descriptor();
+#endif
+
   if (file_descriptor() == -1)
     throw internal_error("EventFd::add_to_poll() eventfd failed: " + std::string(std::strerror(errno)));
-
-  m_safe_fd = file_descriptor();
-#else
-  int read_fd{-1};
-
-  fd_open_pipe(read_fd, m_write_fd);
-  set_file_descriptor(read_fd);
-
-  if (!fd_set_nonblock(read_fd) || !fd_set_nonblock(m_write_fd))
-    throw internal_error("EventFd::add_to_poll() setting pipe non-blocking failed: " + std::string(std::strerror(errno)));
-
-  m_safe_fd = m_write_fd;
-#endif
 
   runtime::socket_manager()->register_event_or_throw(this, runtime::category_internal, [this]() {
       this_thread::poll()->open(this);
@@ -85,8 +69,7 @@ EventFd::send_signal() {
       if (errno == EINTR)
         continue;
 
-      // Only happens if the eventfd counter is at its maximum value or the pipe is full, so it's
-      // already interrupting.
+      // Only happens if the eventfd counter is at its maximum value, so it's already interrupting.
       if (errno == EAGAIN || errno == EWOULDBLOCK)
         return;
 

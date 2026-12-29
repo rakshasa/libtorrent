@@ -6,38 +6,18 @@
 #include <pthread.h>
 #include <system_error>
 
-#include "net/event_fd.h"
-#include "torrent/common.h"
 #include "torrent/exceptions.h"
-#include "torrent/runtime/socket_manager.h"
+#include "torrent/system/callbacks.h"
+#include "torrent/system/thread.h"
 
 namespace torrent::system {
-
-class ThreadPoolEvent : public net::EventFd {
-public:
-  ThreadPoolEvent(ThreadPool* pool) : m_pool(pool) {}
-
-  const char*         type_name() const override { return "thread_pool"; }
-
-protected:
-  void                event_read() override;
-
-private:
-  ThreadPool*         m_pool;
-};
-
-// The signal is cleared first, a task that finishes after this sends a new one.
-void
-ThreadPoolEvent::event_read() {
-  EventFd::event_read();
-  m_pool->receive_finished_tasks();
-}
 
 PoolTask::~PoolTask() = default;
 
 ThreadPool::ThreadPool(const char* thread_name, size_t max_thread_count)
   : m_thread_name(thread_name),
-    m_max_thread_count(max_thread_count) {
+    m_max_thread_count(max_thread_count),
+    m_callback_finished(make_callback_id()) {
 }
 
 ThreadPool::~ThreadPool() {
@@ -63,10 +43,10 @@ ThreadPool::add_task(const task_ptr& task) {
   if (task->m_state != PoolTask::STATE_NEW)
     throw internal_error("ThreadPool::add_task() called with a task that has been added before.");
 
-  if (m_owner == std::thread::id{})
-    m_owner = std::this_thread::get_id();
+  if (m_owner == nullptr)
+    m_owner = Thread::self();
 
-  if (m_owner != std::this_thread::get_id())
+  if (m_owner == nullptr || m_owner != Thread::self())
     throw internal_error("ThreadPool::add_task() called from a thread the pool does not belong to.");
 
   auto lock = std::unique_lock(m_mutex);
@@ -130,27 +110,12 @@ ThreadPool::stop_threads() {
   m_threads.clear();
   m_finished_tasks.clear();
 
-  if (m_event != nullptr)
-    m_event->remove_from_poll(this_thread::poll());
+  if (m_owner != nullptr)
+    m_owner->cancel_callback(m_callback_finished);
 }
 
 void
 ThreadPool::start_thread() {
-  if (m_event == nullptr) {
-    if (!runtime::socket_manager()->can_open_socket(runtime::category_internal))
-      return;
-
-    try {
-      auto event = std::make_unique<ThreadPoolEvent>(this);
-
-      event->add_to_poll();
-      m_event = std::move(event);
-
-    } catch (const internal_error&) {
-      return;
-    }
-  }
-
   try {
     m_threads.emplace_back(&ThreadPool::run_tasks, this);
 
@@ -210,7 +175,7 @@ ThreadPool::finish_task(task_ptr task) {
   }
 
   if (should_signal)
-    m_event->send_signal();
+    m_owner->callback(m_callback_finished, [this] { receive_finished_tasks(); });
 }
 
 // Any of the tasks may be cancelled, or the threads stopped, by the ones received before it.

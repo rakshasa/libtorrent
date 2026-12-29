@@ -10,7 +10,6 @@
 
 #include "data/chunk_read_task.h"
 #include "test/helpers/test_utils.h"
-#include "torrent/runtime/socket_manager.h"
 
 CPPUNIT_TEST_SUITE_NAMED_REGISTRATION(TestChunkReadTask, "data");
 
@@ -54,13 +53,6 @@ create_chunk_of_two_files() {
 } // namespace
 
 void
-TestChunkReadTask::setUp() {
-  TestFixtureWithMainThread::setUp();
-
-  torrent::runtime::socket_manager()->set_max_size_and_adjust(1024);
-}
-
-void
 TestChunkReadTask::test_reads_file_into_memory() {
   torrent::system::ThreadPool read_pool("test-read", 1);
 
@@ -77,7 +69,7 @@ TestChunkReadTask::test_reads_file_into_memory() {
   CPPUNIT_ASSERT(!task->is_finished());
   CPPUNIT_ASSERT(!is_slot_called);
 
-  CPPUNIT_ASSERT(wait_for_true([&] { m_main_thread->test_poll_events_without_cached_time(); return task->is_finished(); }));
+  CPPUNIT_ASSERT(wait_for_true([&] { m_main_thread->test_process_events_without_cached_time(); return task->is_finished(); }));
   CPPUNIT_ASSERT(is_slot_called);
 }
 
@@ -97,7 +89,7 @@ TestChunkReadTask::test_cancelled_task_does_not_call_slot() {
   CPPUNIT_ASSERT(wait_for_true([&] { return chunk->is_incore(0, 1000); }));
   read_pool.cancel_task(task);
 
-  m_main_thread->test_poll_events_without_cached_time();
+  m_main_thread->test_process_events_without_cached_time();
 
   CPPUNIT_ASSERT(!is_slot_called);
 }
@@ -116,7 +108,7 @@ TestChunkReadTask::test_chunk_unmapped_while_being_read() {
   }
 
   CPPUNIT_ASSERT(wait_for_true([&] {
-      m_main_thread->test_poll_events_without_cached_time();
+      m_main_thread->test_process_events_without_cached_time();
       return std::all_of(tasks.begin(), tasks.end(), [](auto& task) { return task->is_finished(); });
     }));
 }

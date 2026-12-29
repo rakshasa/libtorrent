@@ -106,7 +106,6 @@ protected:
 
   auto&               down_mutable();
 
-  void                receive_next_block_ready();
   void                load_up_chunk();
   void                up_chunk_preload(uint32_t preload_type);
 

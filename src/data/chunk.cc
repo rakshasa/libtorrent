@@ -208,12 +208,12 @@ Chunk::preload(uint32_t position, uint32_t length, bool useAdvise) {
   } while (itr.next());
 }
 
-std::vector<Chunk::data_type>
+std::vector<MemoryChunk>
 Chunk::memory_ranges(uint32_t position, uint32_t length) {
   if (position >= m_chunkSize)
     throw internal_error("Chunk::memory_ranges(...) position > m_chunkSize.");
 
-  std::vector<data_type> ranges;
+  std::vector<MemoryChunk> ranges;
 
   if (length == 0)
     return ranges;
@@ -221,7 +221,7 @@ Chunk::memory_ranges(uint32_t position, uint32_t length) {
   ChunkIterator itr(this, position, position + std::min(length, m_chunkSize - position));
 
   do {
-    ranges.push_back(itr.data());
+    ranges.push_back(itr.memory_chunk()->subrange(itr.memory_chunk_first(), itr.data().second));
   } while (itr.next());
 
   return ranges;

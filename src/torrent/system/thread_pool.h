@@ -1,10 +1,3 @@
-// Runs tasks on threads of its own, for work that would keep the calling thread waiting.
-//
-// A task goes to an idle thread. If there is none a new one is started, up to the maximum.
-//
-// The pool belongs to the thread that adds the first task. All the public member functions are to be
-// called from that thread, and the finished tasks are received there as a read event in its Poll.
-
 #ifndef LIBTORRENT_TORRENT_SYSTEM_THREAD_POOL_H
 #define LIBTORRENT_TORRENT_SYSTEM_THREAD_POOL_H
 
@@ -17,8 +10,6 @@
 #include <torrent/system/common.h>
 
 namespace torrent::system {
-
-class ThreadPoolEvent;
 
 class LIBTORRENT_EXPORT PoolTask {
 public:
@@ -52,6 +43,8 @@ private:
   state_type          m_state{STATE_NEW};
 };
 
+// Named workers wait on a shared atomic. The thread submitting the first task owns the pool
+// and receives completed batches through its callback queue.
 class LIBTORRENT_EXPORT ThreadPool {
 public:
   using task_ptr = std::shared_ptr<PoolTask>;
@@ -77,8 +70,6 @@ private:
   ThreadPool(const ThreadPool&) = delete;
   ThreadPool& operator=(const ThreadPool&) = delete;
 
-  friend class ThreadPoolEvent;
-
   void                start_thread();
 
   void                run_tasks();
@@ -87,23 +78,22 @@ private:
 
   void                receive_finished_tasks();
 
-  const char*                      m_thread_name;
-  size_t                           m_max_thread_count;
-  std::thread::id                  m_owner{};
-
-  std::unique_ptr<ThreadPoolEvent> m_event;
-  std::vector<std::thread>         m_threads;
+  const char*              m_thread_name;
+  size_t                   m_max_thread_count;
+  Thread*                  m_owner{};
+  callback_id              m_callback_finished;
+  std::vector<std::thread> m_threads;
 
   align_cacheline
 
-  std::atomic<bool>                m_wakeup{};
-  std::mutex                       m_mutex;
+  std::atomic<bool>        m_wakeup{};
+  std::mutex               m_mutex;
 
   // Guarded by m_mutex.
-  bool                             m_is_stopped{};
-  size_t                           m_idle_thread_count{};
-  std::deque<task_ptr>             m_waiting_tasks;
-  std::vector<task_ptr>            m_finished_tasks;
+  bool                     m_is_stopped{};
+  size_t                   m_idle_thread_count{};
+  std::deque<task_ptr>     m_waiting_tasks;
+  std::vector<task_ptr>    m_finished_tasks;
 };
 
 inline bool   PoolTask::is_finished() const    { return m_state == STATE_FINISHED; }
