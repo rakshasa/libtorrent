@@ -7,7 +7,7 @@
 #include "data/hash_queue_node.h"
 #include "data/hash_check_queue.h"
 #include "helpers/test_main_thread.h"
-#include "torrent/hash_string.h"
+#include "torrent/types/sha1_hash.h"
 
 class test_hash_check_queue : public TestFixtureWithMainAndDiskThread {
   CPPUNIT_TEST_SUITE(test_hash_check_queue);
@@ -28,11 +28,11 @@ public:
   void test_thread_interrupt();
 };
 
-typedef std::map<int, torrent::HashString> done_chunks_type;
+typedef std::map<int, torrent::sha1_hash> done_chunks_type;
 typedef std::vector<torrent::ChunkHandle> handle_list;
 
-torrent::HashString hash_for_index(uint32_t index);
+torrent::sha1_hash hash_for_index(uint32_t index);
 
-bool verify_hash(const done_chunks_type* done_chunks, int index, const torrent::HashString& hash);
+bool verify_hash(const done_chunks_type* done_chunks, int index, const torrent::sha1_hash& hash);
 
 #endif // TEST_DATA_HASH_CHECK_QUEUE_H

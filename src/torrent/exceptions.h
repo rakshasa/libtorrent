@@ -24,7 +24,7 @@ class LIBTORRENT_EXPORT internal_error : public base_error {
 public:
   internal_error(const char* msg)        { initialize(msg); }
   internal_error(const char* msg, const std::string& context);
-  internal_error(const char* msg, const HashString& hash);
+  internal_error(const char* msg, const sha1_hash& hash);
   internal_error(const std::string& msg) { initialize(msg); }
 
   const char*        what() const noexcept override;

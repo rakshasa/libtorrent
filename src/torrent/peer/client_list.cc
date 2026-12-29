@@ -5,7 +5,7 @@
 #include <algorithm>
 
 #include "torrent/exceptions.h"
-#include "torrent/hash_string.h"
+#include "torrent/types/sha1_hash.h"
 #include "torrent/utils/string_manip.h"
 
 namespace torrent {
@@ -196,7 +196,7 @@ ClientList::insert_helper(ClientInfo::id_type type,
 
 // Make this properly honor const-ness.
 bool
-ClientList::retrieve_id(ClientInfo* dest, const HashString& id) const {
+ClientList::retrieve_id(ClientInfo* dest, const sha1_hash& id) const {
   if (id[0] == '-' && id[7] == '-' &&
       std::isalpha(id.at_uchar(1)) && std::isalpha(id.at_uchar(2)) &&
       std::isxdigit(id.at_uchar(3)) && std::isxdigit(id.at_uchar(4)) && std::isxdigit(id.at_uchar(5)) && std::isxdigit(id.at_uchar(6))) {

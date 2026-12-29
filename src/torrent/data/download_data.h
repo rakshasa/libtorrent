@@ -6,7 +6,7 @@
 #include <torrent/common.h>
 #include <torrent/bitfield.h>
 #include <torrent/ext/ranges.h>
-#include <torrent/hash_string.h>
+#include <torrent/types/sha1_hash.h>
 
 namespace torrent {
 class ChunkListNode;
@@ -28,7 +28,7 @@ public:
 
   using slot_chunk_list_node_p = std::function<void(ChunkListNode*)>;
 
-  const HashString&      hash() const                  { return m_hash; }
+  const sha1_hash&       hash() const                  { return m_hash; }
 
   bool                   is_partially_done() const     { return m_wanted_chunks == 0; }
   bool                   is_not_partially_done() const { return m_wanted_chunks != 0; }
@@ -58,7 +58,7 @@ protected:
   friend class download::DownloadCore;
   friend class FileList;
 
-  HashString&            mutable_hash()                { return m_hash; }
+  sha1_hash&             mutable_hash()                { return m_hash; }
 
   Bitfield*              mutable_completed_bitfield()  { return &m_completed_bitfield; }
   Bitfield*              mutable_untouched_bitfield()  { return &m_untouched_bitfield; }
@@ -74,7 +74,7 @@ protected:
   void                   call_partially_restarted()    { if (m_slot_partially_restarted) m_slot_partially_restarted(); }
   void                   call_chunk_done(ChunkListNode* chunk_ptr) {if(m_slot_chunk_done) m_slot_chunk_done(chunk_ptr);}
 private:
-  HashString             m_hash;
+  sha1_hash              m_hash;
 
   Bitfield               m_completed_bitfield;
   Bitfield               m_untouched_bitfield;

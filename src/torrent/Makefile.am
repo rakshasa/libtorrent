@@ -150,7 +150,6 @@ libtorrent_torrent_la_SOURCES = \
 	download_info.h \
 	exceptions.cc \
 	exceptions.h \
-	hash_string.h \
 	object.cc \
 	object.h \
 	object_raw_bencode.h \
@@ -280,7 +279,6 @@ libtorrent_torrent_include_HEADERS = \
 	common.h \
 	download_info.h \
 	exceptions.h \
-	hash_string.h \
 	object.h \
 	object_raw_bencode.h \
 	object_static_map.h \

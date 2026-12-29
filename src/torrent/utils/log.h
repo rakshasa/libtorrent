@@ -133,8 +133,8 @@ public:
   //
 
   void                internal_print(const std::string& message);
-  void                internal_print(const HashString* hash, const char* fmt, ...);
-  void                internal_dump(const HashString* hash, const void* dump_data, size_t dump_size, const char* fmt, ...);
+  void                internal_print(const sha1_hash* hash, const char* fmt, ...);
+  void                internal_dump(const sha1_hash* hash, const void* dump_data, size_t dump_size, const char* fmt, ...);
 
   const outputs_type& outputs() const                    { return m_outputs; }
   const outputs_type& cached_outputs() const             { return m_cached_outputs; }

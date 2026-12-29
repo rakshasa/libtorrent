@@ -1,15 +1,16 @@
 #ifndef LIBTORRENT_TORRENT_TYPES_SHA1_HASH_H
 #define LIBTORRENT_TORRENT_TYPES_SHA1_HASH_H
 
+#include <cstddef>
 #include <cstring>
-#include <string>
 #include <iterator>
-#include <torrent/common.h>
+#include <stdexcept>
+#include <string>
+#include <string_view>
 
 namespace torrent {
 
-// Keep the class name for clients that forward declare HashString.
-class LIBTORRENT_EXPORT HashString {
+class sha1_hash {
 public:
   using value_type             = char;
   using reference              = value_type&;
@@ -23,78 +24,211 @@ public:
 
   static constexpr size_type size_data = 20;
 
-  static size_type    size()                            { return size_data; }
+  static size_type    size();
 
-  iterator            begin()                           { return m_data; }
-  const_iterator      begin() const                     { return m_data; }
+  auto                begin();
+  auto                begin() const;
 
-  iterator            end()                             { return m_data + size(); }
-  const_iterator      end() const                       { return m_data + size(); }
+  auto                end();
+  auto                end() const;
 
-  reverse_iterator       rbegin()                       { return reverse_iterator(end()); }
-  const_reverse_iterator rbegin() const                 { return const_reverse_iterator(end()); }
+  auto                rbegin();
+  auto                rbegin() const;
 
-  reverse_iterator       rend()                         { return reverse_iterator(begin()); }
-  const_reverse_iterator rend() const                   { return const_reverse_iterator(begin()); }
+  auto                rend();
+  auto                rend() const;
 
-  reference           operator [] (size_type n)         { return *(m_data + n); }
-  const_reference     operator [] (size_type n) const   { return *(m_data + n); }
+  reference           operator [] (size_type n);
+  const_reference     operator [] (size_type n) const;
 
-  unsigned char       at_uchar(size_type n) const      { return static_cast<unsigned char>(*(m_data + n)); }
+  unsigned char       at_uchar(size_type n) const;
 
-  value_type*         data()                            { return m_data; }
-  const value_type*   data() const                      { return m_data; }
+  value_type*         data();
+  const value_type*   data() const;
 
-  const value_type*   c_str() const                     { return m_data; }
+  const value_type*   c_str() const;
 
-  std::string         str() const                       { return std::string(m_data, size_data); }
+  std::string         str() const;
 
-  void                clear(int v = 0)                  { std::memset(data(), v, size()); }
+  void                clear(int v = 0);
 
-  void                assign(const value_type* src)     { std::memcpy(data(), src, size()); }
+  void                assign(const value_type* src);
 
-  bool                equal_to(const char* hash) const     { return std::memcmp(m_data, hash, size()) == 0; }
-  bool                not_equal_to(const char* hash) const { return std::memcmp(m_data, hash, size()) != 0; }
+  bool                equal_to(const char* hash) const;
+  bool                not_equal_to(const char* hash) const;
 
-  static HashString   new_zero();
+  static sha1_hash    new_zero();
 
-  // The caller must supply at least size_data bytes.
-  static const HashString* cast_from(const char* src)        { return reinterpret_cast<const HashString*>(src); }
-  static const HashString* cast_from(const std::string& src) { return reinterpret_cast<const HashString*>(src.c_str()); }
+  static auto         cast_from_view_or_throw(std::string_view src);
+  static auto         cast_from_view_no_check(std::string_view src);
 
-  static HashString*  cast_from(char* src)                   { return reinterpret_cast<HashString*>(src); }
+  static auto         cast_from_data_or_throw(const char* src, size_type size);
+  static auto         cast_from_data_or_throw(char* src, size_type size);
+  static auto         cast_from_data_no_check(const char* src);
+  static auto         cast_from_data_no_check(char* src);
 
 private:
   char                m_data[size_data];
 };
 
-using sha1_hash = HashString;
+inline sha1_hash::size_type
+sha1_hash::size() {
+  return size_data;
+}
 
-inline HashString
-HashString::new_zero() {
-  HashString hash;
+inline auto
+sha1_hash::begin() {
+  return m_data;
+}
+
+inline auto
+sha1_hash::begin() const {
+  return m_data;
+}
+
+inline auto
+sha1_hash::end() {
+  return m_data + size();
+}
+
+inline auto
+sha1_hash::end() const {
+  return m_data + size();
+}
+
+inline auto
+sha1_hash::rbegin() {
+  return reverse_iterator(end());
+}
+
+inline auto
+sha1_hash::rbegin() const {
+  return const_reverse_iterator(end());
+}
+
+inline auto
+sha1_hash::rend() {
+  return reverse_iterator(begin());
+}
+
+inline auto
+sha1_hash::rend() const {
+  return const_reverse_iterator(begin());
+}
+
+inline sha1_hash::reference
+sha1_hash::operator [] (size_type n) {
+  return *(m_data + n);
+}
+
+inline sha1_hash::const_reference
+sha1_hash::operator [] (size_type n) const {
+  return *(m_data + n);
+}
+
+inline unsigned char
+sha1_hash::at_uchar(size_type n) const {
+  return static_cast<unsigned char>(*(m_data + n));
+}
+
+inline sha1_hash::value_type*
+sha1_hash::data() {
+  return m_data;
+}
+
+inline const sha1_hash::value_type*
+sha1_hash::data() const {
+  return m_data;
+}
+
+inline const sha1_hash::value_type*
+sha1_hash::c_str() const {
+  return m_data;
+}
+
+inline std::string
+sha1_hash::str() const {
+  return std::string(m_data, size_data);
+}
+
+inline void
+sha1_hash::clear(int v) {
+  std::memset(data(), v, size());
+}
+
+inline void
+sha1_hash::assign(const value_type* src) {
+  std::memcpy(data(), src, size());
+}
+
+inline bool
+sha1_hash::equal_to(const char* hash) const {
+  return std::memcmp(m_data, hash, size()) == 0;
+}
+
+inline bool
+sha1_hash::not_equal_to(const char* hash) const {
+  return std::memcmp(m_data, hash, size()) != 0;
+}
+
+inline sha1_hash
+sha1_hash::new_zero() {
+  sha1_hash hash;
   hash.clear();
   return hash;
 }
 
-inline bool
-operator == (const HashString& one, const HashString& two) {
-  return std::memcmp(one.begin(), two.begin(), HashString::size_data) == 0;
+inline auto
+sha1_hash::cast_from_data_no_check(const char* src) {
+  return reinterpret_cast<const sha1_hash*>(src);
+}
+
+inline auto
+sha1_hash::cast_from_data_no_check(char* src) {
+  return reinterpret_cast<sha1_hash*>(src);
+}
+
+inline auto
+sha1_hash::cast_from_data_or_throw(const char* src, size_type size) {
+  if (src == nullptr || size != size_data)
+    throw std::invalid_argument("Invalid SHA-1 digest.");
+
+  return cast_from_data_no_check(src);
+}
+
+inline auto
+sha1_hash::cast_from_data_or_throw(char* src, size_type size) {
+  return const_cast<sha1_hash*>(cast_from_data_or_throw(static_cast<const char*>(src), size));
+}
+
+inline auto
+sha1_hash::cast_from_view_no_check(std::string_view src) {
+  return cast_from_data_no_check(src.data());
+}
+
+inline auto
+sha1_hash::cast_from_view_or_throw(std::string_view src) {
+  return cast_from_data_or_throw(src.data(), src.size());
 }
 
 inline bool
-operator != (const HashString& one, const HashString& two) {
-  return std::memcmp(one.begin(), two.begin(), HashString::size_data) != 0;
+operator == (const sha1_hash& one, const sha1_hash& two) {
+  return std::memcmp(one.begin(), two.begin(), sha1_hash::size_data) == 0;
 }
 
 inline bool
-operator < (const HashString& one, const HashString& two) {
-  return std::memcmp(one.begin(), two.begin(), HashString::size_data) < 0;
+operator != (const sha1_hash& one, const sha1_hash& two) {
+  return std::memcmp(one.begin(), two.begin(), sha1_hash::size_data) != 0;
 }
 
 inline bool
-operator <= (const HashString& one, const HashString& two) {
-  return std::memcmp(one.begin(), two.begin(), HashString::size_data) <= 0;
+operator < (const sha1_hash& one, const sha1_hash& two) {
+  return std::memcmp(one.begin(), two.begin(), sha1_hash::size_data) < 0;
+}
+
+inline bool
+operator <= (const sha1_hash& one, const sha1_hash& two) {
+  return std::memcmp(one.begin(), two.begin(), sha1_hash::size_data) <= 0;
 }
 
 } // namespace torrent

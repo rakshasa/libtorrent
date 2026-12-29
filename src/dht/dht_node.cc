@@ -15,8 +15,8 @@
 
 namespace torrent {
 
-DhtNode::DhtNode(const HashString& id, const sockaddr* sa)
-  : HashString(id),
+DhtNode::DhtNode(const sha1_hash& id, const sockaddr* sa)
+  : sha1_hash(id),
     m_socket_address(sa_copy(sa)) {
 
   // TODO: Change this to use the id hash similar to how peer info
@@ -29,7 +29,7 @@ DhtNode::DhtNode(const HashString& id, const sockaddr* sa)
 }
 
 DhtNode::DhtNode(const std::string& id, const Object& cache)
-  : HashString(*HashString::cast_from(id.c_str())),
+  : sha1_hash(*sha1_hash::cast_from_data_no_check(id.c_str())),
     m_last_seen(cache.get_key_value("t")) {
 
   // An IPv6 node keeps its address as a 16-byte string ("i6"); an IPv4 node as a number ("i").
@@ -61,7 +61,7 @@ DhtNode::set_address(const sockaddr* sa) {
 
 char*
 DhtNode::store_compact(char* buffer) const {
-  HashString::cast_from(buffer)->assign(data());
+  sha1_hash::cast_from_data_no_check(buffer)->assign(data());
 
   if (m_socket_address->sa_family == AF_INET6) {
     auto sin6 = reinterpret_cast<sockaddr_in6*>(m_socket_address.get());

@@ -24,10 +24,8 @@ using done_chunks_type = std::map<int, torrent::sha1_hash>;
 namespace {
 void
 chunk_done(torrent::ChunkList* chunk_list, done_chunks_type* done_chunks, torrent::ChunkHandle handle, torrent::hash_view hash_value) {
-  if (!hash_value.empty()) {
-    CPPUNIT_ASSERT_EQUAL(torrent::sha1_hash::size_data, hash_value.view().size());
-    (*done_chunks)[handle.index()].assign(hash_value.view().data());
-  }
+  if (!hash_value.empty())
+    (*done_chunks)[handle.index()] = *hash_value.cast_to_sha1_or_throw();
 
   chunk_list->release(&handle, torrent::ChunkList::release_default);
 }
@@ -56,14 +54,27 @@ test_hash_queue::test_hash_view() {
   std::string sha256(32, '\0');
   sha256.back() = 'x';
 
+  auto short_hash = std::string_view(sha256).substr(0, 19);
+  auto long_hash  = hash_view::from_view_or_throw(sha256);
+  auto digest     = hash_view::from_data_or_throw(sha1.data(), sha1.size());
+
   CPPUNIT_ASSERT(hash_view().empty());
+  CPPUNIT_ASSERT(!hash_view().is_sha1());
+  CPPUNIT_ASSERT_THROW(hash_view().cast_to_sha1_or_throw(), torrent::input_error);
   CPPUNIT_ASSERT(hash_view(sha1).view() == sha1.str());
-  CPPUNIT_ASSERT(hash_view(sha1).view().data() == sha1.data());
-  CPPUNIT_ASSERT(hash_view(std::string_view(sha256).substr(0, 20)).view() == sha1.str());
-  CPPUNIT_ASSERT(hash_view(sha256).view() == sha256);
-  CPPUNIT_ASSERT(hash_view(sha256).view().data() == sha256.data());
-  CPPUNIT_ASSERT(hash_view(sha1).view() != hash_view(sha256).view());
-  CPPUNIT_ASSERT_THROW(hash_view(std::string_view(sha256).substr(0, 31)), torrent::input_error);
+  CPPUNIT_ASSERT(digest.is_sha1_or_throw());
+  CPPUNIT_ASSERT(digest.cast_to_sha1_or_throw() == &sha1);
+  CPPUNIT_ASSERT(hash_view::from_view_no_check(digest.view()).cast_to_sha1_no_check() == &sha1);
+  CPPUNIT_ASSERT(hash_view::from_data_no_check(sha1.data(), sha1.size()).is_sha1_no_check());
+  CPPUNIT_ASSERT(long_hash.view().data() == sha256.data());
+  CPPUNIT_ASSERT(!long_hash.is_sha1());
+  CPPUNIT_ASSERT_THROW(long_hash.cast_to_sha1_or_throw(), torrent::input_error);
+  CPPUNIT_ASSERT_THROW(hash_view::from_view_or_throw(short_hash), torrent::input_error);
+  CPPUNIT_ASSERT_THROW(hash_view::from_data_or_throw(nullptr, 20), torrent::input_error);
+  CPPUNIT_ASSERT_THROW(hash_view::from_data_or_throw(sha256.data(), 31), torrent::input_error);
+  CPPUNIT_ASSERT(torrent::sha1_hash::cast_from_data_or_throw(sha1.data(), sha1.size()) == &sha1);
+  CPPUNIT_ASSERT_THROW(torrent::sha1_hash::cast_from_view_or_throw(short_hash), std::invalid_argument);
+  CPPUNIT_ASSERT_THROW(torrent::sha1_hash::cast_from_view_or_throw(sha256), std::invalid_argument);
 }
 
 void

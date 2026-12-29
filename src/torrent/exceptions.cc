@@ -6,7 +6,7 @@
 #include <netdb.h>
 #include <sstream>
 
-#include "torrent/hash_string.h"
+#include "torrent/types/sha1_hash.h"
 #include "torrent/utils/string_manip.h"
 
 #ifdef HAVE_BACKTRACE
@@ -28,7 +28,7 @@ internal_error::internal_error(const char* msg, const std::string& context) {
   initialize(std::string(msg) + " [" + context + "]");
 }
 
-internal_error::internal_error(const char* msg, const HashString& hash) {
+internal_error::internal_error(const char* msg, const sha1_hash& hash) {
   initialize(std::string(msg) + " [#" + utils::transform_to_hex_str(hash) + "]");
 }
 
