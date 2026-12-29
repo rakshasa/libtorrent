@@ -2,7 +2,6 @@
 
 #include "data/chunk_list.h"
 #include "data/chunk_manager.h"
-#include "data/thread_disk.h"
 #include "protocol/upload_reader.h"
 #include "test/helpers/test_main_thread.h"
 #include "torrent/system/thread_pool.h"
