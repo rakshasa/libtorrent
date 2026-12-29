@@ -644,3 +644,19 @@ test_web_seed_list::test_stop_while_downloading() {
   download.process_until([&] { return download.is_done(); });
   download.assert_files_on_disk();
 }
+
+void
+test_web_seed_list::test_storage_error_while_downloading() {
+  web_seed_download download({{"file", 16 * chunk_size}});
+
+  download.throttle.enable();
+  download.set_urls({download.serve(&web_seed_download::answer)});
+  download.start();
+  download.process_until([&] { return download.seed(0).is_throttled; });
+
+  download.protocol()->receive_storage_error("Test storage error");
+
+  CPPUNIT_ASSERT(!download.seed(0).is_active);
+  CPPUNIT_ASSERT(!download.protocol()->info()->is_open());
+  CPPUNIT_ASSERT(download.transfer_list()->empty());
+}

@@ -16,6 +16,7 @@ class test_web_seed_list : public test_fixture {
   CPPUNIT_TEST(test_missing_file_is_skipped);
   CPPUNIT_TEST(test_failure_is_retried_later);
   CPPUNIT_TEST(test_stop_while_downloading);
+  CPPUNIT_TEST(test_storage_error_while_downloading);
 
   CPPUNIT_TEST_SUITE_END();
 
@@ -33,6 +34,7 @@ public:
   void test_missing_file_is_skipped();
   void test_failure_is_retried_later();
   void test_stop_while_downloading();
+  void test_storage_error_while_downloading();
 };
 
 #endif
