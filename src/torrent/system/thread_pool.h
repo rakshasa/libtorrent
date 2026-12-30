@@ -86,7 +86,7 @@ private:
 
   align_cacheline
 
-  std::atomic<bool>        m_wakeup{};
+  std::atomic<int>         m_wakeup{};
   std::mutex               m_mutex;
 
   // Guarded by m_mutex.
