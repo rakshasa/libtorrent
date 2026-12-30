@@ -27,7 +27,7 @@ CPPUNIT_TEST_SUITE_REGISTRATION(test_hash_requests);
 using torrent::HashRequest;
 using torrent::download::PieceLayers;
 using torrent::ProtocolBase;
-using torrent::Sha256Digest;
+using torrent::sha256_hash;
 using torrent::merkle_padding;
 using torrent::merkle_parent;
 
@@ -38,11 +38,11 @@ constexpr uint32_t chunk_height = 1;
 
 // The five chunks of a file, with a tree of three layers above them.
 struct file_tree {
-  std::array<Sha256Digest, 5> chunks;
+  std::array<sha256_hash, 5> chunks;
 
-  Sha256Digest left;       // chunks 0-3
-  Sha256Digest right;      // chunk 4 and padding
-  Sha256Digest root;
+  sha256_hash left;       // chunks 0-3
+  sha256_hash right;      // chunk 4 and padding
+  sha256_hash root;
 
   file_tree() {
     for (size_t i = 0; i < chunks.size(); i++)
@@ -63,7 +63,7 @@ struct file_tree {
   }
 };
 
-const Sha256Digest single_chunk_root = [] { Sha256Digest root; root.fill('z'); return root; }();
+const sha256_hash single_chunk_root = [] { sha256_hash root; root.fill('z'); return root; }();
 
 std::unique_ptr<PieceLayers>
 create_piece_layers(const file_tree& tree) {

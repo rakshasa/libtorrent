@@ -15,12 +15,12 @@ namespace torrent::download {
 namespace {
 
 bool
-is_valid(const HashRequest& request, const std::vector<Sha256Digest>& hashes, uint32_t size_chunks) {
+is_valid(const HashRequest& request, const std::vector<sha256_hash>& hashes, uint32_t size_chunks) {
   if (hashes.size() != LayerRequests::answer_size(request))
     return false;
 
   // The root of a made up torrent can lead to other hashes than padding past the end of the file.
-  auto is_valid_node = [&](const Sha256Digest& node, uint32_t layer, uint64_t index) {
+  auto is_valid_node = [&](const sha256_hash& node, uint32_t layer, uint64_t index) {
       return (index << layer) < size_chunks || node == merkle_padding(request.base_layer + layer);
     };
 
@@ -63,7 +63,7 @@ LayerRequests::LayerRequests(PieceLayers* piece_layers, slot_layer_done slot)
       continue;
 
     auto& layer = m_layers[file.root];
-    layer.hashes.resize(file.size_chunks * sizeof(Sha256Digest));
+    layer.hashes.resize(file.size_chunks * sizeof(sha256_hash));
 
     uint32_t height = merkle_height(file.size_chunks);
     uint32_t length = std::min<uint64_t>(uint64_t{1} << height, HashRequest::max_length);
@@ -98,7 +98,7 @@ LayerRequests::next(const Bitfield& chunks) {
 }
 
 void
-LayerRequests::received(const HashRequest& request, const std::vector<Sha256Digest>& hashes) {
+LayerRequests::received(const HashRequest& request, const std::vector<sha256_hash>& hashes) {
   auto run = find(request);
 
   // Another peer was faster.
@@ -114,8 +114,8 @@ LayerRequests::received(const HashRequest& request, const std::vector<Sha256Dige
   auto& layer = itr->second;
 
   // The hashes past the end of the file are padding.
-  size_t offset = request.index * sizeof(Sha256Digest);
-  std::memcpy(layer.hashes.data() + offset, hashes.data(), std::min(request.length * sizeof(Sha256Digest), layer.hashes.size() - offset));
+  size_t offset = request.index * sizeof(sha256_hash);
+  std::memcpy(layer.hashes.data() + offset, hashes.data(), std::min(request.length * sizeof(sha256_hash), layer.hashes.size() - offset));
 
   m_runs.erase(run);
 

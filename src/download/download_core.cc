@@ -99,7 +99,7 @@ DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_
   // Hash cleanup must be registered before storage sync and protocol close.
   m_hash_checker = std::make_unique<data::HashChecker>(&m_chunk_list, hash_queue(), m_hash, m_piece_layers.get(), &m_context);
 
-  if (info()->is_meta_download() && m_hash.size() == sizeof(Sha256Digest))
+  if (info()->is_meta_download() && m_hash.size() == sizeof(sha256_hash))
     m_hash_checker->set_sha256();
 
   m_hash_checker->slot_hash_done() = [this](const auto& h, bool matches) {

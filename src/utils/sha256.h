@@ -9,13 +9,13 @@
 
 namespace torrent {
 
-using Sha256Digest = std::array<char, 32>;
+using sha256_hash = std::array<char, 32>;
 
 class Sha256 {
 public:
-  void         init();
-  void         update(const void* data, unsigned int length);
-  Sha256Digest final();
+  void        init();
+  void        update(const void* data, unsigned int length);
+  sha256_hash final();
 
 private:
   struct deleter {
@@ -48,9 +48,9 @@ Sha256::update(const void* data, unsigned int length) {
     throw internal_error("Sha256::update() failed to update SHA-256 context.");
 }
 
-inline Sha256Digest
+inline sha256_hash
 Sha256::final() {
-  Sha256Digest digest;
+  sha256_hash digest;
 
   if (EVP_DigestFinal_ex(m_ctx.get(), reinterpret_cast<unsigned char*>(digest.data()), nullptr) == 0)
     throw internal_error("Sha256::final() failed to finalize SHA-256 context.");
