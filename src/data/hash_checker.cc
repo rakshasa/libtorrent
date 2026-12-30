@@ -141,26 +141,24 @@ HashChecker::check_chunk(ChunkHandle handle, bool hashing) {
   m_hash_queue->push_back(new_handle, m_chunk_list->data(), [this](auto h, auto hash) { receive_hash_done(h, hash); }, std::move(hasher));
 }
 
-bool
-HashChecker::is_matching(uint32_t index, const char* hash) const {
-  if (m_piece_layers == nullptr)
-    return std::memcmp(hash, m_hashes.data() + 20 * index, 20) == 0;
-
-  const char* chunk_hash = m_piece_layers->chunk_hash(index);
-
-  return chunk_hash != nullptr && std::memcmp(hash, chunk_hash, 32) == 0;
-}
-
 void
 HashChecker::receive_hash_done(ChunkHandle handle, const char* hash) {
   if (!handle.is_valid())
     throw internal_error("HashChecker::receive_hash_done() called on an invalid chunk.");
 
+  const char* expected = m_hashes.data() + HashString::size_data * handle.index();
+  size_t      size     = HashString::size_data;
+
+  if (m_piece_layers != nullptr) {
+    expected = m_piece_layers->chunk_hash(handle.index());
+    size     = sizeof(sha256_hash);
+  }
+
   if (is_checking()) {
     if (hash == nullptr) {
       receive_chunk_cleared(handle.index());
     } else {
-      if (is_matching(handle.index(), hash))
+      if (std::memcmp(hash, expected, size) == 0)
         m_slot_chunk_completed(handle.index());
 
       receive_chunkdone(handle.index());
@@ -174,7 +172,7 @@ HashChecker::receive_hash_done(ChunkHandle handle, const char* hash) {
     if (!is_checked())
       throw internal_error("HashChecker::receive_hash_done() was not expecting a hash.");
 
-    m_slot_hash_done(handle, is_matching(handle.index(), hash));
+    m_slot_hash_done(handle, std::memcmp(hash, expected, size) == 0);
   }
 
   auto* data = m_chunk_list->data();

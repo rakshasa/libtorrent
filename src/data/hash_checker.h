@@ -63,8 +63,6 @@ private:
   void                queue(bool quick);
   void                queue_checked();
 
-  bool                is_matching(uint32_t index, const char* hash) const;
-
   unsigned int        m_position{0};
   int                 m_outstanding{-1};
   Ranges              m_ranges;

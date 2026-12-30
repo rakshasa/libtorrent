@@ -377,13 +377,8 @@ object_sha256(const Object* object) {
   Sha256 sha;
   char buffer[1024];
 
-  auto write_to_sha256 = [](void* data, object_buffer_t buffer) {
-      static_cast<Sha256*>(data)->update(buffer.first, std::distance(buffer.first, buffer.second));
-      return buffer;
-    };
-
   sha.init();
-  object_write_bencode_c(write_to_sha256, &sha, object_buffer_t(buffer, buffer + 1024), object);
+  object_write_bencode_c(&object_write_to_sha256, &sha, object_buffer_t(buffer, buffer + 1024), object);
 
   auto digest = sha.final();
   return std::string(digest.data(), digest.size());
@@ -609,6 +604,13 @@ object_write_to_buffer([[maybe_unused]] void* data, object_buffer_t buffer) {
 object_buffer_t
 object_write_to_sha1(void* data, object_buffer_t buffer) {
   static_cast<Sha1*>(data)->update(buffer.first, std::distance(buffer.first, buffer.second));
+
+  return buffer;
+}
+
+object_buffer_t
+object_write_to_sha256(void* data, object_buffer_t buffer) {
+  static_cast<Sha256*>(data)->update(buffer.first, std::distance(buffer.first, buffer.second));
 
   return buffer;
 }

@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <iterator>
-#include <tuple>
 
 #include "torrent/exceptions.h"
 #include "utils/merkle.h"
@@ -12,8 +11,6 @@
 namespace torrent::download {
 
 namespace {
-
-constexpr size_t digest_size = std::tuple_size_v<sha256_hash>;
 
 constexpr uint64_t
 divide_up(uint64_t value, uint64_t divisor) {
@@ -43,14 +40,14 @@ bool
 PieceLayers::set_layer(size_t file_index, const std::string& layer) {
   auto& file = m_files.at(file_index);
 
-  if (layer.size() != file.size_chunks * digest_size)
+  if (layer.size() != file.size_chunks * sizeof(sha256_hash))
     return false;
 
   MerkleRoot root(file.chunk_height);
 
-  for (size_t position = 0; position < layer.size(); position += digest_size) {
+  for (size_t position = 0; position < layer.size(); position += sizeof(sha256_hash)) {
     sha256_hash hash;
-    std::copy_n(layer.data() + position, digest_size, hash.data());
+    std::copy_n(layer.data() + position, hash.size(), hash.data());
     root.insert(hash);
   }
 
@@ -65,10 +62,7 @@ const char*
 PieceLayers::chunk_hash(uint32_t index) const {
   const auto& file = find(index);
 
-  if (!file.has_layer())
-    return nullptr;
-
-  return file.layer.data() + (index - file.first_chunk) * digest_size;
+  return file.layer.data() + (index - file.first_chunk) * sizeof(sha256_hash);
 }
 
 const PieceLayers::File&
