@@ -149,7 +149,7 @@ PeerConnectionBase::cleanup() {
   m_request_list.clear();
 
   for (const auto& request : m_sent_hash_requests)
-    m_download->layer_requests()->cancel(request);
+    m_download->context()->layer_requests->cancel(request);
 
   up_chunk_release();
   down_chunk_release();
@@ -733,7 +733,7 @@ PeerConnectionBase::down_hashes() {
     return false;
 
   m_sent_hash_requests.erase(std::find(m_sent_hash_requests.begin(), m_sent_hash_requests.end(), m_hashes_request));
-  m_download->layer_requests()->received(m_hashes_request, m_hashes);
+  m_download->context()->layer_requests->received(m_hashes_request, m_hashes);
 
   write_insert_poll_safe();
   return true;
@@ -966,7 +966,7 @@ PeerConnectionBase::read_hash_reject(uint32_t length) {
   m_sent_hash_requests.erase(itr);
   m_time_hash_reject = this_thread::cached_time();
 
-  m_download->layer_requests()->cancel(request);
+  m_download->context()->layer_requests->cancel(request);
   m_download->send_layer_requests();
   return true;
 }
@@ -1256,7 +1256,7 @@ PeerConnectionBase::send_pending_hashes() {
 
 void
 PeerConnectionBase::send_hash_requests() {
-  auto* layer_requests = m_download->layer_requests();
+  auto* layer_requests = m_download->context()->layer_requests;
 
   if (layer_requests == nullptr || layer_requests->empty())
     return;

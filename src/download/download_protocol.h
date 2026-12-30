@@ -31,7 +31,6 @@ class HashChecker;
 }
 
 namespace download {
-class LayerRequests;
 class PeerExchange;
 }
 
@@ -78,7 +77,7 @@ public:
   auto*               peer_list();
   auto*               peer_exchange();
 
-  auto*               layer_requests();
+  // Lets the connections take the layer requests that are not waiting for an answer from another peer.
   void                send_layer_requests();
 
   auto*               bitfield() const;
@@ -122,6 +121,7 @@ public:
   void                receive_chunk_hash_done(const ChunkHandle& handle, bool matches, FileList& files);
   void                receive_chunk_hash_succeeded(const ChunkHandle& handle, FileList& files);
   void                receive_corrupt_chunk(PeerInfo* peerInfo);
+  void                receive_piece_layer(uint32_t first_chunk, uint32_t last_chunk);
   void                receive_update_priorities(FileList& files);
 
   void                receive_storage_error(const std::string& str);
@@ -134,8 +134,7 @@ private:
   DownloadProtocol(const DownloadProtocol&) = delete;
   DownloadProtocol& operator=(const DownloadProtocol&) = delete;
 
-  void                request_missing_layers();
-  void                receive_piece_layer(uint32_t first_chunk, uint32_t last_chunk);
+  void                hold_chunks_without_layer();
 
   download::DownloadContext* m_context;
 
@@ -152,8 +151,6 @@ private:
   ChunkList*                       m_chunk_list;
   std::unique_ptr<ChunkSelector>   m_chunk_selector;
   std::unique_ptr<ChunkStatistics> m_chunk_statistics;
-
-  std::unique_ptr<download::LayerRequests> m_layer_requests;
 
   Delegator           m_delegator;
   have_queue_type     m_have_queue;
@@ -194,7 +191,6 @@ inline auto  DownloadProtocol::connection_type() const { return m_connection_typ
 
 inline auto* DownloadProtocol::connection_list() { return m_connection_list.get(); }
 inline auto* DownloadProtocol::peer_list()       { return m_peer_list.get(); }
-inline auto* DownloadProtocol::layer_requests()   { return m_layer_requests.get(); }
 inline auto* DownloadProtocol::peer_exchange()   { return m_peer_exchange.get(); }
 
 inline auto* DownloadProtocol::bitfield() const { return m_data->completed_bitfield(); }

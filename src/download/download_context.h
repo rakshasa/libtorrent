@@ -19,6 +19,7 @@ class Piece;
 
 namespace download {
 
+class LayerRequests;
 class PieceLayers;
 
 struct DownloadContext {
@@ -29,6 +30,7 @@ struct DownloadContext {
 
   DownloadInfo*            info{};
   PieceLayers*             piece_layers{};
+  LayerRequests*           layer_requests{};
 
   callback_uint_list       do_open;
   callback_list            do_close;

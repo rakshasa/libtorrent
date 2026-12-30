@@ -9,6 +9,7 @@
 #include "data/hash_queue.h"
 #include "data/hash_checker.h"
 #include "download/chunk_selector.h"
+#include "download/layer_requests.h"
 #include "protocol/handshake_manager.h"
 #include "protocol/peer_connection_base.h"
 #include "torrent/data/file.h"
@@ -20,7 +21,6 @@
 #include "torrent/peer/peer.h"
 #include "torrent/utils/log.h"
 #include "tracker/tracker_list.h"
-#include "utils/sha256.h"
 #include "utils/sha1.h"
 #include "utils/sha256.h"
 
@@ -109,6 +109,7 @@ DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_
       m_file_list.mark_completed(index);
     };
   m_hash_checker->slot_checked() = [this] {
+      request_missing_layers();
       m_protocol->receive_initial_hash(m_hash_checker.get(), hash_queue(), m_file_list);
     };
 
@@ -116,6 +117,21 @@ DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_
   m_protocol->register_events(m_file_list);
 
   m_protocol->tracker_list()->initialize_controller(&m_context);
+}
+
+void
+DownloadCore::request_missing_layers() {
+  m_context.layer_requests = nullptr;
+  m_layer_requests.reset();
+
+  if (m_piece_layers == nullptr || m_piece_layers->is_complete())
+    return;
+
+  m_layer_requests = std::make_unique<LayerRequests>(m_piece_layers.get(), [this](const auto& file) {
+      m_protocol->receive_piece_layer(file.first_chunk, file.first_chunk + file.size_chunks);
+    });
+
+  m_context.layer_requests = m_layer_requests.get();
 }
 
 void
