@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstring>
 #include <limits>
+#include <map>
 #include <ranges>
 
 #include "manager.h"
@@ -108,7 +109,7 @@ DownloadConstructor::parse_name(const Object& b) {
 
 void
 DownloadConstructor::parse_info(const Object& b) {
-  FileList* fileList = m_download->main()->file_list();
+  FileList* fileList = m_download->file_list();
 
   if (!fileList->empty())
     throw internal_error("parse_info received an already initialized Content object.");
@@ -185,7 +186,7 @@ DownloadConstructor::parse_tracker(const Object& b) {
   }
 
   if (!m_download->info()->is_private())
-    m_download->main()->tracker_list()->insert_url(m_download->main()->tracker_list()->size_group(), "dht://");
+    m_download->protocol()->tracker_list()->insert_url(m_download->protocol()->tracker_list()->size_group(), "dht://");
 
   // Deprecating DHT nodes key in torrent files as this is no longer needed.
   // if (b.has_key_list("nodes")) {
@@ -193,7 +194,7 @@ DownloadConstructor::parse_tracker(const Object& b) {
   //     add_dht_node(node);
   // }
 
-  m_download->main()->tracker_list()->randomize_group_entries();
+  m_download->protocol()->tracker_list()->randomize_group_entries();
 }
 
 void
@@ -201,7 +202,7 @@ DownloadConstructor::add_tracker_group(const Object& b) {
   if (!b.is_list())
     throw bencode_error("Tracker group list not a list");
 
-  auto group = m_download->main()->tracker_list()->size_group();
+  auto group = m_download->protocol()->tracker_list()->size_group();
 
   for (const auto& tracker : b.as_list()) {
     add_tracker_single(tracker, group);
@@ -213,7 +214,7 @@ DownloadConstructor::add_tracker_single(const Object& b, int group) {
   if (!b.is_string())
     throw bencode_error("Tracker entry not a string");
 
-  m_download->main()->tracker_list()->insert_url(group, utils::trim_spaces_str(b.as_string()));
+  m_download->protocol()->tracker_list()->insert_url(group, utils::trim_spaces_str(b.as_string()));
 }
 
 void
@@ -223,7 +224,7 @@ DownloadConstructor::parse_single_file(const Object& b, uint32_t chunkSize) {
   if (length < 0)
     throw input_error("Bad torrent file, invalid length for file.");
 
-  FileList* fileList = m_download->main()->file_list();
+  FileList* fileList = m_download->file_list();
   fileList->initialize(length, chunkSize);
   fileList->set_multi_file(false);
 
@@ -246,6 +247,8 @@ DownloadConstructor::parse_multi_files(const Object& b, uint32_t chunk_size) {
 
   std::vector<FileList::split_type> split_list;
   split_list.reserve(object_list.size());
+
+  std::map<std::string, int> padding_paths;
 
   for (const auto& object : object_list) {
     Path path;
@@ -272,13 +275,22 @@ DownloadConstructor::parse_multi_files(const Object& b, uint32_t chunk_size) {
         attr_flags |= File::flag_attr_padding;
     }
 
+    // Padding files are named by their length, so several can have the same path. They are never created, so any unused
+    // name will do.
+    if (attr_flags & File::flag_attr_padding) {
+      int count = ++padding_paths[path.as_string()];
+
+      if (count != 1)
+        path.back().reset(path.back().str() + "." + std::to_string(count));
+    }
+
     split_list.emplace_back(length, path, attr_flags);
   }
 
   if (any_of_shared_prefix(split_list))
     throw input_error("Bad torrent file, a file path is a duplicate or the prefix of another.");
 
-  FileList* file_list = m_download->main()->file_list();
+  FileList* file_list = m_download->file_list();
   file_list->set_multi_file(true);
 
   file_list->initialize(torrent_size, chunk_size);

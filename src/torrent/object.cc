@@ -1,9 +1,10 @@
 #include "config.h"
 
+#include "object.h"
+
 #include <algorithm>
 
-#include "object.h"
-#include "object_stream.h"
+#include "torrent/object_stream.h"
 
 namespace torrent {
 

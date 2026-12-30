@@ -55,6 +55,7 @@ struct RequestListGuard {
   auto delegator = std::make_unique<torrent::Delegator>();              \
   delegator->slot_chunk_find() = std::bind(&fpc_prefix ## _find_peer_chunk, std::placeholders::_1); \
   delegator->slot_chunk_size() = std::bind(&chunk_index_size, std::placeholders::_1); \
+  delegator->slot_memory_short() = [] { return false; };                \
   delegator->transfer_list()->slot_canceled()  = std::bind(&transfer_list_void); \
   delegator->transfer_list()->slot_queued()    = std::bind(&transfer_list_void); \
   delegator->transfer_list()->slot_completed() = std::bind(&transfer_list_completed, delegator->transfer_list(), std::placeholders::_1); \
@@ -189,6 +190,55 @@ TestRequestList::test_selected_priority() {
 }
 
 void
+TestRequestList::test_delegate_memory_short() {
+  SETUP_ALL(basic);
+
+  uint32_t next_chunk   = 0;
+  bool     memory_short = false;
+
+  delegator->slot_chunk_find()   = [&](torrent::PeerChunks*) { return torrent::ChunkSelector::find_result{next_chunk++, false}; };
+  delegator->slot_chunk_size()   = [](uint32_t) { return 3 * torrent::Delegator::block_size; };
+  delegator->slot_memory_short() = [&] { return memory_short; };
+
+  auto other_info   = std::make_unique<torrent::PeerInfo>(wrap_ai_get_first_sa("1.2.3.5", "5000").get());
+  auto other_chunks = std::make_unique<torrent::PeerChunks>();
+  other_chunks->set_peer_info(other_info.get());
+  other_chunks->bitfield()->set_size_bits(8);
+  other_chunks->bitfield()->allocate();
+  other_chunks->bitfield()->set_range(0, 7);
+
+  // Declared after the other peer, as the transfers cleared here still point to it.
+  auto scope_guard = torrent::utils::scope_guard([&]() {
+      CLEAR_TRANSFERS();
+    });
+
+  auto delegate_to_other = [&](uint32_t max_blocks) {
+      std::vector<std::pair<uint32_t, uint32_t>> blocks;
+
+      for (auto transfer : delegator->delegate(other_chunks.get(), std::nullopt, max_blocks))
+        blocks.emplace_back(transfer->piece().index(), transfer->piece().offset() / torrent::Delegator::block_size);
+
+      return blocks;
+    };
+
+  using blocks_type = std::vector<std::pair<uint32_t, uint32_t>>;
+
+  CPPUNIT_ASSERT(request_list->delegate(1).size() == 1);
+
+  // Each peer gets a piece of its own.
+  CPPUNIT_ASSERT((delegate_to_other(1) == blocks_type{{1, 0}}));
+
+  // The blocks left in the started pieces come first, a new piece only when there are no more.
+  memory_short = true;
+
+  CPPUNIT_ASSERT((delegate_to_other(3) == blocks_type{{0, 1}, {0, 2}, {1, 1}}));
+  CPPUNIT_ASSERT((delegate_to_other(2) == blocks_type{{1, 2}, {2, 0}}));
+  CPPUNIT_ASSERT(delegator->transfer_list()->size() == 3);
+
+  request_list->clear();
+}
+
+void
 TestRequestList::test_single_request() {
   SETUP_ALL(basic);
 
@@ -277,6 +327,72 @@ TestRequestList::test_out_of_order_requests() {
   CPPUNIT_ASSERT_EQUAL(unordered_removed + 2, torrent::instrumentation_values[torrent::INSTRUMENTATION_TRANSFER_REQUESTS_UNORDERED_REMOVED].load());
   CPPUNIT_ASSERT_EQUAL(unordered_total, torrent::instrumentation_values[torrent::INSTRUMENTATION_TRANSFER_REQUESTS_UNORDERED_TOTAL].load());
 #endif
+  CLEAR_TRANSFERS();
+}
+
+// Blocks that a peer lost, or that failed the hash check, are given out again and in order, also
+// when they are before the ones requested last.
+void
+TestRequestList::test_delegate_returned_blocks() {
+  SETUP_ALL(basic);
+
+  constexpr uint32_t num_blocks = 4;
+
+  delegator->slot_chunk_size() = [](uint32_t) { return num_blocks * torrent::Delegator::block_size; };
+  delegator->transfer_list()->slot_completed() = [&](uint32_t index) {
+    (*delegator->transfer_list()->find(index))->do_all_failed();
+  };
+
+  auto other_info   = std::make_unique<torrent::PeerInfo>(wrap_ai_get_first_sa("1.2.3.5", "5000").get());
+  auto other_chunks = std::make_unique<torrent::PeerChunks>();
+  other_chunks->set_peer_info(other_info.get());
+
+  auto transfers = delegator->delegate(peer_chunks.get(), std::nullopt, num_blocks);
+  CPPUNIT_ASSERT_EQUAL(size_t{num_blocks}, transfers.size());
+
+  const auto index = transfers[0]->index();
+
+  delegator->slot_chunk_find() = [](torrent::PeerChunks*) {
+    return torrent::ChunkSelector::find_result{torrent::ChunkSelector::invalid_chunk, false};
+  };
+
+  for (auto chunks : {peer_chunks.get(), other_chunks.get()}) {
+    chunks->bitfield()->set_size_bits(index + 1);
+    chunks->bitfield()->allocate();
+    chunks->bitfield()->set_all();
+  }
+
+  auto requested = [&](torrent::PeerChunks* chunks) {
+    std::vector<uint32_t> blocks;
+
+    for (auto transfer : delegator->delegate(chunks, std::nullopt, num_blocks)) {
+      blocks.push_back(transfer->piece().offset() / torrent::Delegator::block_size);
+      transfers[blocks.back()] = transfer;
+    }
+
+    return blocks;
+  };
+
+  CPPUNIT_ASSERT(requested(other_chunks.get()) == std::vector<uint32_t>());
+
+  torrent::Block::stalled(transfers[2]);
+  CPPUNIT_ASSERT(requested(other_chunks.get()) == std::vector<uint32_t>({2}));
+
+  torrent::Block::release(transfers[3]);
+  torrent::Block::release(transfers[0]);
+  CPPUNIT_ASSERT(requested(other_chunks.get()) == std::vector<uint32_t>({0, 3}));
+  CPPUNIT_ASSERT(requested(other_chunks.get()) == std::vector<uint32_t>());
+
+  for (auto transfer : std::vector<torrent::BlockTransfer*>(transfers)) {
+    CPPUNIT_ASSERT(transfer->block()->transfering(transfer));
+    transfer->adjust_position(transfer->piece().length());
+    delegator->transfer_list()->finished(transfer);
+  }
+
+  // The hash check failed. A peer is not asked again for a block it has already sent.
+  CPPUNIT_ASSERT(requested(other_chunks.get()) == std::vector<uint32_t>({1}));
+  CPPUNIT_ASSERT(requested(peer_chunks.get()) == std::vector<uint32_t>({0, 2, 3}));
+
   CLEAR_TRANSFERS();
 }
 
@@ -370,6 +486,71 @@ TestRequestList::test_choke_unchoke_transfer() {
   request_list->finished();
 
   VERIFY_QUEUE_SIZES(0, 0, 0, 0);
+
+  CLEAR_TRANSFERS();
+}
+
+void
+TestRequestList::test_rejected_requests() {
+  SETUP_ALL_WITH_3(basic);
+
+  CPPUNIT_ASSERT_EQUAL(uint32_t{3}, peer_info->transfer_counter());
+
+  const torrent::Piece rejected_piece = *piece_2;
+
+  CPPUNIT_ASSERT(request_list->rejected(rejected_piece));
+  VERIFY_QUEUE_SIZES(2, 0, 0, 0);
+  CPPUNIT_ASSERT_EQUAL(uint32_t{2}, peer_info->transfer_counter());
+
+  // The block waits for nobody, so any peer can be asked for it.
+  auto* block_list = *delegator->transfer_list()->find(rejected_piece.index());
+  CPPUNIT_ASSERT(block_list->begin()->is_stalled());
+
+  // Neither a second reject nor one for a piece never requested changes anything.
+  CPPUNIT_ASSERT(!request_list->rejected(rejected_piece));
+  CPPUNIT_ASSERT(!request_list->rejected(torrent::Piece(piece_1->index(), 1 << 14, 1 << 10)));
+  VERIFY_QUEUE_SIZES(2, 0, 0, 0);
+
+  CPPUNIT_ASSERT(request_list->downloading(*piece_1));
+  request_list->skipped();
+  CPPUNIT_ASSERT(request_list->downloading(*piece_3));
+  request_list->skipped();
+
+  CLEAR_TRANSFERS();
+}
+
+void
+TestRequestList::test_rejected_unordered_request() {
+  SETUP_ALL_WITH_3(basic);
+
+  CPPUNIT_ASSERT(request_list->downloading(*piece_3));
+  request_list->skipped();
+  VERIFY_QUEUE_SIZES(0, 2, 0, 0);
+
+  CPPUNIT_ASSERT(request_list->rejected(*piece_1));
+  VERIFY_QUEUE_SIZES(0, 1, 0, 0);
+
+  // The timer drops the one that is left.
+  test_main_thread->test_set_cached_time(61s);
+  test_main_thread->test_process_events_without_cached_time();
+  VERIFY_QUEUE_SIZES(0, 0, 0, 0);
+
+  CLEAR_TRANSFERS();
+}
+
+void
+TestRequestList::test_rejected_after_choke() {
+  SETUP_ALL_WITH_3(basic);
+
+  request_list->choked();
+  VERIFY_QUEUE_SIZES(0, 0, 0, 3);
+
+  // No need to wait for the six seconds of the choked queue.
+  CPPUNIT_ASSERT(request_list->rejected(*piece_1));
+  CPPUNIT_ASSERT(request_list->rejected(*piece_2));
+  CPPUNIT_ASSERT(request_list->rejected(*piece_3));
+  VERIFY_QUEUE_SIZES(0, 0, 0, 0);
+  CPPUNIT_ASSERT_EQUAL(uint32_t{0}, peer_info->transfer_counter());
 
   CLEAR_TRANSFERS();
 }

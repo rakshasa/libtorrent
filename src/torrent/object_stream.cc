@@ -1,9 +1,8 @@
 #include "config.h"
 
-#include <algorithm>
-
 #include "torrent/object_stream.h"
 
+#include <algorithm>
 #include <charconv>
 #include <iostream>
 #include <iterator>

@@ -18,7 +18,6 @@
 #include "torrent/utils/option_strings.h"
 #include "torrent/utils/string_manip.h"
 #include "torrent/utils/uri_parser.h"
-
 #include "manager.h"
 
 #define LT_LOG(log_fmt, ...)                                            \

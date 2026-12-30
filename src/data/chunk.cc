@@ -1,5 +1,7 @@
 #include "config.h"
 
+#include "chunk.h"
+
 #include <algorithm>
 #include <csetjmp>
 #include <csignal>
@@ -7,8 +9,6 @@
 #include <functional>
 
 #include "torrent/exceptions.h"
-
-#include "chunk.h"
 #include "chunk_iterator.h"
 
 namespace {
@@ -206,6 +206,25 @@ Chunk::preload(uint32_t position, uint32_t length, bool useAdvise) {
     }
 
   } while (itr.next());
+}
+
+std::vector<MemoryChunk>
+Chunk::memory_ranges(uint32_t position, uint32_t length) {
+  if (position >= m_chunkSize)
+    throw internal_error("Chunk::memory_ranges(...) position > m_chunkSize.");
+
+  std::vector<MemoryChunk> ranges;
+
+  if (length == 0)
+    return ranges;
+
+  ChunkIterator itr(this, position, position + std::min(length, m_chunkSize - position));
+
+  do {
+    ranges.push_back(itr.memory_chunk()->subrange(itr.memory_chunk_first(), itr.data().second));
+  } while (itr.next());
+
+  return ranges;
 }
 
 // Consider using uint32_t returning first mismatch or length if

@@ -1,10 +1,11 @@
 #include "config.h"
 
+#include "memory_chunk.h"
+
 #include <sys/mman.h>
 #include <unistd.h>
 
 #include "torrent/exceptions.h"
-#include "memory_chunk.h"
 
 #ifdef __sun__
 
@@ -102,6 +103,36 @@ MemoryChunk::advise(uint32_t offset, uint32_t length, int advice) {
 #else
   return true;
 
+#endif
+}
+
+MemoryChunk
+MemoryChunk::subrange(uint32_t offset, uint32_t length) const {
+  if (!is_valid_range(offset, length))
+    throw internal_error("MemoryChunk::subrange() received out-of-range input");
+
+  auto* first = m_begin + offset;
+  return MemoryChunk(first - page_align(offset), first, first + length, m_prot);
+}
+
+void
+MemoryChunk::advise_read_ahead() const {
+#if USE_MADVISE
+  // Linux can limit each MADV_WILLNEED to the device's readahead window.
+  constexpr size_t default_readahead_window = 128 << 10;
+  auto length = static_cast<size_t>(m_end - m_ptr);
+
+  for (size_t offset = 0; offset < length; offset += default_readahead_window)
+    madvise(m_ptr + offset, length - offset, MADV_WILLNEED);
+#endif
+}
+
+bool
+MemoryChunk::populate_read_blocking() const {
+#if USE_MADVISE && defined(MADV_POPULATE_READ)
+  return madvise(m_ptr, m_end - m_ptr, MADV_POPULATE_READ) == 0;
+#else
+  return false;
 #endif
 }
 

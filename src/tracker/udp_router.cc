@@ -1,13 +1,13 @@
 #include "config.h"
 
 #include "tracker/udp_router.h"
-#include "net/udp_router_impl.h"
 
 #include <algorithm>
 #include <cassert>
 #include <iterator>
 #include <netdb.h>
 
+#include "net/udp_router_impl.h"
 #include "torrent/net/fd.h"
 #include "torrent/net/resolver.h"
 #include "torrent/net/socket_address.h"

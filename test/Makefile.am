@@ -33,6 +33,8 @@ LibTorrent_Test_Common = \
 	main.cc \
 	helpers/expect_fd.h \
 	helpers/expect_utils.h \
+	helpers/loopback_http_server.cc \
+	helpers/loopback_http_server.h \
 	helpers/mock_compare.h \
 	helpers/mock_function.cc \
 	helpers/mock_function.h \
@@ -62,10 +64,16 @@ LibTorrent_Test_Protocol_SOURCES = $(LibTorrent_Test_Common) \
 	protocol/test_buffered_messages.h \
 	protocol/test_download_slot_rotation.cc \
 	protocol/test_download_slot_rotation.h \
+	protocol/test_upload_reader.cc \
+	protocol/test_upload_reader.h \
 	protocol/test_upload_slot_rotation.cc \
 	protocol/test_upload_slot_rotation.h \
 	protocol/test_extensions.cc \
 	protocol/test_extensions.h \
+	protocol/test_handshake.cc \
+	protocol/test_handshake.h \
+	protocol/test_fast_extension.cc \
+	protocol/test_fast_extension.h \
 	protocol/test_pex_added6.cc \
 	protocol/test_pex_added6.h \
 	protocol/test_idle_peers.cc \
@@ -123,6 +131,8 @@ LibTorrent_Test_Torrent_Utils_SOURCES = $(LibTorrent_Test_Common) \
 	torrent/utils/test_queue_buckets.h \
 	torrent/utils/test_thread_base.cc \
 	torrent/utils/test_thread_base.h \
+	torrent/utils/test_thread_pool.cc \
+	torrent/utils/test_thread_pool.h \
 	torrent/utils/test_uri_parser.cc \
 	torrent/utils/test_uri_parser.h
 
@@ -167,6 +177,8 @@ LibTorrent_Test_Data_SOURCES = $(LibTorrent_Test_Common) \
 	data/test_chunk.h \
 	data/test_chunk_list.cc \
 	data/test_chunk_list.h \
+	data/test_chunk_read_task.cc \
+	data/test_chunk_read_task.h \
 	data/test_chunk_write_queue.cc \
 	data/test_chunk_write_queue.h \
 	data/test_file_list.cc \
@@ -190,6 +202,8 @@ LibTorrent_Test_Net_SOURCES = $(LibTorrent_Test_Common) \
 	net/test_udns_stdrr.h \
 	net/test_curl_get.cc \
 	net/test_curl_get.h \
+	net/test_throttle.cc \
+	net/test_throttle.h \
 	net/test_udns_parse.cc \
 	net/test_udns_parse.h \
 	net/test_udns_resolver.cc \
@@ -215,6 +229,8 @@ LibTorrent_Test_SOURCES = $(LibTorrent_Test_Common) \
 	\
 	protocol/test_pex_added6.cc \
 	protocol/test_pex_added6.h \
+	protocol/test_peer_chunks.cc \
+	protocol/test_peer_chunks.h \
 	protocol/test_protocol_buffer.cc \
 	protocol/test_protocol_buffer.h \
 	protocol/test_request_list.cc \
@@ -241,4 +257,4 @@ LibTorrent_Test_Tracker_LDFLAGS = $(CPPUNIT_LIBS)
 LibTorrent_Test_CXXFLAGS = $(CPPUNIT_CFLAGS)
 LibTorrent_Test_LDFLAGS = $(CPPUNIT_LIBS)
 
-AM_CPPFLAGS = -I$(srcdir) -I$(top_srcdir) -I$(top_srcdir)/src
+AM_CPPFLAGS = -I$(srcdir) -I$(top_srcdir) -I$(top_srcdir)/src/tracker -I$(top_srcdir)/src

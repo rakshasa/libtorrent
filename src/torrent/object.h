@@ -175,6 +175,7 @@ public:
 
   template <typename T> value_type&        get_key_value(const T& k)        { return get_key(k).as_value(); }
   template <typename T> const value_type&  get_key_value(const T& k) const  { return get_key(k).as_value(); }
+  template <typename T> value_type        get_key_value_or_zero(const T& k) const;
   template <typename T> string_type&       get_key_string(const T& k)       { return get_key(k).as_string(); }
   template <typename T> const string_type& get_key_string(const T& k) const { return get_key(k).as_string(); }
   template <typename T> list_type&         get_key_list(const T& k)         { return get_key(k).as_list(); }
@@ -505,6 +506,14 @@ Object::check_value_throw(const char* err_msg) const {
 
   if (!(_value() >= std::numeric_limits<T>::min() && _value() <= std::numeric_limits<T>::max()))
     throw bencode_error(err_msg);
+}
+
+template <typename T>
+inline Object::value_type
+Object::get_key_value_or_zero(const T& k) const {
+  check_throw(TYPE_MAP);
+  auto itr = _map().find(k);
+  return check(itr, TYPE_VALUE) ? itr->second._value() : 0;
 }
 
 } // namespace torrent

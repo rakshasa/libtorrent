@@ -1,8 +1,8 @@
 #include "config.h"
 
-#include <cstring>
-
 #include "client_info.h"
+
+#include <cstring>
 
 namespace torrent {
 

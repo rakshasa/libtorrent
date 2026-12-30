@@ -1,6 +1,7 @@
 #ifndef LIBTORRENT_DOWNLOAD_CONTEXT_H
 #define LIBTORRENT_DOWNLOAD_CONTEXT_H
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -10,8 +11,11 @@
 
 namespace torrent {
 
+class AddressList;
 class ChunkHandle;
+class DownloadInfo;
 class DownloadProtocol;
+class Piece;
 
 namespace download {
 
@@ -21,13 +25,12 @@ struct DownloadContext {
   using callback_list      = std::vector<callback_type>;
   using callback_uint_list = std::vector<callback_uint_type>;
 
-  std::function<void(const sockaddr*, DownloadProtocol*)> do_start_handshake;
-  std::function<void(DownloadProtocol*)>                 do_stop_handshakes;
-  std::function<void(const ChunkHandle&)>                do_hash_check_add;
+  DownloadInfo*            info{};
 
   callback_uint_list       do_open;
   callback_list            do_close;
   callback_list            do_close_final;
+  callback_list            do_storage_error;
   callback_list            do_cleanup;
   callback_uint_list       do_start;
   callback_uint_list       do_stop;
@@ -37,6 +40,22 @@ struct DownloadContext {
   callback_list            event_closed;
   callback_list            event_started;
   callback_list            event_stopped;
+
+  std::function<uint32_t(AddressList*)>   do_add_tracker_peers;
+  std::function<bool()>                   do_want_tracker_peers;
+  std::function<void(const ChunkHandle&)> do_hash_check_add;
+  std::function<bool(const Piece&)>       do_is_valid_piece;
+
+  std::function<void(const sockaddr*, DownloadProtocol*)> do_start_handshake;
+  std::function<void(DownloadProtocol*)>                  do_stop_handshakes;
+
+  std::function<uint32_t(uint32_t)> get_chunk_index_size;
+  std::function<uint32_t()>         get_chunk_size;
+  std::function<uint64_t()>         get_completed_bytes;
+  std::function<uint64_t()>         get_size_bytes;
+
+  std::function<void(size_t)>       set_metadata_size;
+
 
   std::weak_ptr<void> lifetime() const;
   void                release_lifetime();

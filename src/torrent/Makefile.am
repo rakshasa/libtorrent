@@ -96,6 +96,8 @@ libtorrent_torrent_la_SOURCES = \
 	system/system.cc \
 	system/thread.cc \
 	system/thread.h \
+	system/thread_pool.cc \
+	system/thread_pool.h \
 	system/types.h \
 \
 	tracker/dht_controller.cc \
@@ -104,10 +106,10 @@ libtorrent_torrent_la_SOURCES = \
 	tracker/manager.h \
 	tracker/tracker.cc \
 	tracker/tracker.h \
+	tracker/tracker_controller.cc \
+	tracker/tracker_controller.h \
 	tracker/tracker_state.cc \
 	tracker/tracker_state.h \
-	tracker/wrappers.cc \
-	tracker/wrappers.h \
 \
 	types/string_utf8.cc \
 	types/string_utf8.h \
@@ -165,7 +167,7 @@ libtorrent_torrent_la_SOURCES = \
 	torrent.cc \
 	torrent.h
 
-AM_CPPFLAGS = -I$(srcdir) -I$(srcdir)/.. -I$(top_srcdir)
+AM_CPPFLAGS = -I$(srcdir)/.. -I$(srcdir)/../tracker -I$(top_srcdir)
 
 libtorrent_torrent_data_includedir = $(includedir)/torrent/data
 libtorrent_torrent_data_include_HEADERS = \
@@ -232,6 +234,7 @@ libtorrent_torrent_system_include_HEADERS = \
 	system/scheduler.h \
 	system/spawn_process.h \
 	system/thread.h \
+	system/thread_pool.h \
 	system/types.h
 
 libtorrent_torrent_tracker_includedir = $(includedir)/torrent/tracker
@@ -239,8 +242,8 @@ libtorrent_torrent_tracker_include_HEADERS = \
 	tracker/dht_controller.h \
 	tracker/manager.h \
 	tracker/tracker.h \
-	tracker/tracker_state.h \
-	tracker/wrappers.h
+	tracker/tracker_controller.h \
+	tracker/tracker_state.h
 
 libtorrent_torrent_types_includedir = $(includedir)/torrent/types
 libtorrent_torrent_types_include_HEADERS = \

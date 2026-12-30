@@ -22,6 +22,7 @@ class Poll;
 class Scheduler;
 class SchedulerEntry;
 class Thread;
+class ThreadPool;
 
 using callback_id    = std::shared_ptr<std::atomic<uint32_t>>;
 

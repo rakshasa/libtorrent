@@ -2,13 +2,11 @@
 #define LIBTORRENT_TRACKER_CONTROLLER_H
 
 #include <functional>
+#include <memory>
 #include <string>
 
 #include "torrent/system/scheduler.h"
 #include "torrent/tracker/tracker_state.h"
-
-// TODO: Remove all unused functions and slots, move to src/tracker. Then add a
-// TrackerControllerWrapper that download and api uses.
 
 namespace torrent {
 
@@ -16,7 +14,7 @@ namespace download {
 struct DownloadContext;
 }
 
-class TrackerController {
+class TrackerController : public std::enable_shared_from_this<TrackerController> {
 public:
   using address_list = AddressList;
 
@@ -40,7 +38,7 @@ public:
   static constexpr int enable_dont_reset_stats = 0x1;
 
   TrackerController(TrackerList* trackers);
-  TrackerController(TrackerList* trackers, download::DownloadContext* context, DownloadInfo* info, FileList* file_list);
+  TrackerController(TrackerList* trackers, download::DownloadContext* context);
   ~TrackerController();
 
   int                 flags() const               { return m_flags; }
@@ -114,6 +112,7 @@ private:
 
   system::SchedulerEntry m_task_timeout;
   system::SchedulerEntry m_task_scrape;
+  system::SchedulerEntry m_task_peer_request;
 };
 
 uint32_t tracker_next_timeout(const tracker::Tracker& tracker, int controller_flags);

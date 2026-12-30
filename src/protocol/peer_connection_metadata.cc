@@ -12,7 +12,6 @@
 #include "torrent/peer/connection_list.h"
 #include "torrent/peer/peer_info.h"
 #include "torrent/utils/log.h"
-
 #include "torrent/runtime/runtime.h"
 
 #define LT_LOG_METADATA_EVENTS(log_fmt, ...)                            \
@@ -94,9 +93,13 @@ PeerConnectionMetadata::read_message() {
   case ProtocolBase::UNCHOKE:
   case ProtocolBase::INTERESTED:
   case ProtocolBase::NOT_INTERESTED:
+  case ProtocolBase::HAVE_ALL:
+  case ProtocolBase::HAVE_NONE:
     return true;
 
   case ProtocolBase::HAVE:
+  case ProtocolBase::SUGGEST_PIECE:
+  case ProtocolBase::ALLOWED_FAST:
     if (!m_down.protocol->can_read_have_body())
       break;
 
@@ -104,6 +107,7 @@ PeerConnectionMetadata::read_message() {
     return true;
 
   case ProtocolBase::REQUEST:
+  case ProtocolBase::REJECT_REQUEST:
     if (!m_down.protocol->can_read_request_body())
       break;
 
@@ -370,7 +374,7 @@ PeerConnectionMetadata::read_skip_bitfield() {
 // Same as the PCB code, but only one at a time and with the extension protocol.
 bool
 PeerConnectionMetadata::try_request_metadata_pieces() {
-  if (m_download->file_list()->chunk_size() == 1 || !m_extensions->is_remote_supported(ProtocolExtension::UT_METADATA))
+  if (m_download->chunk_size() == 1 || !m_extensions->is_remote_supported(ProtocolExtension::UT_METADATA))
     return false;
 
   if (request_list()->queued_empty())
@@ -394,7 +398,7 @@ PeerConnectionMetadata::try_request_metadata_pieces() {
 
   const Piece* p = pieces.front();
 
-  if (!m_download->file_list()->is_valid_piece(*p) || !m_peer_chunks.bitfield()->get(p->index()))
+  if (!m_download->is_valid_piece(*p) || !m_peer_chunks.bitfield()->get(p->index()))
     throw internal_error("PeerConnectionMetadata::try_request_metadata_pieces() tried to use an invalid piece.");
 
   // DEBUG:
@@ -411,7 +415,7 @@ void
 PeerConnectionMetadata::receive_metadata_piece(uint32_t piece, const char* data, uint32_t length) {
   if (data == NULL) {
     // Length is not set in a reject message.
-    length = ProtocolExtension::metadata_piece_length(piece, m_download->file_list()->size_bytes());
+    length = ProtocolExtension::metadata_piece_length(piece, m_download->size_bytes());
 
     m_down.clear_pending_request();
     read_cancel_piece(Piece(0, piece << ProtocolExtension::metadata_piece_shift, length));

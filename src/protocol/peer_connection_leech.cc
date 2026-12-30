@@ -17,7 +17,6 @@
 #include "torrent/peer/connection_list.h"
 #include "torrent/utils/log.h"
 #include "torrent/utils/uri_parser.h"
-
 #include "torrent/runtime/runtime.h"
 
 #define LT_LOG_NETWORK_ERRORS(log_fmt, ...)                              \
@@ -51,7 +50,7 @@ PeerConnection<type>::initialize_custom() {
   }
 
 //   if (m_download->content()->chunks_completed() != 0) {
-//     m_up.protocol->write_bitfield(m_download->file_list()->bitfield()->size_bytes());
+//     m_up.protocol->write_bitfield(m_download->bitfield()->size_bytes());
 
 //     m_up.protocol->buffer()->prepare_end();
 //     m_up.protocol->set_position(0);
@@ -205,7 +204,7 @@ PeerConnection<type>::read_message() {
     // manager?
     m_down.mark_choked();
 
-    if (m_down.restore_interest(m_download->file_list()->is_done()))
+    if (m_down.restore_interest(m_download->is_done()))
       write_insert_poll_safe();
 
     down_chunk_release();
@@ -213,6 +212,11 @@ PeerConnection<type>::read_message() {
     request_list()->choked();
     m_download->choke_group()->down_queue()->set_not_queued(this, &m_down.choke);
     m_down.protocol->throttle()->erase(m_peer_chunks.download_throttle());
+
+    if (should_request_allowed_fast()) {
+      m_down.schedule_request();
+      write_insert_poll_safe();
+    }
 
     return true;
 
@@ -224,7 +228,7 @@ PeerConnection<type>::read_message() {
 
     // Some peers unchoke us even though we're not interested, so we
     // need to ensure it doesn't get added to the queue.
-    if (!m_down.is_interested())
+    if (m_down.is_uninterested())
       return true;
 
     request_list()->unchoked();
@@ -253,14 +257,7 @@ PeerConnection<type>::read_message() {
     if (!m_down.protocol->can_read_request_body())
       break;
 
-    if (!m_up.is_choked()) {
-      write_insert_poll_safe();
-      read_request_piece(m_down.protocol->read_request());
-
-    } else {
-      m_down.protocol->read_request();
-    }
-
+    read_request_piece(m_down.protocol->read_request());
     return true;
 
   case ProtocolBase::PIECE:
@@ -335,6 +332,43 @@ PeerConnection<type>::read_message() {
       write_insert_poll_safe();
 
     m_down.protocol->set_state(ProtocolRead::IDLE);
+    return true;
+
+  case ProtocolBase::SUGGEST_PIECE:
+    require_fast_support();
+
+    if (!m_down.protocol->can_read_suggest_piece_body())
+      break;
+
+    // The chunk selector already picks the pieces the swarm needs the most.
+    buf->read_32();
+    return true;
+
+  case ProtocolBase::HAVE_NONE:
+    require_fast_support();
+
+    // A peer that got the metadata of a magnet link while connected sends this late.
+    if (!m_peer_chunks.bitfield()->is_all_unset())
+      throw communication_error("Received HAVE_NONE from a peer that has pieces.");
+
+    return true;
+
+  case ProtocolBase::REJECT_REQUEST:
+    require_fast_support();
+
+    if (!m_down.protocol->can_read_reject_request_body())
+      break;
+
+    read_rejected_request(m_down.protocol->read_request());
+    return true;
+
+  case ProtocolBase::ALLOWED_FAST:
+    require_fast_support();
+
+    if (!m_down.protocol->can_read_allowed_fast_body())
+      break;
+
+    read_allowed_fast(buf->read_32());
     return true;
 
   default:
@@ -527,7 +561,16 @@ PeerConnection<type>::event_read() {
 template<download::Download::ConnectionType type>
 void
 PeerConnection<type>::request_pieces_if_pending() {
-  if (!m_down.has_pending_request() || !should_request())
+  if (!m_down.has_pending_request())
+    return;
+
+  if (should_request_allowed_fast()) {
+    m_down.clear_pending_request();
+    m_down.set_pending_request(try_request_pieces());
+    return;
+  }
+
+  if (!should_request())
     return;
 
   m_down.clear_pending_request();
@@ -547,15 +590,20 @@ PeerConnection<type>::fill_write_buffer() {
   auto old_end = m_up.protocol->buffer()->end();
 
   // No need to use delayed choke ever.
-  if (m_up.has_pending_choke() && m_up.protocol->can_write_choke()) {
+  //
+  // An unchoke waits for the rejects of the requests before it, else the peer could take one of them
+  // for the answer to a request it makes after the unchoke.
+  if (m_up.has_pending_choke() && m_up.protocol->can_write_choke() &&
+      (m_up.is_choked() || m_peer_chunks.reject_queue()->empty())) {
     m_up.clear_pending_choke();
     m_up.protocol->write_choke(m_up.is_choked());
 
     if (m_up.is_choked()) {
       m_up.protocol->throttle()->erase(m_peer_chunks.upload_throttle());
+      m_upload_reader.clear();
       up_chunk_release();
 
-      m_peer_chunks.upload_queue()->clear();
+      reject_upload_queue();
 
       if (m_encrypt_buffer != nullptr) {
         if (m_encrypt_buffer->remaining())
@@ -607,16 +655,23 @@ PeerConnection<type>::fill_write_buffer() {
       m_up.protocol->write_cancel(m_peer_chunks.cancel_queue()->pop_front());
   }
 
+  write_rejected_requests();
+
   if (type == download::Download::CONNECTION_INITIAL_SEED) {
     if (m_up.protocol->can_write_have())
       offer_chunk();
   }
 
   if (!send_pending_extension() &&
-      !m_up.is_choked() &&
+      m_up.is_unchoked() &&
       !m_peer_chunks.upload_queue()->empty() &&
       m_up.protocol->can_write_piece() &&
-      (type != download::Download::CONNECTION_INITIAL_SEED || should_upload())) {
+      (type != download::Download::CONNECTION_INITIAL_SEED || should_upload()) &&
+      m_upload_reader.is_next_block_ready(*m_peer_chunks.upload_queue())) {
+
+    if (type == download::Download::CONNECTION_INITIAL_SEED)
+      adjust_offered_chunk();
+
     write_prepare_piece();
   }
 
@@ -725,7 +780,7 @@ PeerConnection<type>::read_have_chunk(uint32_t index) {
   if (m_peer_chunks.bitfield()->get(index))
     return;
 
-  m_download->chunk_statistics()->received_have_chunk(&m_peer_chunks, index, m_download->file_list()->chunk_size());
+  m_download->chunk_statistics()->received_have_chunk(&m_peer_chunks, index, m_download->chunk_size());
 
   if (type == download::Download::CONNECTION_INITIAL_SEED)
     m_download->initial_seeding()->chunk_seen(index, this);
@@ -734,13 +789,13 @@ PeerConnection<type>::read_have_chunk(uint32_t index) {
   // so that we keep accurate chunk statistics until that is done).
   if (m_peer_chunks.bitfield()->is_all_set()) {
     if (type == download::Download::CONNECTION_SEED ||
-        (type != download::Download::CONNECTION_INITIAL_SEED && m_download->file_list()->is_done()))
+        (type != download::Download::CONNECTION_INITIAL_SEED && m_download->is_done()))
       throw close_connection();
 
     m_download->choke_group()->up_queue()->set_not_queued(this, &m_up.choke);
   }
 
-  if (type != download::Download::CONNECTION_LEECH || m_download->file_list()->is_done())
+  if (type != download::Download::CONNECTION_LEECH || m_download->is_done())
     return;
 
   if (m_down.is_interested() && m_down.has_pending_request())
@@ -749,7 +804,7 @@ PeerConnection<type>::read_have_chunk(uint32_t index) {
   if (!m_download->chunk_selector()->received_have_chunk(&m_peer_chunks, index))
     return;
 
-  if (!m_down.is_interested()) {
+  if (m_down.is_uninterested()) {
     m_down.mark_interested_and_schedule_if_changed();
 
     // Keep an unchoked peer in the choke manager queue.
@@ -780,7 +835,7 @@ PeerConnection<download::Download::CONNECTION_INITIAL_SEED>::offer_chunk() {
 
   m_up.protocol->write_have(index);
   m_data.lastIndex = index;
-  m_data.bytesLeft = m_download->file_list()->chunk_index_size(index);
+  m_data.bytesLeft = m_download->chunk_index_size(index);
 }
 
 template<>
@@ -790,7 +845,7 @@ PeerConnection<download::Download::CONNECTION_INITIAL_SEED>::should_upload() {
   // remove it from the queue to better use our bandwidth on rare chunks.
   while (!m_peer_chunks.upload_queue()->empty() &&
          !m_download->initial_seeding()->should_upload(m_peer_chunks.upload_queue()->front().index()))
-    m_peer_chunks.upload_queue()->pop_front();
+    reject_request(m_peer_chunks.upload_queue_pop_front());
 
   // If queue ends up empty, choke peer to let it know that it
   // shouldn't wait for the cancelled pieces to be sent.
@@ -798,15 +853,24 @@ PeerConnection<download::Download::CONNECTION_INITIAL_SEED>::should_upload() {
     m_download->choke_group()->up_queue()->set_not_queued(this, &m_up.choke);
     m_download->choke_group()->up_queue()->set_queued(this, &m_up.choke);
 
-  // If we're sending the chunk we last offered, adjust bytes left in it.
-  } else if (m_peer_chunks.upload_queue()->front().index() == m_data.lastIndex) {
-    m_data.bytesLeft -= m_peer_chunks.upload_queue()->front().length();
-
-    if (!m_data.bytesLeft)
-      m_data.lastIndex = InitialSeeding::no_offer;
+    // These can be all there is to write in this turn.
+    write_rejected_requests();
   }
 
   return !m_peer_chunks.upload_queue()->empty();
+}
+
+template<>
+void
+PeerConnection<download::Download::CONNECTION_INITIAL_SEED>::adjust_offered_chunk() {
+  // If we're sending the chunk we last offered, adjust bytes left in it.
+  if (m_peer_chunks.upload_queue()->front().index() != m_data.lastIndex)
+    return;
+
+  m_data.bytesLeft -= m_peer_chunks.upload_queue()->front().length();
+
+  if (!m_data.bytesLeft)
+    m_data.lastIndex = InitialSeeding::no_offer;
 }
 
 // Explicit instantiation of the member functions and vtable.
