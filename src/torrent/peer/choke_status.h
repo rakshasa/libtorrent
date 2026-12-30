@@ -27,6 +27,9 @@ public:
   bool                queued_snub() const                     { return m_queued_snub; }
   void                set_queued_snub(bool s)                 { m_queued_snub = s; }
 
+  bool                released_by_peer() const                { return m_released_by_peer; }
+  void                set_released_by_peer(bool s)            { m_released_by_peer = s; }
+
   auto                time_last_choke() const                          { return m_time_last_choke; }
   void                set_time_last_choke(std::chrono::microseconds t) { m_time_last_choke = t; }
 
@@ -38,6 +41,7 @@ private:
   bool                m_unchoked{false};
   bool                m_snubbed{false};
   bool                m_queued_snub{false};
+  bool                m_released_by_peer{};
 
   std::chrono::microseconds m_time_last_choke{};
 };

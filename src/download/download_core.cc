@@ -46,7 +46,7 @@ DownloadCore::DownloadCore()
       return m_file_list.free_diskspace(cache);
     };
   m_protocol->delegator()->slot_chunk_size() = [this](auto index) {
-      return m_file_list.chunk_index_size(index);
+      return m_file_list.chunk_request_size(index, Delegator::block_size);
     };
 
   m_context.do_open.emplace_back([this](uint32_t) { m_protocol->open(FileList::open_no_create, m_file_list); });

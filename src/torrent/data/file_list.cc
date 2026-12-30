@@ -164,6 +164,21 @@ FileList::chunk_index_size(uint32_t index) const {
     return size_bytes() % chunk_size();
 }
 
+// BEP 47: padding is all zeros, so it is mapped rather than downloaded. The block shared by real data and padding is still
+// requested in full, as peers know only the size of the chunk.
+uint32_t
+FileList::chunk_request_size(uint32_t index, uint32_t block_size) const {
+  uint32_t size = chunk_index_size(index);
+  auto     itr  = m_padding_chunks.find(index);
+
+  if (itr == m_padding_chunks.end())
+    return size;
+
+  uint32_t blocks = (itr->second + block_size - 1) / block_size;
+
+  return std::min(blocks * block_size, size);
+}
+
 void
 FileList::set_root_dir(const std::string& path) {
   if (is_open())
@@ -273,6 +288,8 @@ FileList::split(iterator position, split_type* first, split_type* last) {
   if (offset != old_file->offset() + old_file->size_bytes())
     throw internal_error("FileList::split(...) split size does not match the old size.", data()->hash());
 
+  update_padding_chunks();
+
   return iterator_range(position, itr);
 }
 
@@ -314,7 +331,38 @@ FileList::merge(iterator first, iterator last, const Path& path) {
   else
     File::set_match_depth(first->get(), std::next(first)->get());
 
+  update_padding_chunks();
+
   return first;
+}
+
+void
+FileList::update_padding_chunks() {
+  m_padding_chunks.clear();
+
+  uint64_t data_end{};
+
+  for (const auto& file : *this) {
+    if (file->size_bytes() == 0)
+      continue;
+
+    if (!file->is_padding()) {
+      data_end = file->offset() + file->size_bytes();
+      continue;
+    }
+
+    if (data_end % m_chunk_size == 0)
+      continue;
+
+    // Wait until the padding reaches the end of the chunk. More data may follow in the same chunk.
+    uint32_t index = data_end / m_chunk_size;
+
+    if (file->offset() + file->size_bytes() < chunk_index_position(index) + chunk_index_size(index))
+      continue;
+
+    m_padding_chunks.emplace_hint(m_padding_chunks.end(), index, data_end % m_chunk_size);
+    data_end = 0;
+  }
 }
 
 // If the user supplies an invalid range, it will bork in weird ways.
