@@ -90,7 +90,7 @@ ChunkWriteQueue::push(ChunkList* chunk_list, const ChunkHandle& handle, uint32_t
 }
 
 bool
-ChunkWriteQueue::call_when_written(const ChunkListNode* node, slot_void slot) {
+ChunkWriteQueue::call_when_written(const ChunkListNode* node, std::function<void()> slot) {
   auto itr = m_chunks.find(node);
 
   if (itr == m_chunks.end())
@@ -133,7 +133,7 @@ ChunkWriteQueue::remove(ChunkList* chunk_list) {
 }
 
 void
-ChunkWriteQueue::add_reader(void* reader, slot_void slot) {
+ChunkWriteQueue::add_reader(void* reader, std::function<void()> slot) {
   m_readers.emplace_back(reader, std::move(slot));
 }
 

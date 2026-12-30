@@ -25,8 +25,7 @@ class File;
 // The chunk stays mapped and writable until its blocks are written.
 class ChunkWriteQueue {
 public:
-  using data_ptr  = ChunkWriteTask::data_ptr;
-  using slot_void = std::function<void()>;
+  using data_ptr = ChunkWriteTask::data_ptr;
 
   static constexpr size_t max_threads    = 4;
   static constexpr size_t max_open_files = 32;
@@ -45,13 +44,13 @@ public:
   bool                push(ChunkList* chunk_list, const ChunkHandle& handle, uint32_t offset, data_ptr& data, uint32_t length);
 
   // Returns false if no blocks of the chunk are left to write, else calls the slot once they are written.
-  bool                call_when_written(const ChunkListNode* node, slot_void slot);
+  bool                call_when_written(const ChunkListNode* node, std::function<void()> slot);
 
   // Drops the blocks of a download, and waits for the ones that are being written.
   void                remove(ChunkList* chunk_list);
 
   // Calls the slot once, when there is room again.
-  void                add_reader(void* reader, slot_void slot);
+  void                add_reader(void* reader, std::function<void()> slot);
   void                remove_reader(void* reader);
 
 private:
@@ -61,7 +60,7 @@ private:
     ChunkList*                                   chunk_list;
     ChunkHandle                                  handle;
     std::vector<std::shared_ptr<ChunkWriteTask>> tasks;
-    slot_void                                    slot_written;
+    std::function<void()>                        slot_written;
   };
 
   ChunkWriteQueue(const ChunkWriteQueue&) = delete;
@@ -73,13 +72,13 @@ private:
   void                receive_written(ChunkWriteTask* task);
   void                resume_readers();
 
-  size_t                                         m_bytes{};
-  std::map<const ChunkListNode*, ChunkWrites>    m_chunks;
-  std::map<File*, std::weak_ptr<ChunkWriteFile>> m_files;
-  std::vector<std::pair<void*, slot_void>>       m_readers;
+  size_t                                               m_bytes{};
+  std::map<const ChunkListNode*, ChunkWrites>          m_chunks;
+  std::map<File*, std::weak_ptr<ChunkWriteFile>>       m_files;
+  std::vector<std::pair<void*, std::function<void()>>> m_readers;
 
   // The threads are stopped before the rest is destroyed.
-  system::ThreadPool                             m_pool;
+  system::ThreadPool                                   m_pool;
 };
 
 inline size_t ChunkWriteQueue::bytes() const   { return m_bytes; }
