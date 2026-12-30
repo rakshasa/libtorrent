@@ -94,7 +94,7 @@ DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_
 
   m_protocol->tracker_list()->set_key(tracker_key);
 
-  // Waiting writes must be dropped before hash cleanup, which waits for the disk thread.
+  // Waiting writes hold on to their chunks, drop them before the chunk list is cleared.
   m_context.do_close.emplace_back([this] {
       ThreadDisk::thread_disk()->chunk_write_queue()->remove(&m_chunk_list);
     });

@@ -33,6 +33,8 @@ libtorrent_other_la_SOURCES = \
 	data/chunk_read_task.h \
 	data/chunk_write_queue.cc \
 	data/chunk_write_queue.h \
+	data/chunk_write_task.cc \
+	data/chunk_write_task.h \
 	data/hash_check_queue.cc \
 	data/hash_check_queue.h \
 	data/hash_checker.cc \

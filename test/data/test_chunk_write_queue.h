@@ -16,7 +16,7 @@ class test_chunk_write_queue : public TestFixtureWithMainThread {
   CPPUNIT_TEST_SUITE(test_chunk_write_queue);
 
   CPPUNIT_TEST(test_blocks_are_written);
-  CPPUNIT_TEST(test_wait_until_written);
+  CPPUNIT_TEST(test_call_when_written);
   CPPUNIT_TEST(test_full_queue_resumes_readers);
   CPPUNIT_TEST(test_remove_drops_blocks);
   CPPUNIT_TEST(test_write_error_is_reported);
@@ -29,7 +29,7 @@ public:
   void tearDown() override;
 
   void test_blocks_are_written();
-  void test_wait_until_written();
+  void test_call_when_written();
   void test_full_queue_resumes_readers();
   void test_remove_drops_blocks();
   void test_write_error_is_reported();

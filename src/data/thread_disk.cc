@@ -75,8 +75,6 @@ ThreadDisk::init_thread() {
   m_hash_check_queue->slot_chunk_done() = [](auto hc, const auto& hv) {
       ThreadMain::thread_main()->hash_queue()->chunk_done(hc, hv);
     };
-
-  m_hash_check_queue->slot_wait_until_written() = [this](auto node) { m_chunk_write_queue->wait_until_written(node); };
 }
 
 void

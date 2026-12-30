@@ -339,10 +339,6 @@ DownloadProtocol::receive_chunk_hash_done(const ChunkHandle& handle, bool matche
     return;
   }
 
-  // The write queue is about to report the error and close the download.
-  if (ThreadDisk::thread_disk()->chunk_write_queue()->has_error(m_chunk_list))
-    return;
-
   m_delegator.transfer_list()->hash_failed(handle.index(), handle.chunk());
 }
 
@@ -437,6 +433,12 @@ DownloadProtocol::receive_storage_error(const std::string& str) {
 
 void
 DownloadProtocol::receive_chunk_done(unsigned int index) {
+  auto* write_queue = ThreadDisk::thread_disk()->chunk_write_queue();
+
+  // The hash is of what is in the file.
+  if (write_queue->call_when_written(&(*m_chunk_list)[index], [this, index] { receive_chunk_done(index); }))
+    return;
+
   // TODO: Should we unmap the chunk here if we want sequential access?
   ChunkHandle handle = m_chunk_list->get(index, ChunkList::get_hashing);
 

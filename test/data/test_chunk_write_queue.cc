@@ -7,7 +7,6 @@
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
-#include <thread>
 #include <unistd.h>
 
 #include "test/helpers/test_utils.h"
@@ -178,28 +177,22 @@ test_chunk_write_queue::test_blocks_are_written() {
   CPPUNIT_ASSERT(m_errors.empty());
 }
 
-// The disk thread sees all the blocks although the main thread has not yet looked at the queue again.
+// The slot is called when the last block is in the file, not before.
 void
-test_chunk_write_queue::test_wait_until_written() {
+test_chunk_write_queue::test_call_when_written() {
   std::string contents;
 
-  // The last block pushed is the only one with data, and there are far more blocks than the threads can write at once.
-  std::vector<torrent::ChunkWriteQueue::data_ptr> blocks;
+  CPPUNIT_ASSERT(!m_write_queue->call_when_written(m_handle.object(), [] {}));
 
-  for (size_t i = 0; i < torrent::ChunkWriteQueue::max_bytes / block_length; i++)
-    blocks.push_back(std::make_unique<char[]>(block_length));
+  push_all_blocks();
 
-  std::memset(blocks.back().get(), 'a', block_length);
+  CPPUNIT_ASSERT(m_write_queue->call_when_written(m_handle.object(), [&] { contents = file_contents(); }));
+  CPPUNIT_ASSERT(process_until([this] { return is_chunk_released(); }));
 
-  for (auto& data : blocks)
-    CPPUNIT_ASSERT(m_write_queue->push(m_chunk_list.get(), m_handle, &data == &blocks.back() ? 0 : block_length, data, block_length));
-
-  std::thread([&] {
-      m_write_queue->wait_until_written(m_handle.object());
-      contents = file_contents();
-    }).join();
-
-  CPPUNIT_ASSERT(contents.find('\0') == block_length);
+  // The blocks leave out the end of the chunk, as long as the padding.
+  CPPUNIT_ASSERT(contents.size() == 2 * file_length);
+  CPPUNIT_ASSERT(contents.find('\0') == 2 * file_length - padding);
+  CPPUNIT_ASSERT(!m_write_queue->call_when_written(m_handle.object(), [] {}));
 }
 
 void
@@ -222,25 +215,31 @@ test_chunk_write_queue::test_full_queue_resumes_readers() {
 void
 test_chunk_write_queue::test_remove_drops_blocks() {
   int resumed = 0;
+  int written = 0;
 
   fill_queue();
 
   m_write_queue->add_reader(&resumed, [&] { resumed++; });
+  m_write_queue->call_when_written(m_handle.object(), [&] { written++; });
   m_write_queue->remove(m_chunk_list.get());
 
   CPPUNIT_ASSERT(m_write_queue->bytes() == 0);
   CPPUNIT_ASSERT(is_chunk_released());
   CPPUNIT_ASSERT(resumed == 1);
 
-  // The callback for the blocks that were already written finds nothing left to do.
-  m_main_thread->test_process_events_without_cached_time();
-
-  CPPUNIT_ASSERT(is_chunk_released());
-  CPPUNIT_ASSERT(m_errors.empty());
+  // Nothing is written after this, even by a thread that had already taken a block.
+  CPPUNIT_ASSERT(::ftruncate(m_files.front()->file_descriptor(), 0) == 0);
+  CPPUNIT_ASSERT(::ftruncate(m_files.front()->file_descriptor(), file_length) == 0);
 
   push_block(0, 'b');
   CPPUNIT_ASSERT(process_until([this] { return is_chunk_released(); }));
-  CPPUNIT_ASSERT(file_contents()[0] == 'b');
+
+  auto contents = file_contents();
+
+  CPPUNIT_ASSERT(contents[0] == 'b');
+  CPPUNIT_ASSERT(contents.find_first_not_of('\0', block_length) >= file_length);
+  CPPUNIT_ASSERT(written == 0);
+  CPPUNIT_ASSERT(m_errors.empty());
 }
 
 void
@@ -252,20 +251,23 @@ test_chunk_write_queue::test_write_error_is_reported() {
   CPPUNIT_ASSERT(fd != -1 && ::dup2(fd, m_files.front()->file_descriptor()) != -1);
   ::close(fd);
 
+  int written = 0;
+
   push_block(0, 'a');
   push_block(block_length, 'b');
+  m_write_queue->call_when_written(m_handle.object(), [&] { written++; });
 
-  // The hash of the chunk may arrive before the error is reported.
-  m_write_queue->wait_until_written(m_handle.object());
+  CPPUNIT_ASSERT(process_until([this] { return !m_errors.empty(); }));
 
-  CPPUNIT_ASSERT(m_errors.empty());
-  CPPUNIT_ASSERT(m_write_queue->has_error(m_chunk_list.get()));
-
-  CPPUNIT_ASSERT(process_until([this] { return is_chunk_released(); }));
-
-  CPPUNIT_ASSERT(!m_write_queue->has_error(m_chunk_list.get()));
-  CPPUNIT_ASSERT(!m_errors.empty());
   CPPUNIT_ASSERT(m_errors.front() == "Could not write a block: " + std::string(std::strerror(EBADF)));
+  CPPUNIT_ASSERT(is_chunk_released());
+  CPPUNIT_ASSERT(m_write_queue->bytes() == 0);
+
+  // The rest of the blocks was dropped, so there is only one error and nothing to hash.
+  m_main_thread->test_process_events_without_cached_time();
+
+  CPPUNIT_ASSERT(m_errors.size() == 1);
+  CPPUNIT_ASSERT(written == 0);
 }
 
 void
