@@ -2,7 +2,6 @@
 
 #include "test_chunk_write_queue.h"
 
-#include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
 #include <sys/mman.h>
