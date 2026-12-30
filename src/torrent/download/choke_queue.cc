@@ -426,10 +426,12 @@ choke_queue::set_queued(PeerConnectionBase* pc, choke_status* base) {
   base->entry()->connection_queued(pc);
   modify_currently_queued(1);
 
+  // A peer can send UNCHOKE, CHOKE, UNCHOKE at startup. Only a local
+  // decision to take a slot back should delay its return.
   if (!is_full() &&
       (m_flags & flag_unchoke_all_new || m_slotCanUnchoke() > 0) &&
       should_connection_unchoke(this, pc) &&
-      base->time_last_choke() + 10s < this_thread::cached_time()) {
+      (base->released_by_peer() || base->time_last_choke() + 10s < this_thread::cached_time())) {
     m_slotConnection(pc, false);
     m_slotUnchoke(1);
   }
