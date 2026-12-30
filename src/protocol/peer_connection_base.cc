@@ -710,7 +710,7 @@ bool
 PeerConnectionBase::down_hashes() {
   auto*        buffer = m_down.protocol->buffer();
   char*        hashes = m_hashes.front().data();
-  const size_t size   = m_hashes.size() * sizeof(Sha256Digest);
+  const size_t size   = m_hashes.size() * sizeof(sha256_hash);
 
   auto buffered = std::min<size_t>(size - m_hashes_position, buffer->remaining());
 
@@ -940,7 +940,7 @@ PeerConnectionBase::read_hashes(uint32_t length) {
 
   auto size = download::LayerRequests::answer_size(m_hashes_request);
 
-  if (length != 1 + ProtocolBase::sizeof_hash_request_body + size * sizeof(Sha256Digest))
+  if (length != 1 + ProtocolBase::sizeof_hash_request_body + size * sizeof(sha256_hash))
     throw communication_error("Received a hashes message with an invalid length.");
 
   m_hashes.resize(size);
@@ -1083,8 +1083,8 @@ PeerConnectionBase::write_prepare_extension(int type, const DataBuffer& message)
 }
 
 void
-PeerConnectionBase::write_prepare_hashes(const HashRequest& request, const std::vector<Sha256Digest>& hashes) {
-  const size_t length = hashes.size() * sizeof(Sha256Digest);
+PeerConnectionBase::write_prepare_hashes(const HashRequest& request, const std::vector<sha256_hash>& hashes) {
+  const size_t length = hashes.size() * sizeof(sha256_hash);
   auto*        buffer = new char[length];
 
   std::memcpy(buffer, hashes.data(), length);

@@ -146,7 +146,7 @@ HashChecker::check_chunk(ChunkHandle handle, bool hashing) {
 bool
 HashChecker::is_matching(uint32_t index, const char* hash) const {
   if (m_piece_layers == nullptr) {
-    size_t size = m_sha256 ? sizeof(Sha256Digest) : HashString::size_data;
+    size_t size = m_sha256 ? sizeof(sha256_hash) : HashString::size_data;
 
     return std::memcmp(hash, m_hashes.data() + size * index, size) == 0;
   }

@@ -132,7 +132,7 @@ protected:
 
   void                write_prepare_piece();
   void                write_prepare_extension(int type, const DataBuffer& message);
-  void                write_prepare_hashes(const HashRequest& request, const std::vector<Sha256Digest>& hashes);
+  void                write_prepare_hashes(const HashRequest& request, const std::vector<sha256_hash>& hashes);
   void                write_prepare_message(const DataBuffer& message);
 
   bool                down_chunk_start(const Piece& p);
@@ -186,7 +186,7 @@ protected:
   std::vector<HashRequest>  m_sent_hash_requests;
   std::chrono::microseconds m_time_hash_reject{};
   HashRequest               m_hashes_request;
-  std::vector<Sha256Digest> m_hashes;
+  std::vector<sha256_hash> m_hashes;
   size_t                    m_hashes_position{};
 
   std::unique_ptr<EncryptBuffer> m_encrypt_buffer;

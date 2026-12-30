@@ -17,7 +17,7 @@ using namespace std::chrono_literals;
 using torrent::Bitfield;
 using torrent::download::LayerRequests;
 using torrent::download::PieceLayers;
-using torrent::Sha256Digest;
+using torrent::sha256_hash;
 
 namespace {
 
@@ -27,13 +27,13 @@ constexpr uint32_t chunk_height = 1;
 // A file where every chunk has another hash, on a peer with its layer and on one without.
 struct test_file {
   std::string  layer;
-  Sha256Digest root;
+  sha256_hash root;
 
   explicit test_file(uint32_t size_chunks) {
     torrent::MerkleRoot tree(chunk_height);
 
     for (uint32_t i = 0; i < size_chunks; i++) {
-      Sha256Digest hash{};
+      sha256_hash hash{};
       std::memcpy(hash.data(), &i, sizeof(i));
 
       tree.insert(hash);
@@ -43,7 +43,7 @@ struct test_file {
     root = tree.root(torrent::merkle_height(size_chunks));
   }
 
-  uint32_t size_chunks() const { return layer.size() / sizeof(Sha256Digest); }
+  uint32_t size_chunks() const { return layer.size() / sizeof(sha256_hash); }
 
   void insert(PieceLayers& piece_layers, uint32_t first_chunk) const {
     piece_layers.insert(root, first_chunk, uint64_t{size_chunks()} * chunk_size);
@@ -95,7 +95,7 @@ test_layer_requests::test_all_received() {
     CPPUNIT_ASSERT(leech.is_complete());
 
     for (uint32_t i = 0; i < size_chunks; i++)
-      CPPUNIT_ASSERT(std::memcmp(leech.chunk_hash(i), file.layer.data() + i * sizeof(Sha256Digest), sizeof(Sha256Digest)) == 0);
+      CPPUNIT_ASSERT(std::memcmp(leech.chunk_hash(i), file.layer.data() + i * sizeof(sha256_hash), sizeof(sha256_hash)) == 0);
   }
 }
 

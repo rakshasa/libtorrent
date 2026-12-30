@@ -12,7 +12,7 @@ struct HashRequest {
   static constexpr uint32_t max_length = 512;
 
   // The merkle root of the file.
-  Sha256Digest        root{};
+  sha256_hash         root{};
 
   // Asks for 'length' nodes from 'index' in the layer that is 'base_layer' layers above the 16 KiB blocks, and for the
   // siblings that connect them to the layer 'proof_layers' above it.

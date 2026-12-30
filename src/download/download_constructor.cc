@@ -73,9 +73,9 @@ is_v2_only(const Object& info) {
 }
 
 struct file_tree_entry {
-  Path         path;
-  uint64_t     length;
-  Sha256Digest pieces_root;
+  Path        path;
+  uint64_t    length;
+  sha256_hash pieces_root;
 };
 
 file_tree_entry
@@ -213,7 +213,7 @@ DownloadConstructor::parse_info(const Object& b) {
     // The hash of the metadata, which is SHA-256 when it is from a BEP 52 magnet link.
     const auto& hash = b.get_key_string("pieces");
 
-    if (hash.size() != HashString::size_data && hash.size() != sizeof(Sha256Digest))
+    if (hash.size() != HashString::size_data && hash.size() != sizeof(sha256_hash))
       throw input_error("Meta-download has invalid piece data.");
 
     if (m_download->info()->name_sanitized() != utils::transform_to_hex_str(hash.substr(0, HashString::size_data)) + ".meta")
@@ -562,7 +562,7 @@ parse_base32_sha1(const char* pos, const char* end, HashString& hash) {
 // The only multihash used by BEP 52 is SHA-256, with the id 0x12 and the length 0x20. Returns an empty string for others.
 static std::string
 parse_multihash(const std::string& str) {
-  std::string hash(sizeof(Sha256Digest), '\0');
+  std::string hash(sizeof(sha256_hash), '\0');
 
   if (!str.starts_with("1220") || str.size() != 4 + 2 * hash.size() ||
       utils::transform_from_hex(str.begin() + 4, str.end(), hash) != hash.end())

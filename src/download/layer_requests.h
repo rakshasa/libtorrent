@@ -37,7 +37,7 @@ public:
   std::optional<HashRequest> next(const Bitfield& chunks);
 
   // Throws a communication error if the hashes don't lead to the root of the file.
-  void                received(const HashRequest& request, const std::vector<Sha256Digest>& hashes);
+  void                received(const HashRequest& request, const std::vector<sha256_hash>& hashes);
 
   // The peer won't answer, so others can be asked at once.
   void                cancel(const HashRequest& request);
@@ -66,7 +66,7 @@ private:
   slot_layer_done     m_slot_layer_done;
 
   std::vector<Run>              m_runs;
-  std::map<Sha256Digest, Layer> m_layers;
+  std::map<sha256_hash, Layer> m_layers;
 };
 
 inline bool LayerRequests::empty() const { return m_runs.empty(); }
