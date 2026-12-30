@@ -34,7 +34,7 @@ public:
   system::ThreadPool* chunk_read_pool();
 
   // Used by the main thread only.
-  ChunkWriteQueue*   chunk_write_queue();
+  ChunkWriteQueue*    chunk_write_queue();
 
 private:
   ThreadDisk() = default;
