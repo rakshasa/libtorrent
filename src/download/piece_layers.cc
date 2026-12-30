@@ -87,7 +87,7 @@ PieceLayers::hashes(const HashRequest& request) const {
 
   const auto& file = m_files[itr->second];
 
-  if (file.size_chunks == 1 || request.base_layer != file.chunk_height)
+  if (!file.has_layer() || file.size_chunks == 1 || request.base_layer != file.chunk_height)
     return {};
 
   uint32_t height = file.layers.size() - 1;
