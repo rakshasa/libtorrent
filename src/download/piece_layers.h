@@ -14,11 +14,8 @@ struct HashRequest;
 
 namespace download {
 
-// The hashes of a BEP 52 torrent.
-//
-// Each file has the root of its own merkle tree, and a piece layer with the hash of each of its
-// chunks. A file that fits in one chunk has no layer, as the root is also the hash of the chunk.
-
+// The hashes of a BEP 52 torrent. Each file has the root of its own merkle tree, and a piece layer with the hash of each of
+// its chunks. A file that fits in one chunk has no layer, as the root is also the hash of the chunk.
 class PieceLayers {
 public:
   struct File {
@@ -48,7 +45,7 @@ public:
 
   auto                chunk_height(uint32_t index) const;
 
-  // The 32 byte hash of the chunk, or nullptr if the layer of its file is missing.
+  // The 32 byte hash of the chunk. Its file must have a layer.
   const char*         chunk_hash(uint32_t index) const;
 
   // The requested nodes followed by their proof, or empty if the request can't be answered. Only the piece layer is kept,

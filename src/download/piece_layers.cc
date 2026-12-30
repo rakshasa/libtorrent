@@ -75,9 +75,6 @@ const char*
 PieceLayers::chunk_hash(uint32_t index) const {
   const auto& file = find(index);
 
-  if (!file.has_layer())
-    return nullptr;
-
   return file.layers.front()[index - file.first_chunk].data();
 }
 
@@ -90,7 +87,7 @@ PieceLayers::hashes(const HashRequest& request) const {
 
   const auto& file = m_files[itr->second];
 
-  if (!file.has_layer() || file.size_chunks == 1 || request.base_layer != file.chunk_height)
+  if (file.size_chunks == 1 || request.base_layer != file.chunk_height)
     return {};
 
   uint32_t height = file.layers.size() - 1;
