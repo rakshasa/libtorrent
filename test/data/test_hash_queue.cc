@@ -51,8 +51,10 @@ test_hash_queue::test_hash_view() {
   using torrent::hash_view;
 
   auto        sha1   = torrent::sha1_hash::new_zero();
+  auto        other  = torrent::sha1_hash::new_zero();
   std::string sha256(32, '\0');
   sha256.back() = 'x';
+  other[19]     = 'x';
 
   auto short_hash = std::string_view(sha256).substr(0, 19);
   auto long_hash  = hash_view::from_view_or_throw(sha256);
@@ -62,13 +64,18 @@ test_hash_queue::test_hash_view() {
   CPPUNIT_ASSERT(digest == hash_view::from_data_no_check(sha1.data(), sha1.size()));
   CPPUNIT_ASSERT(!(digest == hash_view()));
   CPPUNIT_ASSERT(!(digest == long_hash));
+  CPPUNIT_ASSERT(digest == sha1);
+  CPPUNIT_ASSERT(sha1 == digest);
+  CPPUNIT_ASSERT(digest != other);
+  CPPUNIT_ASSERT(hash_view() != sha1);
+  CPPUNIT_ASSERT(long_hash != sha1);
   CPPUNIT_ASSERT(!hash_view().is_sha1());
   CPPUNIT_ASSERT_THROW(hash_view().cast_to_sha1_or_throw(), torrent::input_error);
   CPPUNIT_ASSERT(hash_view(sha1).view() == sha1.str());
   CPPUNIT_ASSERT(digest.is_sha1_or_throw());
   CPPUNIT_ASSERT(digest.cast_to_sha1_or_throw() == &sha1);
   CPPUNIT_ASSERT(hash_view::from_view_no_check(digest.view()).cast_to_sha1_no_check() == &sha1);
-  CPPUNIT_ASSERT(hash_view::from_data_no_check(sha1.data(), sha1.size()).is_sha1_no_check());
+  CPPUNIT_ASSERT(hash_view::from_data_no_check(sha1.data(), sha1.size()).is_sha1());
   CPPUNIT_ASSERT(long_hash.view().data() == sha256.data());
   CPPUNIT_ASSERT(!long_hash.is_sha1());
   CPPUNIT_ASSERT_THROW(long_hash.cast_to_sha1_or_throw(), torrent::input_error);

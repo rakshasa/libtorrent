@@ -23,7 +23,6 @@ public:
 
   bool                is_sha1() const;
   bool                is_sha1_or_throw() const;
-  bool                is_sha1_no_check() const;
   const sha1_hash*    cast_to_sha1_or_throw() const;
   const sha1_hash*    cast_to_sha1_no_check() const;
 
@@ -77,7 +76,7 @@ hash_view::view() const {
 
 inline bool
 hash_view::is_sha1() const {
-  return is_sha1_no_check();
+  return m_hash.size() == sha1_hash::size_data;
 }
 
 inline bool
@@ -86,11 +85,6 @@ hash_view::is_sha1_or_throw() const {
     throw input_error("Expected a SHA-1 digest.");
 
   return true;
-}
-
-inline bool
-hash_view::is_sha1_no_check() const {
-  return m_hash.size() == sha1_hash::size_data;
 }
 
 inline const sha1_hash*
@@ -107,6 +101,11 @@ hash_view::cast_to_sha1_no_check() const {
 inline bool
 operator == (const hash_view& one, const hash_view& two) {
   return one.view() == two.view();
+}
+
+inline bool
+operator == (const hash_view& one, const sha1_hash& two) {
+  return one.is_sha1() && *one.cast_to_sha1_no_check() == two;
 }
 
 } // namespace torrent

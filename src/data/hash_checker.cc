@@ -2,8 +2,6 @@
 
 #include "hash_checker.h"
 
-#include <string_view>
-
 #include "data/chunk_list.h"
 #include "data/hash_queue.h"
 #include "download/download_context.h"
@@ -138,13 +136,13 @@ HashChecker::receive_hash_done(ChunkHandle handle, hash_view hash) {
   if (!handle.is_valid())
     throw internal_error("HashChecker::receive_hash_done() called on an invalid chunk.");
 
-  bool matches = hash == hash_view::from_data_no_check(m_hashes.data() + sha1_hash::size_data * handle.index(), sha1_hash::size_data);
+  const sha1_hash* expected = sha1_hash::cast_from_data_no_check(m_hashes.data() + sha1_hash::size_data * handle.index());
 
   if (is_checking()) {
     if (hash.empty()) {
       receive_chunk_cleared(handle.index());
     } else {
-      if (matches)
+      if (hash == *expected)
         m_slot_chunk_completed(handle.index());
 
       receive_chunkdone(handle.index());
@@ -158,7 +156,7 @@ HashChecker::receive_hash_done(ChunkHandle handle, hash_view hash) {
     if (!is_checked())
       throw internal_error("HashChecker::receive_hash_done() was not expecting a hash.");
 
-    m_slot_hash_done(handle, matches);
+    m_slot_hash_done(handle, hash == *expected);
   }
 
   auto* data = m_chunk_list->data();
