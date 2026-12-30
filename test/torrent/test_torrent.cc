@@ -1638,7 +1638,7 @@ test_torrent::test_v2_download_missing_layer() {
   send(answer.substr(100));
   connection.event_read();
   CPPUNIT_ASSERT(download.ptr()->piece_layers()->is_complete());
-  CPPUNIT_ASSERT(protocol->layer_requests()->empty());
+  CPPUNIT_ASSERT(protocol->context()->layer_requests->empty());
   CPPUNIT_ASSERT_EQUAL(uint32_t{4}, untouched->size_set());
 
   // The layer is a part of the resume data.
@@ -1716,7 +1716,7 @@ test_torrent::test_hybrid_download() {
       }));
 
     CPPUNIT_ASSERT(download.file_list()->is_done());
-    CPPUNIT_ASSERT(protocol->layer_requests() == nullptr);
+    CPPUNIT_ASSERT(protocol->context()->layer_requests == nullptr);
   }
 }
 

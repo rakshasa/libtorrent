@@ -15,6 +15,7 @@ class test_download_slot_rotation : public TestFixtureWithMainThread {
   CPPUNIT_TEST(test_unlimited_is_left_alone);
   CPPUNIT_TEST(test_nothing_waiting);
   CPPUNIT_TEST(test_balance_does_not_rotate);
+  CPPUNIT_TEST(test_remote_unchoke_after_choke);
   CPPUNIT_TEST(test_interest_restored_after_remote_choke);
   CPPUNIT_TEST(test_interest_not_restored_when_done);
   CPPUNIT_TEST(test_interest_kept_after_rotation);
@@ -37,6 +38,7 @@ public:
   void test_unlimited_is_left_alone();
   void test_nothing_waiting();
   void test_balance_does_not_rotate();
+  void test_remote_unchoke_after_choke();
   void test_interest_restored_after_remote_choke();
   void test_interest_not_restored_when_done();
   void test_interest_kept_after_rotation();

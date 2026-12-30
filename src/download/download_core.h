@@ -11,6 +11,8 @@
 
 namespace torrent::download {
 
+class LayerRequests;
+
 class DownloadCore {
 public:
   DownloadCore();
@@ -59,11 +61,14 @@ private:
   DownloadCore(const DownloadCore&) = delete;
   DownloadCore& operator=(const DownloadCore&) = delete;
 
+  void                request_missing_layers();
+
   DownloadContext                   m_context;
 
   FileList                          m_file_list;
   ChunkList                         m_chunk_list;
   std::unique_ptr<PieceLayers>      m_piece_layers;
+  std::unique_ptr<LayerRequests>    m_layer_requests;
 
   std::unique_ptr<DownloadProtocol> m_protocol;
   std::unique_ptr<Object>           m_bencode;

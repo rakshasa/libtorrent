@@ -66,8 +66,6 @@ private:
   void                queue(bool quick);
   void                queue_checked();
 
-  bool                is_matching(uint32_t index, const char* hash) const;
-
   unsigned int        m_position{0};
   int                 m_outstanding{-1};
   Ranges              m_ranges;
@@ -79,9 +77,9 @@ private:
   HashQueue*          m_hash_queue;
 
   // The SHA-1 hashes of the chunks, or the merkle trees of a BEP 52 torrent.
-  const std::string&  m_hashes;
+  const std::string&           m_hashes;
   const download::PieceLayers* m_piece_layers;
-  bool                m_sha256{false};
+  bool                         m_sha256{};
 
   hash_done_type         m_slot_hash_done;
   index_type             m_slot_chunk_completed;

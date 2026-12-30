@@ -106,7 +106,7 @@ protected:
   static constexpr size_t   max_sent_hash_requests = 2;
 
   // A peer that rejects a hash request might only have a part of the layers so far.
-  static constexpr std::chrono::seconds hash_reject_delay{60};
+  static constexpr std::chrono::seconds hash_reject_delay = 60s;
 
   auto&               down_mutable();
 
@@ -186,7 +186,7 @@ protected:
   std::vector<HashRequest>  m_sent_hash_requests;
   std::chrono::microseconds m_time_hash_reject{};
   HashRequest               m_hashes_request;
-  std::vector<sha256_hash> m_hashes;
+  std::vector<sha256_hash>  m_hashes;
   size_t                    m_hashes_position{};
 
   std::unique_ptr<EncryptBuffer> m_encrypt_buffer;

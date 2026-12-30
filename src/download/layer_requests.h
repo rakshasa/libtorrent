@@ -11,6 +11,7 @@
 
 #include "download/piece_layers.h"
 #include "protocol/hash_request.h"
+#include "torrent/system/common.h"
 
 namespace torrent {
 
@@ -18,16 +19,14 @@ class Bitfield;
 
 namespace download {
 
-// Gets the missing piece layers of a BEP 52 torrent from its peers, as a magnet link only leads to the info dictionary.
-//
-// The layers are requested in runs of up to 512 hashes, each with a proof up to the root of the file, so every answer is
-// verified by itself.
+// Gets the missing piece layers of a BEP 52 torrent from its peers, as a magnet link only leads to the info dictionary. A layer
+// is requested in runs of up to 512 hashes. Each run has a proof up to the root of the file, so it is verified by itself.
 class LayerRequests {
 public:
   using slot_layer_done = std::function<void(const PieceLayers::File&)>;
 
   // Another peer is asked when there is no answer within this time.
-  static constexpr std::chrono::seconds request_timeout{30};
+  static constexpr std::chrono::seconds request_timeout = 30s;
 
   LayerRequests(PieceLayers* piece_layers, slot_layer_done slot);
 
@@ -65,7 +64,7 @@ private:
   PieceLayers*        m_piece_layers;
   slot_layer_done     m_slot_layer_done;
 
-  std::vector<Run>              m_runs;
+  std::vector<Run>             m_runs;
   std::map<sha256_hash, Layer> m_layers;
 };
 

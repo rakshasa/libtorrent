@@ -182,7 +182,7 @@ resume_load_progress(download::Download download, const Object& object) {
 void
 resume_save_progress(download::Download download, Object& object) {
   // The torrent does not have the layers that were received from peers.
-  if (download.main()->layer_requests() != nullptr)
+  if (download.ptr()->context()->layer_requests != nullptr)
     download.ptr()->piece_layers()->save(object.insert_key("piece layers", Object::create_map()));
 
   // We don't remove the old hash data since it might still be valid,

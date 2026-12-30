@@ -322,7 +322,7 @@ DownloadProtocol::receive_initial_hash(data::HashChecker* hash_checker, HashQueu
       throw internal_error("DownloadProtocol::receive_initial_hash() found a chunk in the HashQueue.");
 
     chunk_selector()->initialize(chunk_statistics());
-    request_missing_layers();
+    hold_chunks_without_layer();
     receive_update_priorities(files);
   }
 
@@ -423,35 +423,24 @@ DownloadProtocol::receive_update_priorities(FileList& files) {
 
 // The chunks of a file can't be verified without its piece layer, so they are kept from the chunk selector until then.
 void
-DownloadProtocol::request_missing_layers() {
-  m_layer_requests = nullptr;
-
-  auto* layers = m_context->piece_layers;
-
-  if (layers == nullptr || info()->is_hybrid() || layers->is_complete())
+DownloadProtocol::hold_chunks_without_layer() {
+  if (m_context->layer_requests == nullptr)
     return;
 
-  const auto* untouched = m_data->untouched_bitfield();
-
-  for (const auto& file : layers->files()) {
+  for (const auto& file : m_context->piece_layers->files()) {
     if (file.has_layer())
       continue;
 
     for (uint32_t i = file.first_chunk; i < file.first_chunk + file.size_chunks; i++) {
-      if (untouched->get(i))
+      if (m_data->untouched_bitfield()->get(i))
         chunk_selector()->using_index(i);
     }
   }
-
-  m_layer_requests = std::make_unique<download::LayerRequests>(layers, [this](const auto& file) {
-      receive_piece_layer(file.first_chunk, file.first_chunk + file.size_chunks);
-    });
 }
 
-// The connections take the requests that are not waiting for an answer from another peer.
 void
 DownloadProtocol::send_layer_requests() {
-  if (m_layer_requests == nullptr || m_layer_requests->empty())
+  if (m_context->layer_requests == nullptr || m_context->layer_requests->empty())
     return;
 
   for (const auto& peer : *connection_list())
