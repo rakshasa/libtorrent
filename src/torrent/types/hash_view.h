@@ -104,6 +104,11 @@ hash_view::cast_to_sha1_no_check() const {
   return sha1_hash::cast_from_view_no_check(m_hash);
 }
 
+inline bool
+operator == (const hash_view& one, const hash_view& two) {
+  return one.view() == two.view();
+}
+
 } // namespace torrent
 
 #endif
