@@ -12,10 +12,9 @@
 #include <unistd.h>
 #include <vector>
 
-#include "data/chunk.h"
+#include "data/memory_chunk.h"
 #include "net/throttle_list.h"
 #include "protocol/peer_connection_base.h"
-#include "protocol/peer_write_thread.h"
 #include "protocol/peer_writer.h"
 #include "test/helpers/test_utils.h"
 #include "torrent/runtime/socket_manager.h"

@@ -10,11 +10,11 @@
 #include <vector>
 #include <sys/uio.h>
 
-#include "data/chunk.h"
 #include "data/chunk_handle.h"
+#include "data/memory_chunk.h"
 #include "protocol/encryption_info.h"
 #include "torrent/data/piece.h"
-#include "torrent/system/callbacks.h"
+#include "torrent/system/common.h"
 #include "torrent/system/event.h"
 
 namespace torrent {

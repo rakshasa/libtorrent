@@ -6,9 +6,8 @@
 #include <vector>
 
 #include "protocol/encryption_info.h"
+#include "protocol/peer_write_thread.h"
 #include "test/helpers/test_main_thread.h"
-
-namespace torrent { class PeerWriteThread; }
 
 class TestPeerWriter : public TestFixtureWithMainThread {
   CPPUNIT_TEST_SUITE(TestPeerWriter);

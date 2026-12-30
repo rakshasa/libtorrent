@@ -10,6 +10,7 @@
 #include "torrent/exceptions.h"
 #include "torrent/net/fd.h"
 #include "torrent/runtime/socket_manager.h"
+#include "torrent/system/callbacks.h"
 #include "torrent/system/poll.h"
 
 namespace torrent {
