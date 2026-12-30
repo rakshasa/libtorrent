@@ -15,11 +15,8 @@ class Object;
 
 namespace download {
 
-// The hashes of a BEP 52 torrent.
-//
-// Each file has the root of its own merkle tree, and a piece layer with the hash of each of its
-// chunks. A file that fits in one chunk has no layer, as the root is also the hash of the chunk.
-
+// The hashes of a BEP 52 torrent. Each file has the root of its own merkle tree, and a piece layer with the hash of each of
+// its chunks. A file that fits in one chunk has no layer, as the root is also the hash of the chunk.
 class PieceLayers {
 public:
   struct File {
