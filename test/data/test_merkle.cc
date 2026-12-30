@@ -27,7 +27,7 @@ create_data(uint32_t size) {
   return data;
 }
 
-torrent::Sha256Digest
+torrent::sha256_hash
 hash_data(const char* data, uint32_t length, uint32_t height) {
   torrent::MerkleHash hash(height);
 
@@ -111,7 +111,7 @@ test_merkle::test_too_many_nodes() {
   torrent::MerkleRoot root;
 
   for (int i = 0; i < 5; i++)
-    root.insert(torrent::Sha256Digest{});
+    root.insert(torrent::sha256_hash{});
 
   CPPUNIT_ASSERT_THROW(root.root(2), torrent::internal_error);
   CPPUNIT_ASSERT_THROW(root.root(torrent::merkle_max_layers), torrent::internal_error);

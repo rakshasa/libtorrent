@@ -126,7 +126,7 @@ protected:
 
   void                write_prepare_piece();
   void                write_prepare_extension(int type, const DataBuffer& message);
-  void                write_prepare_hashes(const HashRequest& request, const std::vector<Sha256Digest>& hashes);
+  void                write_prepare_hashes(const HashRequest& request, const std::vector<sha256_hash>& hashes);
   void                write_prepare_message(const DataBuffer& message);
 
   bool                down_chunk_start(const Piece& p);

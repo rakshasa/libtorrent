@@ -24,16 +24,16 @@ public:
   struct File {
     auto                has_layer() const;
 
-    Sha256Digest        root;
+    sha256_hash         root;
     uint32_t            first_chunk;
     uint32_t            size_chunks;
     uint32_t            chunk_height; // The height of the merkle tree of each chunk.
 
     // The nodes from the piece layer to the root, without padding.
-    std::vector<std::vector<Sha256Digest>> layers;
+    std::vector<std::vector<sha256_hash>> layers;
 
     // The 'layer' is counted from the piece layer.
-    const Sha256Digest& node(uint32_t layer, uint64_t index) const;
+    const sha256_hash& node(uint32_t layer, uint64_t index) const;
   };
 
   explicit PieceLayers(uint32_t chunk_size);
@@ -41,7 +41,7 @@ public:
   auto&               files() const;
 
   // Files must be inserted in the order of their chunks, without the empty ones.
-  void                insert(const Sha256Digest& root, uint32_t first_chunk, uint64_t size_bytes);
+  void                insert(const sha256_hash& root, uint32_t first_chunk, uint64_t size_bytes);
 
   // Returns false if the hashes do not belong to the root of the file.
   bool                set_layer(size_t file_index, const std::string& layer);
@@ -53,7 +53,7 @@ public:
 
   // The requested nodes followed by their proof, or empty if the request can't be answered. Only the piece layer is kept,
   // so there is no answer for the blocks inside a chunk.
-  std::vector<Sha256Digest> hashes(const HashRequest& request) const;
+  std::vector<sha256_hash> hashes(const HashRequest& request) const;
 
 private:
   PieceLayers(const PieceLayers&) = delete;
@@ -65,7 +65,7 @@ private:
   std::vector<File>   m_files;
 
   // Files with the same root have the same content, so any of them will do.
-  std::map<Sha256Digest, size_t> m_roots;
+  std::map<sha256_hash, size_t> m_roots;
 };
 
 inline auto  PieceLayers::File::has_layer() const { return !layers.empty(); }

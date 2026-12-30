@@ -1003,8 +1003,8 @@ PeerConnectionBase::write_prepare_extension(int type, const DataBuffer& message)
 }
 
 void
-PeerConnectionBase::write_prepare_hashes(const HashRequest& request, const std::vector<Sha256Digest>& hashes) {
-  const size_t length = hashes.size() * sizeof(Sha256Digest);
+PeerConnectionBase::write_prepare_hashes(const HashRequest& request, const std::vector<sha256_hash>& hashes) {
+  const size_t length = hashes.size() * sizeof(sha256_hash);
   auto*        buffer = new char[length];
 
   std::memcpy(buffer, hashes.data(), length);

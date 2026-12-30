@@ -23,7 +23,7 @@ divide_up(uint64_t value, uint64_t divisor) {
 } // namespace
 
 void
-PieceLayers::insert(const Sha256Digest& root, uint32_t first_chunk, uint64_t size_bytes) {
+PieceLayers::insert(const sha256_hash& root, uint32_t first_chunk, uint64_t size_bytes) {
   if (size_bytes == 0)
     throw internal_error("PieceLayers::insert() received an empty file.");
 
@@ -44,10 +44,10 @@ bool
 PieceLayers::set_layer(size_t file_index, const std::string& layer) {
   auto& file = m_files.at(file_index);
 
-  if (layer.size() != file.size_chunks * sizeof(Sha256Digest))
+  if (layer.size() != file.size_chunks * sizeof(sha256_hash))
     return false;
 
-  std::vector<std::vector<Sha256Digest>> layers(1);
+  std::vector<std::vector<sha256_hash>> layers(1);
   layers.front().resize(file.size_chunks);
   std::memcpy(layers.front().data(), layer.data(), layer.size());
 
@@ -55,7 +55,7 @@ PieceLayers::set_layer(size_t file_index, const std::string& layer) {
     const auto& children = layers.back();
     const auto& padding  = merkle_padding(file.chunk_height + layers.size() - 1);
 
-    std::vector<Sha256Digest> parents;
+    std::vector<sha256_hash> parents;
     parents.reserve(divide_up(children.size(), 2));
 
     for (size_t i = 0; i < children.size(); i += 2)
@@ -81,7 +81,7 @@ PieceLayers::chunk_hash(uint32_t index) const {
   return file.layers.front()[index - file.first_chunk].data();
 }
 
-std::vector<Sha256Digest>
+std::vector<sha256_hash>
 PieceLayers::hashes(const HashRequest& request) const {
   auto itr = m_roots.find(request.root);
 
@@ -103,7 +103,7 @@ PieceLayers::hashes(const HashRequest& request) const {
       request.proof_layers >= height)
     return {};
 
-  std::vector<Sha256Digest> hashes;
+  std::vector<sha256_hash> hashes;
 
   for (uint64_t i = 0; i < request.length; i++)
     hashes.push_back(file.node(0, request.index + i));
@@ -115,7 +115,7 @@ PieceLayers::hashes(const HashRequest& request) const {
   return hashes;
 }
 
-const Sha256Digest&
+const sha256_hash&
 PieceLayers::File::node(uint32_t layer, uint64_t index) const {
   const auto& nodes = layers.at(layer);
 
