@@ -15,8 +15,8 @@ merkle_height(uint64_t count) {
   return std::bit_width(count - 1);
 }
 
-Sha256Digest
-merkle_parent(const Sha256Digest& left, const Sha256Digest& right) {
+sha256_hash
+merkle_parent(const sha256_hash& left, const sha256_hash& right) {
   thread_local Sha256 sha256;
 
   sha256.init();
@@ -26,10 +26,10 @@ merkle_parent(const Sha256Digest& left, const Sha256Digest& right) {
   return sha256.final();
 }
 
-const Sha256Digest&
+const sha256_hash&
 merkle_padding(uint32_t layer) {
   static const auto padding = [] {
-      std::array<Sha256Digest, merkle_max_layers> layers{};
+      std::array<sha256_hash, merkle_max_layers> layers{};
 
       for (uint32_t i = 1; i < layers.size(); i++)
         layers[i] = merkle_parent(layers[i - 1], layers[i - 1]);
@@ -41,7 +41,7 @@ merkle_padding(uint32_t layer) {
 }
 
 void
-MerkleRoot::insert(Sha256Digest node) {
+MerkleRoot::insert(sha256_hash node) {
   uint32_t height{};
 
   for (; (m_size >> height) & 1; height++)
@@ -51,7 +51,7 @@ MerkleRoot::insert(Sha256Digest node) {
   m_size++;
 }
 
-Sha256Digest
+sha256_hash
 MerkleRoot::root(uint32_t height) const {
   if (height >= merkle_max_layers || m_size > (uint64_t{1} << height))
     throw internal_error("MerkleRoot::root() the tree is too small for its nodes.");
@@ -60,7 +60,7 @@ MerkleRoot::root(uint32_t height) const {
     return m_subtrees[height];
 
   // Walk up from the first missing node, which is where the padding starts.
-  Sha256Digest node = merkle_padding(m_layer);
+  sha256_hash node = merkle_padding(m_layer);
 
   for (uint32_t i = 0; i < height; i++) {
     if ((m_size >> i) & 1)
@@ -100,7 +100,7 @@ MerkleHash::update(const void* data, uint32_t length) {
   }
 }
 
-Sha256Digest
+sha256_hash
 MerkleHash::final() {
   if (m_block_position != 0) {
     m_root.insert(m_block.final());

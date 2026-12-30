@@ -72,9 +72,9 @@ is_v2_only(const Object& info) {
 }
 
 struct file_tree_entry {
-  Path         path;
-  uint64_t     length;
-  Sha256Digest pieces_root;
+  Path        path;
+  uint64_t    length;
+  sha256_hash pieces_root;
 };
 
 file_tree_entry

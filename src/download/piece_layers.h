@@ -19,7 +19,7 @@ public:
   struct File {
     auto                has_layer() const;
 
-    Sha256Digest        root;
+    sha256_hash         root;
     uint32_t            first_chunk;
     uint32_t            size_chunks;
     uint32_t            chunk_height; // The height of the merkle tree of each chunk.
@@ -32,7 +32,7 @@ public:
   auto&               files() const;
 
   // Files must be inserted in the order of their chunks, without the empty ones.
-  void                insert(const Sha256Digest& root, uint32_t first_chunk, uint64_t size_bytes);
+  void                insert(const sha256_hash& root, uint32_t first_chunk, uint64_t size_bytes);
 
   // Returns false if the hashes do not belong to the root of the file.
   bool                set_layer(size_t file_index, const std::string& layer);

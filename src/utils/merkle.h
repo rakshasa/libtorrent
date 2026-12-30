@@ -17,10 +17,10 @@ constexpr uint32_t merkle_max_layers = 50;
 // The height of the smallest tree that holds 'count' nodes in its lowest layer.
 uint32_t            merkle_height(uint64_t count);
 
-Sha256Digest        merkle_parent(const Sha256Digest& left, const Sha256Digest& right);
+sha256_hash         merkle_parent(const sha256_hash& left, const sha256_hash& right);
 
 // The value of a node at 'layer' with only padding below it.
-const Sha256Digest& merkle_padding(uint32_t layer);
+const sha256_hash&  merkle_padding(uint32_t layer);
 
 // Calculates a root from the nodes of one layer, added from left to right, without keeping the whole tree.
 class MerkleRoot {
@@ -30,17 +30,17 @@ public:
   void                clear();
   uint64_t            size() const;
 
-  void                insert(Sha256Digest node);
+  void                insert(sha256_hash node);
 
   // The root of the tree 'height' layers above the added nodes.
-  Sha256Digest        root(uint32_t height) const;
+  sha256_hash         root(uint32_t height) const;
 
 private:
   uint32_t            m_layer;
   uint64_t            m_size{};
 
   // One finished subtree for each bit set in 'm_size'.
-  std::array<Sha256Digest, merkle_max_layers> m_subtrees;
+  std::array<sha256_hash, merkle_max_layers> m_subtrees;
 };
 
 // Calculates a root from the data of a file, or of a part of it that starts at a multiple of the tree's size.
@@ -50,7 +50,7 @@ public:
 
   void                init();
   void                update(const void* data, uint32_t length);
-  Sha256Digest        final();
+  sha256_hash         final();
 
 private:
   uint32_t            m_height;

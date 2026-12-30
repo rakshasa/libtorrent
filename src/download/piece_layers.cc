@@ -13,7 +13,7 @@ namespace torrent::download {
 
 namespace {
 
-constexpr size_t digest_size = std::tuple_size_v<Sha256Digest>;
+constexpr size_t digest_size = std::tuple_size_v<sha256_hash>;
 
 constexpr uint64_t
 divide_up(uint64_t value, uint64_t divisor) {
@@ -23,7 +23,7 @@ divide_up(uint64_t value, uint64_t divisor) {
 } // namespace
 
 void
-PieceLayers::insert(const Sha256Digest& root, uint32_t first_chunk, uint64_t size_bytes) {
+PieceLayers::insert(const sha256_hash& root, uint32_t first_chunk, uint64_t size_bytes) {
   if (size_bytes == 0)
     throw internal_error("PieceLayers::insert() received an empty file.");
 
@@ -49,7 +49,7 @@ PieceLayers::set_layer(size_t file_index, const std::string& layer) {
   MerkleRoot root(file.chunk_height);
 
   for (size_t position = 0; position < layer.size(); position += digest_size) {
-    Sha256Digest hash;
+    sha256_hash hash;
     std::copy_n(layer.data() + position, digest_size, hash.data());
     root.insert(hash);
   }
