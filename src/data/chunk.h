@@ -64,7 +64,7 @@ public:
   void                preload(uint32_t position, uint32_t length, bool useAdvise);
 
   // The memory of a part of the chunk, one range for each file it lies in.
-  std::vector<data_type> memory_ranges(uint32_t position, uint32_t length);
+  std::vector<MemoryChunk> memory_ranges(uint32_t position, uint32_t length);
 
   bool                to_buffer(void* buffer, uint32_t position, uint32_t length);
   bool                from_buffer(const void* buffer, uint32_t position, uint32_t length);

@@ -20,17 +20,18 @@
 #include "protocol/handshake.h"
 #include "protocol/peer_chunks.h"
 #include "protocol/peer_connection_leech.h"
+#include "protocol/peer_write_thread.h"
 #include "protocol/peer_writer.h"
 #include "protocol/protocol_base.h"
 #include "test/helpers/network.h"
 #include "test/helpers/test_utils.h"
 #include "torrent/data/block_list.h"
+#include "torrent/data/file_list.h"
 #include "torrent/download/choke_group.h"
 #include "torrent/download/choke_queue.h"
 #include "torrent/exceptions.h"
 #include "torrent/peer/peer_info.h"
 #include "torrent/runtime/socket_manager.h"
-#include "torrent/system/thread_pool.h"
 
 CPPUNIT_TEST_SUITE_REGISTRATION(test_fast_extension);
 
@@ -94,18 +95,24 @@ allowed_fast_message(uint8_t index) {
 // FileList::initialize() is only for the classes that load a torrent.
 struct file_list_access : public torrent::FileList {
   using FileList::initialize;
+  using FileList::mutable_data;
 };
 
 // A download with twelve chunks and one file, and the socket pair its one peer is connected with.
 struct download_with_peer {
-  download_with_peer() : download(&context, &files, &chunks) {
-    (download.file_list()->*&file_list_access::initialize)(uint64_t{chunk_count} * chunk_size, chunk_size);
+  download_with_peer() : download(&context, files.mutable_data(), &chunks) {
+    (files.*&file_list_access::initialize)(uint64_t{chunk_count} * chunk_size, chunk_size);
+    context.do_is_valid_piece    = [this](const Piece& piece) { return files.is_valid_piece(piece); };
+    context.get_chunk_size       = [] { return chunk_size; };
+    context.get_chunk_index_size = [](uint32_t) { return chunk_size; };
+    context.get_size_bytes       = [] { return uint64_t{chunk_count} * chunk_size; };
     completed()->allocate();
     completed()->unset_all();
 
     download.delegator()->slot_chunk_find() = [](auto*) { return torrent::ChunkSelector::find_result{0, false}; };
     download.delegator()->slot_chunk_size() = [](uint32_t) { return chunk_size; };
     download.delegator()->slot_chunk_find_wanted() = [](uint32_t index) { return torrent::ChunkSelector::find_result{index, false}; };
+    download.delegator()->slot_memory_short() = [] { return false; };
 
     download.delegator()->transfer_list()->slot_queued()   = [](uint32_t) {};
     download.delegator()->transfer_list()->slot_canceled() = [](uint32_t) {};
@@ -149,11 +156,11 @@ struct download_with_peer {
     return length > 0 ? std::string(buffer, length) : std::string();
   }
 
-  torrent::Bitfield* completed() { return const_cast<torrent::Bitfield*>(download.file_list()->bitfield()); }
+  torrent::Bitfield* completed() { return const_cast<torrent::Bitfield*>(download.bitfield()); }
 
   torrent::ChunkManager              chunk_manager;
   torrent::download::DownloadContext context;
-  torrent::FileList                  files;
+  file_list_access                   files;
   torrent::ChunkList                 chunks;
   torrent::DownloadProtocol          download;
   torrent::choke_group               choke_group;
@@ -204,7 +211,7 @@ public:
     return std::string(reinterpret_cast<const char*>(m_writeBuffer.position()), m_writeBuffer.remaining());
   }
 
-  bool is_bitfield_written() const { return m_writePos == m_download->file_list()->bitfield()->size_bytes(); }
+  bool is_bitfield_written() const { return m_writePos == m_download->bitfield()->size_bytes(); }
 
   void read_have_message(const std::string& message) {
     m_readBuffer.write_range(message.begin(), message.end());
@@ -214,28 +221,6 @@ public:
 private:
   const std::string     m_remote_id{"-XX0001-abcdefghijkl"};
   torrent::ThrottleList m_throttle;
-};
-
-// A writer that sends nothing until the test adds it to a pool.
-class stalled_writer : public torrent::PeerWriter {
-public:
-  stalled_writer(int fd, const torrent::EncryptionInfo& encryption) : PeerWriter(::dup(fd), encryption, [] {}) {}
-  ~stalled_writer() override { close_socket(); }
-
-protected:
-  void event_removed() override {
-    torrent::this_thread::poll()->remove_and_close(this);
-    close_socket();
-  }
-
-private:
-  void close_socket() {
-    if (!is_open())
-      return;
-
-    ::close(file_descriptor());
-    reset_file_descriptor();
-  }
 };
 
 class leech_connection : public torrent::PeerConnection<torrent::download::Download::CONNECTION_LEECH> {
@@ -300,10 +285,12 @@ public:
     m_down.mark_interested();
   }
 
-  // The blocks were handed over, and none of them has been started.
-  std::shared_ptr<stalled_writer> start_writer(std::initializer_list<Piece> pieces) {
-    auto                       writer = std::make_shared<stalled_writer>(file_descriptor(), m_encryption);
+  // The writer has a descriptor of its own, as the connection here is never cleaned up.
+  std::shared_ptr<torrent::PeerWriter> start_writer(torrent::PeerWriteThread* thread, std::initializer_list<Piece> pieces) {
+    auto                       writer = std::make_shared<torrent::PeerWriter>(thread, ::dup(file_descriptor()), m_encryption, [] {});
     torrent::PeerWriter::Input input;
+
+    torrent::runtime::socket_manager()->register_event_or_throw(writer.get(), torrent::runtime::category_generic, [] {});
 
     for (const auto& piece : pieces) {
       input.blocks.emplace_back();
@@ -651,10 +638,15 @@ test_fast_extension::test_blocks_of_writer_are_rejected() {
   const Piece second(3, block_size, block_size);
   const Piece queued(4, 0, block_size);
 
+  torrent::runtime::socket_manager()->set_max_size_and_adjust(1024);
+
   rig.start_chunk_list();
   connection.start_unchoked();
 
-  auto writer = connection.start_writer({first, second});
+  // Nothing is sent before the thread is started.
+  torrent::PeerWriteThread thread;
+
+  auto writer = connection.start_writer(&thread, {first, second});
 
   // Answered by the block the writer has.
   connection.read_request_piece(first);
@@ -677,15 +669,14 @@ test_fast_extension::test_blocks_of_writer_are_rejected() {
   auto expected = choke + rejects + unchoke;
   auto received = std::string();
 
-  torrent::runtime::socket_manager()->set_max_size_and_adjust(1024);
-
-  torrent::system::ThreadPool pool("test-write", 1);
-  CPPUNIT_ASSERT(pool.add_event(writer));
+  thread.init_thread();
+  thread.start_thread();
 
   auto is_received = wait_for_true([&] { received += rig.peer_receives(); return received.size() >= expected.size(); });
 
-  pool.remove_event(writer);
-  pool.stop_threads();
+  writer->stop();
+  writer->remove();
+  thread.stop_thread_wait();
 
   CPPUNIT_ASSERT(is_received);
   CPPUNIT_ASSERT(received == expected);

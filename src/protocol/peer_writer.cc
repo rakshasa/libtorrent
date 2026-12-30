@@ -6,6 +6,7 @@
 #include <cerrno>
 #include <sys/socket.h>
 
+#include "protocol/peer_write_thread.h"
 #include "torrent/exceptions.h"
 #include "torrent/net/fd.h"
 #include "torrent/runtime/socket_manager.h"
@@ -13,41 +14,44 @@
 
 namespace torrent {
 
-PeerWriter::PeerWriter(int fd, const EncryptionInfo& encryption, slot_void slot_reported)
-  : m_slot_reported(std::move(slot_reported)),
+PeerWriter::PeerWriter(PeerWriteThread* thread, int fd, const EncryptionInfo& encryption, std::function<void()> slot_report)
+  : m_thread(thread),
+    m_slot_report(std::move(slot_report)),
+    m_callback_report(system::make_callback_id()),
     m_encryption(encryption) {
 
   set_file_descriptor(fd);
   m_iovecs.reserve(max_iovec_count);
+
+  m_thread->add_writer();
 }
 
 PeerWriter::~PeerWriter() = default;
 
-bool
+void
 PeerWriter::add_input(Input&& input) {
-  auto lock = std::scoped_lock(m_mutex);
+  {
+    auto lock = std::scoped_lock(m_mutex);
 
-  if (m_state == STATE_STOPPED)
-    throw internal_error("PeerWriter::add_input() called after the writer was stopped.");
+    if (m_state == STATE_STOPPED)
+      throw internal_error("PeerWriter::add_input() called after the writer was stopped.");
 
-  for (const auto& block : input.blocks)
-    m_block_bytes += block.piece.length();
+    for (const auto& block : input.blocks)
+      m_block_bytes += block.piece.length();
 
-  m_message_bytes += input.messages.size();
-  m_quota         += input.quota;
+    m_message_bytes += input.messages.size();
+    m_quota         += input.quota;
 
-  if (m_messages.empty())
-    m_messages.swap(input.messages);
-  else
     m_messages.insert(m_messages.end(), input.messages.begin(), input.messages.end());
+    m_blocks.splice(m_blocks.end(), input.blocks);
 
-  m_blocks.splice(m_blocks.end(), input.blocks);
+    if (m_state != STATE_IDLE)
+      return;
 
-  if (m_state != STATE_IDLE)
-    return false;
+    m_state = STATE_ACTIVE;
+  }
 
-  m_state = STATE_ACTIVE;
-  return true;
+  m_thread->callback([thread = m_thread, writer = shared_from_this()] { thread->add_ready(writer); });
 }
 
 PeerWriter::Report
@@ -112,6 +116,8 @@ PeerWriter::is_returning_blocks() {
 
 void
 PeerWriter::stop() {
+  m_slot_report = nullptr;
+
   auto lock = std::unique_lock(m_mutex);
 
   m_state = STATE_STOPPED;
@@ -122,35 +128,9 @@ PeerWriter::stop() {
 }
 
 void
-PeerWriter::event_woken() {
-  if (!is_polling()) {
-    auto lock = std::unique_lock(m_mutex);
-
-    if (m_state == STATE_FAILED)
-      return;
-
-    lock.unlock();
-
-    this_thread::poll()->open(this);
-    this_thread::poll()->insert_write_edge(this);
-  }
-
-  write_queued();
-}
-
-void
-PeerWriter::event_removed() {
-  runtime::socket_manager()->close_event_or_throw(this, [this] {
-      if (is_polling())
-        this_thread::poll()->remove_and_close(this);
-
-      fd_close_and_clear(file_descriptor_ref());
-    });
-}
-
-void
-PeerWriter::event_reported() {
-  m_slot_reported();
+PeerWriter::remove() {
+  m_thread->remove_writer();
+  m_thread->callback([writer = shared_from_this()] { writer->close_socket(); });
 }
 
 void
@@ -182,13 +162,19 @@ PeerWriter::event_error() {
     }
   }
 
-  leave_poll();
+  this_thread::poll()->remove_and_close(this);
   report();
 }
 
+// The poll must be done with the socket before it is closed, or the number might be reused.
 void
-PeerWriter::leave_poll() {
-  this_thread::poll()->remove_and_close(this);
+PeerWriter::close_socket() {
+  runtime::socket_manager()->close_event_or_throw(this, [this] {
+      if (is_polling())
+        this_thread::poll()->remove_and_close(this);
+
+      fd_close_and_clear(file_descriptor_ref());
+    });
 }
 
 void
@@ -200,6 +186,11 @@ PeerWriter::write_queued() {
   if (m_state == STATE_FAILED || m_state == STATE_STOPPED)
     return;
 
+  if (!is_polling()) {
+    this_thread::poll()->open(this);
+    this_thread::poll()->insert_write_edge(this);
+  }
+
   m_state      = STATE_ACTIVE;
   m_is_writing = true;
 
@@ -209,9 +200,6 @@ PeerWriter::write_queued() {
 
       if (m_gathered == 0) {
         consume(0);
-
-        if (!wait_for_read())
-          continue;
 
         m_crypt_buffer.reset();
         m_state = STATE_IDLE;
@@ -276,10 +264,10 @@ PeerWriter::write_queued() {
     return;
 
   if (state == STATE_FAILED)
-    leave_poll();
+    this_thread::poll()->remove_and_close(this);
 
   if (state == STATE_ACTIVE)
-    wake();
+    m_thread->add_ready(shared_from_this());
 
   if (should_report)
     report();
@@ -317,33 +305,9 @@ PeerWriter::gather() {
     return;
 
   while (itr != m_blocks.end() && quota != 0 && m_gathered < max_length && m_iovecs.size() < max_iovec_count) {
-    if (!is_block_read(*itr))
-      return;
-
     gather_block(*itr++, quota, max_length);
     m_blocks_in_write++;
   }
-}
-
-bool
-PeerWriter::is_block_read(Block& block) {
-  if (block.read != nullptr && block.read->is_read())
-    block.read = nullptr;
-
-  return block.read == nullptr;
-}
-
-// Called when there was nothing to send. Returns false if the next block has been read since.
-bool
-PeerWriter::wait_for_read() {
-  if (m_quota == 0 || m_blocks.empty() || m_blocks.front().read == nullptr)
-    return true;
-
-  auto writer = std::static_pointer_cast<PeerWriter>(shared_from_this());
-
-  return m_blocks.front().read->call_when_read([writer]() {
-      writer->wake();
-    });
 }
 
 // Returns false if there wasn't room for all of it.
@@ -380,14 +344,14 @@ PeerWriter::gather_block(Block& block, uint32_t& quota, uint32_t max_length) {
   position -= header_size;
 
   for (const auto& range : block.data) {
-    if (position >= range.second) {
-      position -= range.second;
+    if (position >= range.size()) {
+      position -= range.size();
       continue;
     }
 
-    uint32_t length   = std::min(range.second - position, quota);
+    uint32_t length   = std::min<uint32_t>(range.size() - position, quota);
     uint32_t gathered = m_gathered;
-    bool     is_whole = gather_range(static_cast<const char*>(range.first) + position, length, max_length);
+    bool     is_whole = gather_range(range.begin() + position, length, max_length);
 
     quota    -= m_gathered - gathered;
     position  = 0;
@@ -504,6 +468,17 @@ PeerWriter::write_socket() {
   message.msg_iovlen = m_iovecs.size();
 
   return ::sendmsg(file_descriptor(), &message, 0);
+}
+
+// The writer lives until the callback is done, while the slot is gone once the writer is stopped.
+void
+PeerWriter::report() {
+  main_thread::ensure_callback(m_callback_report, [writer = shared_from_this()] {
+      auto slot = writer->m_slot_report;
+
+      if (slot)
+        slot();
+    });
 }
 
 } // namespace torrent

@@ -157,6 +157,8 @@ libtorrent_other_la_SOURCES = \
 	protocol/peer_connection_state.h \
 	protocol/peer_factory.cc \
 	protocol/peer_factory.h \
+	protocol/peer_write_thread.cc \
+	protocol/peer_write_thread.h \
 	protocol/peer_writer.cc \
 	protocol/peer_writer.h \
 	protocol/protocol_base.h \

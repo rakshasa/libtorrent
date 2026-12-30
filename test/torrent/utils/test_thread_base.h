@@ -7,7 +7,6 @@ class test_thread_base : public test_fixture {
   CPPUNIT_TEST(test_lifecycle);
 
   CPPUNIT_TEST(test_interrupt);
-  CPPUNIT_TEST(test_interrupt_while_not_polling);
   CPPUNIT_TEST(test_stop);
   CPPUNIT_TEST(test_stop_during_callback);
   CPPUNIT_TEST(test_stop_while_polling);
@@ -26,7 +25,6 @@ public:
 
   void test_interrupt();
   void test_interrupt_legacy();
-  void test_interrupt_while_not_polling();
   void test_stop();
   void test_stop_during_callback();
   void test_stop_while_polling();

@@ -2,8 +2,8 @@
 
 #include "test_peer_writer.h"
 
+#include <algorithm>
 #include <array>
-#include <chrono>
 #include <csignal>
 #include <fcntl.h>
 #include <string>
@@ -15,6 +15,7 @@
 #include "data/chunk.h"
 #include "net/throttle_list.h"
 #include "protocol/peer_connection_base.h"
+#include "protocol/peer_write_thread.h"
 #include "protocol/peer_writer.h"
 #include "test/helpers/test_utils.h"
 #include "torrent/runtime/socket_manager.h"
@@ -30,12 +31,12 @@ namespace {
 constexpr uint32_t block_size = 16 << 10;
 
 // Any part of it tells where it is from.
-const std::vector<char>&
+char*
 chunk_data() {
-  static const auto data = [] {
-      std::vector<char> result(64 * block_size);
+  static auto* data = [] {
+      auto* result = static_cast<char*>(::mmap(nullptr, 64 * block_size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
 
-      for (size_t i = 0; i < result.size(); i++)
+      for (size_t i = 0; i < 64 * block_size; i++)
         result[i] = i * 31 + (i >> 8) * 7 + (i >> 14);
 
       return result;
@@ -44,20 +45,28 @@ chunk_data() {
   return data;
 }
 
+torrent::MemoryChunk
+chunk_range(uint32_t offset, uint32_t length) {
+  uint32_t page_offset = offset % torrent::MemoryChunk::page_size();
+  auto*    begin       = chunk_data() + offset;
+
+  return {begin - page_offset, begin, begin + length, torrent::MemoryChunk::prot_read};
+}
+
 PeerWriter::Block
 create_block(uint32_t index, uint32_t length = block_size) {
   PeerWriter::Block block;
 
   block.piece = Piece(0, index * block_size, length);
   block.header.fill('A' + index % 26);
-  block.data.emplace_back(const_cast<char*>(chunk_data().data()) + index * block_size, length);
+  block.data.push_back(chunk_range(index * block_size, length));
 
   return block;
 }
 
 std::string
 sent_block(uint32_t index, uint32_t length = block_size) {
-  return std::string(PeerWriter::header_size, 'A' + index % 26) + std::string(chunk_data().data() + index * block_size, length);
+  return std::string(PeerWriter::header_size, 'A' + index % 26) + std::string(chunk_data() + index * block_size, length);
 }
 
 PeerWriter::Input
@@ -85,19 +94,6 @@ struct WriterRule : public torrent::PeerConnectionBase {
   using PeerConnectionBase::min_rate_for_writer;
 };
 
-// Nothing is read before the task is added to a pool.
-std::shared_ptr<torrent::ChunkReadTask>
-create_read() {
-  auto* mapped = static_cast<char*>(::mmap(nullptr, 1, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0));
-
-  CPPUNIT_ASSERT(mapped != MAP_FAILED);
-
-  torrent::Chunk chunk;
-  chunk.push_back(torrent::ChunkPart::MAPPED_MMAP, torrent::MemoryChunk(mapped, mapped, mapped + 1, torrent::MemoryChunk::prot_read));
-
-  return std::make_shared<torrent::ChunkReadTask>(&chunk, 0, 1, [] {});
-}
-
 } // namespace
 
 // Stands in for the peer connection that owns the writer, and for the peer.
@@ -111,26 +107,24 @@ struct TestPeerWriter::Connection : public torrent::system::Event {
   void                event_error() override {}
 
   void                open(int fd);
-  void                add(PeerWriter::Input&& input);
   void                take_report();
   void                close();
 
   void                read_all();
   void                close_peer();
 
-  torrent::system::ThreadPool* pool{};
-  std::shared_ptr<PeerWriter>  writer;
+  std::shared_ptr<PeerWriter> writer;
 
-  int                          peer_fd{-1};
-  std::string                  received;
-  bool                         is_peer_at_end{};
+  int                         peer_fd{-1};
+  std::string                 received;
+  bool                        is_peer_at_end{};
 
-  PeerWriter::Report           report;
-  int                          report_count{};
-  std::vector<Piece>           returned;
-  uint64_t                     sent_block_bytes{};
-  uint64_t                     sent_other_bytes{};
-  uint64_t                     unused_quota{};
+  PeerWriter::Report          report;
+  int                         report_count{};
+  std::vector<Piece>          returned;
+  uint64_t                    sent_block_bytes{};
+  uint64_t                    sent_other_bytes{};
+  uint64_t                    unused_quota{};
 };
 
 TestPeerWriter::Connection::~Connection() {
@@ -142,12 +136,6 @@ void
 TestPeerWriter::Connection::open(int fd) {
   set_file_descriptor(fd);
   torrent::runtime::socket_manager()->register_event_or_throw(this, torrent::runtime::category_generic, [] {});
-}
-
-void
-TestPeerWriter::Connection::add(PeerWriter::Input&& input) {
-  if (writer->add_input(std::move(input)))
-    pool->wake_event(writer);
 }
 
 void
@@ -176,7 +164,7 @@ TestPeerWriter::Connection::close() {
       return writer.get();
     });
 
-  pool->remove_event(writer);
+  writer->remove();
   writer = nullptr;
 }
 
@@ -210,12 +198,22 @@ TestPeerWriter::setUp() {
   TestFixtureWithMainThread::setUp();
 
   torrent::runtime::socket_manager()->set_max_size_and_adjust(1024);
-  m_pool = std::make_unique<torrent::system::ThreadPool>("test-write", 4);
+
+  for (int i = 0; i < 4; i++) {
+    m_threads.push_back(std::make_unique<torrent::PeerWriteThread>());
+    m_threads.back()->init_thread();
+    m_threads.back()->start_thread();
+  }
 }
 
 void
 TestPeerWriter::tearDown() {
-  m_pool.reset();
+  for (auto& thread : m_threads) {
+    CPPUNIT_ASSERT_EQUAL(size_t{0}, thread->writer_count());
+    thread->stop_thread_wait();
+  }
+
+  m_threads.clear();
 
   TestFixtureWithMainThread::tearDown();
 }
@@ -235,20 +233,19 @@ TestPeerWriter::connect(const torrent::EncryptionInfo& encryption) {
 
   connection->open(fds[0]);
 
-  connection->pool    = m_pool.get();
-  connection->peer_fd = fds[1];
-  connection->writer  = std::make_shared<PeerWriter>(fds[0], encryption, [c = connection.get()]() {
-      c->take_report();
+  auto itr = std::min_element(m_threads.begin(), m_threads.end(), [](auto& a, auto& b) {
+      return a->writer_count() < b->writer_count();
     });
 
-  CPPUNIT_ASSERT(m_pool->add_event(connection->writer));
+  connection->peer_fd = fds[1];
+  connection->writer  = std::make_shared<PeerWriter>(itr->get(), fds[0], encryption, [c = connection.get()] { c->take_report(); });
 
   return connection;
 }
 
 bool
 TestPeerWriter::poll_until_true(const std::function<bool()>& test_function) {
-  return wait_for_true([&] { m_main_thread->test_poll_events_without_cached_time(); return test_function(); });
+  return wait_for_true([&] { m_main_thread->test_process_events_without_cached_time(); return test_function(); });
 }
 
 bool
@@ -260,14 +257,14 @@ void
 TestPeerWriter::test_messages_and_blocks() {
   auto connection = connect();
 
-  connection->add(create_messages("first"));
+  connection->writer->add_input(create_messages("first"));
   CPPUNIT_ASSERT(receive(*connection, 5));
   CPPUNIT_ASSERT(connection->received == "first");
 
   auto input = create_blocks(0, 2);
   input.messages = create_messages("second").messages;
 
-  connection->add(std::move(input));
+  connection->writer->add_input(std::move(input));
 
   auto expected = "firstsecond" + sent_block(0) + sent_block(1);
 
@@ -290,10 +287,10 @@ TestPeerWriter::test_messages_go_ahead_of_unstarted_blocks() {
   auto connection = connect();
 
   // More than the socket has room for.
-  connection->add(create_blocks(0, 64));
+  connection->writer->add_input(create_blocks(0, 64));
   CPPUNIT_ASSERT(poll_until_true([&] { return connection->report.sent_block_bytes != 0; }));
 
-  connection->add(create_messages("message"));
+  connection->writer->add_input(create_messages("message"));
 
   CPPUNIT_ASSERT(receive(*connection, 64 * (PeerWriter::header_size + block_size) + 7));
 
@@ -319,7 +316,7 @@ TestPeerWriter::test_full_socket() {
   std::string expected;
 
   for (uint32_t i = 0; i < 8; i++) {
-    connection->add(create_blocks(0, 64));
+    connection->writer->add_input(create_blocks(0, 64));
 
     for (uint32_t block = 0; block < 64; block++)
       expected += sent_block(block);
@@ -327,12 +324,12 @@ TestPeerWriter::test_full_socket() {
 
   // It isn't to spin while the socket is full.
   usleep(50 * 1000);
-  m_main_thread->test_poll_events_without_cached_time();
+  m_main_thread->test_process_events_without_cached_time();
 
   int report_count = connection->report_count;
 
   usleep(50 * 1000);
-  m_main_thread->test_poll_events_without_cached_time();
+  m_main_thread->test_process_events_without_cached_time();
 
   CPPUNIT_ASSERT_EQUAL(report_count, connection->report_count);
 
@@ -347,10 +344,10 @@ TestPeerWriter::test_quota() {
   auto input      = create_blocks(0, 2);
 
   input.quota = 0;
-  connection->add(std::move(input));
+  connection->writer->add_input(std::move(input));
 
   // A block that can't be started doesn't hold up the messages.
-  connection->add(create_messages("first"));
+  connection->writer->add_input(create_messages("first"));
 
   CPPUNIT_ASSERT(receive(*connection, 5));
   CPPUNIT_ASSERT(connection->received == "first");
@@ -358,21 +355,21 @@ TestPeerWriter::test_quota() {
   PeerWriter::Input quota;
   quota.quota = 1000;
 
-  connection->add(std::move(quota));
+  connection->writer->add_input(std::move(quota));
 
   auto expected = "first" + sent_block(0).substr(0, PeerWriter::header_size + 1000);
 
   CPPUNIT_ASSERT(receive(*connection, expected.size()));
 
   // But one that has been started does.
-  connection->add(create_messages("second"));
+  connection->writer->add_input(create_messages("second"));
 
   usleep(20 * 1000);
   connection->read_all();
   CPPUNIT_ASSERT(connection->received == expected);
 
   quota.quota = 2 * block_size - 1000;
-  connection->add(std::move(quota));
+  connection->writer->add_input(std::move(quota));
 
   expected = "first" + sent_block(0) + "second" + sent_block(1);
 
@@ -385,20 +382,19 @@ TestPeerWriter::test_block_of_several_ranges() {
   auto              connection = connect();
   PeerWriter::Input input;
 
-  auto  block = create_block(3);
-  auto* data  = static_cast<char*>(block.data.front().first);
+  auto block = create_block(3);
 
   block.data.clear();
 
   // More of them than fit in one write.
   for (uint32_t position = 0; position < block_size; position += 128)
-    block.data.emplace_back(data + position, 128);
+    block.data.push_back(chunk_range(3 * block_size + position, 128));
 
   input.blocks.push_back(std::move(block));
   input.blocks.push_back(create_block(4));
   input.quota = 2 * block_size;
 
-  connection->add(std::move(input));
+  connection->writer->add_input(std::move(input));
 
   auto expected = sent_block(3) + sent_block(4);
 
@@ -422,7 +418,7 @@ TestPeerWriter::test_encrypted() {
     input.messages = create_messages("message").messages;
 
     // Wait, or the messages would go ahead of blocks that were added before them.
-    connection->add(std::move(input));
+    connection->writer->add_input(std::move(input));
     expected += "message";
 
     for (uint32_t block = 0; block < 64; block++)
@@ -441,133 +437,13 @@ TestPeerWriter::test_encrypted() {
 }
 
 void
-TestPeerWriter::test_waits_for_read() {
-  torrent::system::ThreadPool read_pool("test-read", 1);
-
-  auto connection = connect();
-  auto input      = create_blocks(0, 4);
-  auto read       = create_read();
-
-  std::next(input.blocks.begin(), 1)->read = read;
-  std::next(input.blocks.begin(), 2)->read = read;
-
-  connection->add(std::move(input));
-
-  auto expected = sent_block(0);
-
-  CPPUNIT_ASSERT(receive(*connection, expected.size()));
-
-  // The messages don't wait.
-  connection->add(create_messages("message"));
-  expected += "message";
-
-  CPPUNIT_ASSERT(receive(*connection, expected.size()));
-
-  usleep(20 * 1000);
-  connection->read_all();
-  CPPUNIT_ASSERT(connection->received == expected);
-
-  CPPUNIT_ASSERT(read_pool.add_task(read));
-  expected += sent_block(1) + sent_block(2) + sent_block(3);
-
-  // The main thread has no part in this.
-  CPPUNIT_ASSERT(wait_for_true([&] { connection->read_all(); return connection->received.size() >= expected.size(); }));
-  CPPUNIT_ASSERT(connection->received == expected);
-}
-
-void
-TestPeerWriter::test_blocks_returned_while_waiting_for_read() {
-  torrent::system::ThreadPool read_pool("test-read", 1);
-
-  auto connection = connect();
-  auto input      = create_blocks(0, 4);
-  auto read       = create_read();
-  auto next_read  = create_read();
-
-  for (auto& block : input.blocks)
-    block.read = read;
-
-  input.blocks.back().read = next_read;
-
-  connection->add(std::move(input));
-  usleep(20 * 1000);
-
-  CPPUNIT_ASSERT(connection->writer->cancel_block(Piece(0, 0, block_size)));
-  CPPUNIT_ASSERT(read_pool.add_task(read));
-
-  auto expected = sent_block(1) + sent_block(2);
-
-  CPPUNIT_ASSERT(receive(*connection, expected.size()));
-  CPPUNIT_ASSERT(connection->received == expected);
-
-  usleep(20 * 1000);
-  connection->writer->withdraw_blocks();
-  connection->take_report();
-
-  CPPUNIT_ASSERT_EQUAL(size_t{4}, connection->returned.size());
-  CPPUNIT_ASSERT_EQUAL(uint64_t{2 * block_size}, connection->sent_block_bytes);
-  CPPUNIT_ASSERT_EQUAL(uint64_t{2 * block_size}, connection->unused_quota);
-
-  // It is told of the read even though the block has left, and then after it was removed.
-  CPPUNIT_ASSERT(read_pool.add_task(next_read));
-  CPPUNIT_ASSERT(wait_for_true([&] { return next_read->is_read(); }));
-
-  input = create_blocks(5, 6);
-  read  = create_read();
-  input.blocks.front().read = read;
-
-  connection->add(std::move(input));
-  usleep(20 * 1000);
-  connection->close();
-
-  CPPUNIT_ASSERT_EQUAL(size_t{5}, connection->returned.size());
-  CPPUNIT_ASSERT(read_pool.add_task(read));
-  CPPUNIT_ASSERT(wait_for_true([&] { return read->is_read(); }));
-
-  CPPUNIT_ASSERT(poll_until_true([&] { connection->read_all(); return connection->is_peer_at_end; }));
-  CPPUNIT_ASSERT(connection->received == expected);
-}
-
-// The read is finished at any time while the writer goes from having nothing to send to waiting.
-void
-TestPeerWriter::test_many_reads() {
-  torrent::system::ThreadPool read_pool("test-read", 4);
-
-  auto connection = connect();
-
-  for (uint32_t i = 0; i < 2000; i++) {
-    auto input = create_blocks(i % 64, i % 64 + 1);
-    auto read  = create_read();
-
-    input.blocks.front().read = read;
-
-    if (i % 2 == 0) {
-      connection->add(std::move(input));
-      CPPUNIT_ASSERT(read_pool.add_task(read));
-    } else {
-      CPPUNIT_ASSERT(read_pool.add_task(read));
-      connection->add(std::move(input));
-    }
-
-    auto expected = sent_block(i % 64);
-    auto deadline = std::chrono::steady_clock::now() + 5s;
-
-    while (connection->received.size() < expected.size() && std::chrono::steady_clock::now() < deadline)
-      connection->read_all();
-
-    CPPUNIT_ASSERT(connection->received == expected);
-    connection->received.clear();
-  }
-}
-
-void
 TestPeerWriter::test_cancel_block() {
   auto connection = connect();
   auto input      = create_blocks(0, 3);
 
   // Enough to start the first.
   input.quota = 100;
-  connection->add(std::move(input));
+  connection->writer->add_input(std::move(input));
 
   CPPUNIT_ASSERT(receive(*connection, PeerWriter::header_size + 100));
   CPPUNIT_ASSERT(poll_until_true([&] { return connection->sent_block_bytes == 100; }));
@@ -586,7 +462,7 @@ TestPeerWriter::test_cancel_block() {
   PeerWriter::Input quota;
   quota.quota = 3 * block_size;
 
-  connection->add(std::move(quota));
+  connection->writer->add_input(std::move(quota));
 
   auto expected = sent_block(0) + sent_block(2);
 
@@ -597,32 +473,10 @@ TestPeerWriter::test_cancel_block() {
 }
 
 void
-TestPeerWriter::test_cancel_block_waiting_for_read() {
-  auto connection = connect();
-  auto input      = create_blocks(0, 3);
-
-  // Never read.
-  std::next(input.blocks.begin(), 1)->read = create_read();
-
-  connection->add(std::move(input));
-
-  auto expected = sent_block(0);
-
-  CPPUNIT_ASSERT(receive(*connection, expected.size()));
-  CPPUNIT_ASSERT(connection->writer->cancel_block(Piece(0, block_size, block_size)));
-
-  m_pool->wake_event(connection->writer);
-  expected += sent_block(2);
-
-  CPPUNIT_ASSERT(receive(*connection, expected.size()));
-  CPPUNIT_ASSERT(connection->received == expected);
-}
-
-void
 TestPeerWriter::test_withdraw_blocks() {
   auto connection = connect();
 
-  connection->add(create_blocks(0, 64));
+  connection->writer->add_input(create_blocks(0, 64));
   connection->writer->withdraw_blocks();
 
   // What was started is sent, however far the thread had come.
@@ -637,7 +491,7 @@ TestPeerWriter::test_withdraw_blocks() {
   CPPUNIT_ASSERT_EQUAL(uint64_t{0}, connection->sent_block_bytes % block_size);
   CPPUNIT_ASSERT_EQUAL(uint64_t{64 - sent_count} * block_size, connection->unused_quota);
 
-  connection->add(create_messages("message"));
+  connection->writer->add_input(create_messages("message"));
 
   std::string expected;
 
@@ -654,7 +508,7 @@ void
 TestPeerWriter::test_stop_returns_blocks() {
   auto connection = connect();
 
-  connection->add(create_blocks(0, 64));
+  connection->writer->add_input(create_blocks(0, 64));
   connection->close();
 
   CPPUNIT_ASSERT_EQUAL(size_t{64}, connection->returned.size());
@@ -668,20 +522,57 @@ TestPeerWriter::test_stop_returns_blocks() {
   CPPUNIT_ASSERT_EQUAL(report_count, connection->report_count);
 }
 
+// A connection closes its writer while the thread sends, and then it is gone.
+void
+TestPeerWriter::test_no_report_after_stop() {
+  for (int i = 0; i < 200; i++) {
+    auto connection = connect();
+
+    connection->writer->add_input(create_blocks(0, 4));
+
+    if (i % 2 == 0)
+      CPPUNIT_ASSERT(receive(*connection, 1));
+
+    connection.reset();
+    m_main_thread->test_process_events_without_cached_time();
+  }
+}
+
+// One that never fills its socket doesn't keep the thread from the others.
+void
+TestPeerWriter::test_writers_take_turns() {
+  std::vector<std::unique_ptr<Connection>> connections;
+
+  for (int i = 0; i < 8; i++)
+    connections.push_back(connect());
+
+  // The peers of the first four, one in each thread, never read.
+  for (int i = 0; i < 4; i++)
+    connections[i]->writer->add_input(create_blocks(0, 64));
+
+  for (int i = 4; i < 8; i++) {
+    connections[i]->writer->add_input(create_blocks(0, 64));
+    CPPUNIT_ASSERT(receive(*connections[i], 64 * (PeerWriter::header_size + block_size)));
+  }
+
+  for (int i = 0; i < 4; i++)
+    CPPUNIT_ASSERT(receive(*connections[i], 64 * (PeerWriter::header_size + block_size)));
+}
+
 void
 TestPeerWriter::test_peer_closes() {
   auto connection = connect();
 
   ::signal(SIGPIPE, SIG_IGN);
 
-  connection->add(create_blocks(0, 64));
+  connection->writer->add_input(create_blocks(0, 64));
   connection->close_peer();
 
   CPPUNIT_ASSERT(poll_until_true([&] { return connection->report.has_failed; }));
   CPPUNIT_ASSERT(connection->report.error == EPIPE || connection->report.error == ECONNRESET);
 
   // Nothing more is sent.
-  connection->add(create_messages("message"));
+  connection->writer->add_input(create_messages("message"));
   connection->close();
 
   CPPUNIT_ASSERT_EQUAL(size_t{64}, connection->returned.size());
@@ -703,7 +594,7 @@ TestPeerWriter::test_many_writers() {
 
   for (uint32_t i = 0; i < rounds; i++) {
     for (auto& connection : connections)
-      connection->add(create_blocks(0, 64));
+      connection->writer->add_input(create_blocks(0, 64));
 
     // Some are closed in the middle of it.
     if (i % 5 == 4)

@@ -2,7 +2,6 @@
 
 #include "memory_chunk.h"
 
-#include <cstdint>
 #include <sys/mman.h>
 #include <unistd.h>
 
@@ -107,27 +106,33 @@ MemoryChunk::advise(uint32_t offset, uint32_t length, int advice) {
 #endif
 }
 
+MemoryChunk
+MemoryChunk::subrange(uint32_t offset, uint32_t length) const {
+  if (!is_valid_range(offset, length))
+    throw internal_error("MemoryChunk::subrange() received out-of-range input");
+
+  auto* first = m_begin + offset;
+  return MemoryChunk(first - page_align(offset), first, first + length, m_prot);
+}
+
 void
-MemoryChunk::read_into_memory([[maybe_unused]] void* address, [[maybe_unused]] size_t length) {
+MemoryChunk::advise_read_ahead() const {
 #if USE_MADVISE
-  auto  bytes_from_page_start = reinterpret_cast<uintptr_t>(address) % m_pagesize;
-  auto* first_page            = static_cast<char*>(address) - bytes_from_page_start;
-
-  length += bytes_from_page_start;
-
-  // Start reading the whole range at once, the wait below alone would read it a readahead window,
-  // or with random access advised a page, at a time.
-  //
-  // Linux reads no more than the readahead window of the disk for one call, by default 128 KiB, so
-  // ask again for what may be left.
+  // Linux can limit each MADV_WILLNEED to the device's readahead window.
   constexpr size_t default_readahead_window = 128 << 10;
+  auto length = static_cast<size_t>(m_end - m_ptr);
 
   for (size_t offset = 0; offset < length; offset += default_readahead_window)
-    madvise(first_page + offset, length - offset, MADV_WILLNEED);
-
-#ifdef MADV_POPULATE_READ
-  madvise(first_page, length, MADV_POPULATE_READ);
+    madvise(m_ptr + offset, length - offset, MADV_WILLNEED);
 #endif
+}
+
+bool
+MemoryChunk::populate_read_blocking() const {
+#if USE_MADVISE && defined(MADV_POPULATE_READ)
+  return madvise(m_ptr, m_end - m_ptr, MADV_POPULATE_READ) == 0;
+#else
+  return false;
 #endif
 }
 

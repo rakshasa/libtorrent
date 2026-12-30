@@ -3,10 +3,12 @@
 
 #include <functional>
 #include <memory>
+#include <vector>
 
 #include "protocol/encryption_info.h"
 #include "test/helpers/test_main_thread.h"
-#include "torrent/system/thread_pool.h"
+
+namespace torrent { class PeerWriteThread; }
 
 class TestPeerWriter : public TestFixtureWithMainThread {
   CPPUNIT_TEST_SUITE(TestPeerWriter);
@@ -17,14 +19,12 @@ class TestPeerWriter : public TestFixtureWithMainThread {
   CPPUNIT_TEST(test_quota);
   CPPUNIT_TEST(test_block_of_several_ranges);
   CPPUNIT_TEST(test_encrypted);
-  CPPUNIT_TEST(test_waits_for_read);
-  CPPUNIT_TEST(test_blocks_returned_while_waiting_for_read);
-  CPPUNIT_TEST(test_many_reads);
   CPPUNIT_TEST(test_cancel_block);
-  CPPUNIT_TEST(test_cancel_block_waiting_for_read);
   CPPUNIT_TEST(test_withdraw_blocks);
   CPPUNIT_TEST(test_stop_returns_blocks);
+  CPPUNIT_TEST(test_no_report_after_stop);
   CPPUNIT_TEST(test_peer_closes);
+  CPPUNIT_TEST(test_writers_take_turns);
   CPPUNIT_TEST(test_many_writers);
   CPPUNIT_TEST(test_worthwhile);
 
@@ -40,14 +40,12 @@ public:
   void test_quota();
   void test_block_of_several_ranges();
   void test_encrypted();
-  void test_waits_for_read();
-  void test_blocks_returned_while_waiting_for_read();
-  void test_many_reads();
   void test_cancel_block();
-  void test_cancel_block_waiting_for_read();
   void test_withdraw_blocks();
   void test_stop_returns_blocks();
+  void test_no_report_after_stop();
   void test_peer_closes();
+  void test_writers_take_turns();
   void test_many_writers();
   void test_worthwhile();
 
@@ -59,7 +57,7 @@ private:
   bool                poll_until_true(const std::function<bool()>& test_function);
   bool                receive(Connection& connection, size_t size);
 
-  std::unique_ptr<torrent::system::ThreadPool> m_pool;
+  std::vector<std::unique_ptr<torrent::PeerWriteThread>> m_threads;
 };
 
 #endif

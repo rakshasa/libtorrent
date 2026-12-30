@@ -2,6 +2,7 @@
 
 #include "protocol/peer_connection_base.h"
 
+#include <algorithm>
 #include <cstdio>
 
 #include "data/chunk_iterator.h"
@@ -102,9 +103,9 @@ PeerConnectionBase::initialize(DownloadProtocol* download, PeerInfo* peerInfo, i
 
   m_upload_reader.initialize(m_download->chunk_list(), ThreadDisk::thread_disk()->chunk_read_pool());
   m_upload_reader.slot_is_valid_block()   = [this](const auto& block) {
-      return m_download->file_list()->is_valid_piece(block) && m_download->file_list()->bitfield()->get(block.index());
+      return m_download->is_valid_piece(block) && m_download->bitfield()->get(block.index());
     };
-  m_upload_reader.slot_next_block_ready() = [this] { receive_next_block_ready(); };
+  m_upload_reader.slot_next_block_ready() = [this] { write_insert_poll_safe(); };
 
   if (manager->file_manager()->advise_random())
     m_upload_reader.set_min_read_length(0);
@@ -141,7 +142,7 @@ PeerConnectionBase::initialize(DownloadProtocol* download, PeerInfo* peerInfo, i
 
   m_peer_chunks.download_cache()->clear();
 
-  if (!m_download->file_list()->is_done()) {
+  if (!m_download->is_done()) {
     m_down.mark_interested_and_schedule();
   }
 }
@@ -183,7 +184,7 @@ PeerConnectionBase::cleanup() {
         return m_writer.get();
       });
 
-    ThreadNet::thread_net()->peer_write_pool()->remove_event(m_writer);
+    m_writer->remove();
     m_writer = nullptr;
 
   } else {
@@ -368,14 +369,12 @@ PeerConnectionBase::should_create_writer() const {
 
 void
 PeerConnectionBase::create_writer() {
-  auto writer = std::make_shared<PeerWriter>(file_descriptor(), m_encryption, [this]() {
-      event_write();
-    });
+  auto* thread = ThreadNet::thread_net()->peer_write_thread();
 
-  if (!ThreadNet::thread_net()->peer_write_pool()->add_event(writer))
+  if (thread == nullptr)
     return;
 
-  m_writer = std::move(writer);
+  m_writer         = std::make_shared<PeerWriter>(thread, file_descriptor(), m_encryption, [this] { event_write(); });
   m_encrypt_buffer = nullptr;
 
   this_thread::poll()->remove_write(this);
@@ -434,25 +433,12 @@ PeerConnectionBase::release_writer_blocks(PeerWriter::block_list& blocks) {
 // This is called while going through peers or the throttle, and sending might close the connection.
 void
 PeerConnectionBase::insert_write() {
-  if (m_writer != nullptr)
-    main_thread::ensure_callback(m_callback_write, [this]() {
-        event_write();
-      });
-  else
+  if (m_writer == nullptr) {
     this_thread::poll()->insert_write(this);
-}
-
-// The event of a finished read comes while the poll is going through the sockets, if this one were only
-// inserted here its block would wait until all of them have had another turn.
-void
-PeerConnectionBase::receive_next_block_ready() {
-  if (m_up.protocol->get_state() != ProtocolWrite::IDLE)
     return;
+  }
 
-  if (m_writer == nullptr)
-    this_thread::poll()->insert_write(this);
-
-  event_write();
+  main_thread::ensure_callback(m_callback_write, [this] { event_write(); });
 }
 
 void
@@ -463,6 +449,9 @@ PeerConnectionBase::load_up_chunk() {
 
     if (lt_log_is_valid(LOG_INSTRUMENTATION_MINCORE))
       log_mincore_stats_func(m_up.chunk.chunk()->is_incore(m_up.piece.offset(), m_up.piece.length()), false, m_incore_continous);
+
+    if (m_up.preload_end != 0)
+      up_chunk_preload(runtime::memory_manager()->preload_type());
 
     return;
   }
@@ -501,6 +490,7 @@ PeerConnectionBase::load_up_chunk() {
 
   if (m_up.chunk.object()->time_preloaded() + 60s >= this_thread::cached_time()) {
     memory_manager->increment_stats_not_preloaded();
+    up_chunk_preload(preload_type);
     return;
   }
 
@@ -514,7 +504,21 @@ PeerConnectionBase::load_up_chunk() {
   memory_manager->increment_stats_preloaded();
 
   m_up.chunk.object()->set_time_preloaded(this_thread::cached_time());
-  m_up.chunk.chunk()->preload(m_up.piece.offset(), m_up.chunk.chunk()->chunk_size(), (preload_type == 1));
+  up_chunk_preload(preload_type);
+}
+
+void
+PeerConnectionBase::up_chunk_preload(uint32_t preload_type) {
+  if (preload_type == 0)
+    return;
+
+  uint32_t requested_end = std::min(m_peer_chunks.upload_queue_end(m_up.piece), m_up.chunk.chunk()->chunk_size());
+  auto [offset, length]  = m_up.next_preload(requested_end);
+
+  if (length == 0)
+    return;
+
+  m_up.chunk.chunk()->preload(offset, length, (preload_type == 1));
 }
 
 void
@@ -566,7 +570,7 @@ PeerConnectionBase::down_chunk_start(const Piece& piece) {
     return false;
   }
 
-  if (!m_download->file_list()->is_valid_piece(piece))
+  if (!m_download->is_valid_piece(piece))
     throw internal_error("Incoming pieces list contains a bad piece.");
 
   if (!m_down.chunk.is_valid() || piece.index() != m_down.chunk.index()) {
@@ -965,14 +969,15 @@ void
 PeerConnectionBase::up_chunk_release() {
   if (m_up.chunk.is_valid())
     m_download->chunk_list()->release(&m_up.chunk, ChunkList::release_default);
+
+  // It is an offset into the released chunk.
+  m_up.preload_end = 0;
 }
 
 void
 PeerConnectionBase::read_request_piece(const Piece& p) {
-  auto* upload_queue = m_peer_chunks.upload_queue();
-
   if (m_up.is_choked() ||
-      upload_queue->size() >= ProtocolExtension::max_request_queue_size ||
+      m_peer_chunks.upload_queue()->size() >= ProtocolExtension::max_request_queue_size ||
       p.length() > (1 << 17)) {
     LT_LOG_PIECE_EVENTS("(up)   request_ignored  %" PRIu32 " %" PRIu32 " %" PRIu32,
                         p.index(), p.offset(), p.length());
@@ -981,7 +986,7 @@ PeerConnectionBase::read_request_piece(const Piece& p) {
   }
 
   // A repeated request gets the answer of the first one.
-  if ((m_writer != nullptr && m_writer->has_unstarted_block(p)) || !upload_queue->insert_back(p)) {
+  if ((m_writer != nullptr && m_writer->has_unstarted_block(p)) || !m_peer_chunks.upload_queue_insert(p)) {
     LT_LOG_PIECE_EVENTS("(up)   request_ignored  %" PRIu32 " %" PRIu32 " %" PRIu32,
                         p.index(), p.offset(), p.length());
     return;
@@ -995,7 +1000,7 @@ PeerConnectionBase::read_request_piece(const Piece& p) {
 
 void
 PeerConnectionBase::read_cancel_piece(const Piece& p) {
-  if (m_peer_chunks.upload_queue()->erase(p)) {
+  if (m_peer_chunks.upload_queue_erase(p)) {
     LT_LOG_PIECE_EVENTS("(up)   cancel_requested %" PRIu32 " %" PRIu32 " %" PRIu32,
                         p.index(), p.offset(), p.length());
     reject_request(p);
@@ -1006,9 +1011,6 @@ PeerConnectionBase::read_cancel_piece(const Piece& p) {
 
     // The block is rejected once it is back.
     insert_write();
-
-    // It might have been waiting for that block to be read.
-    ThreadNet::thread_net()->peer_write_pool()->wake_event(m_writer);
 
   } else {
     LT_LOG_PIECE_EVENTS("(up)   cancel_ignored   %" PRIu32 " %" PRIu32 " %" PRIu32,
@@ -1074,12 +1076,12 @@ PeerConnectionBase::reject_request(const Piece& piece) {
 
 void
 PeerConnectionBase::reject_upload_queue() {
-  auto* upload_queue = m_peer_chunks.upload_queue();
+  const auto* upload_queue = m_peer_chunks.upload_queue();
 
   if (m_peerInfo->supports_fast())
     m_peer_chunks.reject_queue()->insert(m_peer_chunks.reject_queue()->end(), upload_queue->begin(), upload_queue->end());
 
-  upload_queue->clear();
+  m_peer_chunks.upload_queue_clear();
 }
 
 // The peer was choked or canceled the requests before the writer had started them.
@@ -1117,11 +1119,11 @@ PeerConnectionBase::write_rejected_requests() {
 
 void
 PeerConnectionBase::write_prepare_piece() {
-  m_up.piece = m_peer_chunks.upload_queue()->pop_front();
+  m_up.piece = m_peer_chunks.upload_queue_pop_front();
 
   // Move these checks somewhere else?
-  if (!m_download->file_list()->is_valid_piece(m_up.piece) ||
-      !m_download->file_list()->bitfield()->get(m_up.piece.index())) {
+  if (!m_download->is_valid_piece(m_up.piece) ||
+      !m_download->bitfield()->get(m_up.piece.index())) {
     char buffer[128];
 
     snprintf(buffer, 128, "Peer requested an invalid piece: %u %u %u",
@@ -1179,7 +1181,6 @@ PeerConnectionBase::move_piece_to_writer(PeerWriter::Input& input) {
   PeerWriter::Block block;
   block.piece = m_up.piece;
   block.data  = m_up.chunk.chunk()->memory_ranges(m_up.piece.offset(), m_up.piece.length());
-  block.read  = m_upload_reader.hand_over_block(m_up.piece);
 
   std::copy_n(buffer->position(), PeerWriter::header_size, block.header.begin());
   buffer->reset();
@@ -1253,7 +1254,7 @@ PeerConnectionBase::try_request_pieces() {
     }
 
     for (auto& p : pieces) {
-      if (!m_download->file_list()->is_valid_piece(*p) || !m_peer_chunks.bitfield()->get(p->index()))
+      if (!m_download->is_valid_piece(*p) || !m_peer_chunks.bitfield()->get(p->index()))
         throw internal_error("PeerConnectionBase::try_request_pieces() tried to use an invalid piece.");
 
       m_up.protocol->write_request(*p);

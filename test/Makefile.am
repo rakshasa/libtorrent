@@ -72,6 +72,8 @@ LibTorrent_Test_Protocol_SOURCES = $(LibTorrent_Test_Common) \
 	protocol/test_upload_slot_rotation.h \
 	protocol/test_extensions.cc \
 	protocol/test_extensions.h \
+	protocol/test_handshake.cc \
+	protocol/test_handshake.h \
 	protocol/test_fast_extension.cc \
 	protocol/test_fast_extension.h \
 	protocol/test_pex_added6.cc \
@@ -229,6 +231,8 @@ LibTorrent_Test_SOURCES = $(LibTorrent_Test_Common) \
 	\
 	protocol/test_pex_added6.cc \
 	protocol/test_pex_added6.h \
+	protocol/test_peer_chunks.cc \
+	protocol/test_peer_chunks.h \
 	protocol/test_protocol_buffer.cc \
 	protocol/test_protocol_buffer.h \
 	protocol/test_request_list.cc \

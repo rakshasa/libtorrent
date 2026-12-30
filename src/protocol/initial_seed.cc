@@ -17,7 +17,7 @@ PeerInfo* const InitialSeeding::chunk_unknown = (PeerInfo*) 1;
 PeerInfo* const InitialSeeding::chunk_done    = (PeerInfo*) 2;
 
 InitialSeeding::InitialSeeding(DownloadProtocol* download) :
-    m_chunks_left(download->file_list()->size_chunks()),
+    m_chunks_left(download->size_chunks()),
     m_download(download),
     m_peer_chunks(new PeerInfo* [m_chunks_left] {}) {
 }
@@ -135,7 +135,7 @@ InitialSeeding::chunk_offer(PeerConnectionBase* pcb, uint32_t chunkDone) {
 
     // Re-connection of a peer we already sent a chunk.
     // Offer the same chunk again.
-    auto peerChunksEnd = m_peer_chunks.get() + m_download->file_list()->size_chunks();
+    auto peerChunksEnd = m_peer_chunks.get() + m_download->size_chunks();
     auto itr           = std::find(m_peer_chunks.get(), peerChunksEnd, peer);
     if (itr != peerChunksEnd)
       return itr - m_peer_chunks.get();
@@ -186,14 +186,14 @@ InitialSeeding::chunk_offer(PeerConnectionBase* pcb, uint32_t chunkDone) {
 
 bool
 InitialSeeding::should_upload(uint32_t index) {
-  return index < m_download->file_list()->size_chunks() && m_peer_chunks[index] != chunk_done;
+  return index < m_download->size_chunks() && m_peer_chunks[index] != chunk_done;
 }
 
 uint32_t
 InitialSeeding::find_next(bool secondary, PeerConnectionBase* pcb) {
   if (!secondary) {
     // Primary seeding: find next chunk not sent yet.
-    while (++m_next_chunk < m_download->file_list()->size_chunks()) {
+    while (++m_next_chunk < m_download->size_chunks()) {
       if (m_peer_chunks[m_next_chunk] == chunk_unsent) {
         if (!(*m_download->chunk_statistics())[m_next_chunk])
           return m_next_chunk;
@@ -209,7 +209,7 @@ InitialSeeding::find_next(bool secondary, PeerConnectionBase* pcb) {
 
   // Secondary seeding: find next chunk that's not done yet.
   do {
-    if (++m_next_chunk == m_download->file_list()->size_chunks())
+    if (++m_next_chunk == m_download->size_chunks())
       m_next_chunk = 0;
 
     if (m_peer_chunks[m_next_chunk] != chunk_done && (*m_download->chunk_statistics())[m_next_chunk] > 1)
@@ -228,7 +228,7 @@ InitialSeeding::complete(PeerConnectionBase* pcb) {
   m_next_chunk  = no_offer;
 
   // We think all chunks should be well seeded now. Check to make sure.
-  for (uint32_t i = 0; i < m_download->file_list()->size_chunks(); i++) {
+  for (uint32_t i = 0; i < m_download->size_chunks(); i++) {
     if (m_download->chunk_statistics()->complete() + (*m_download->chunk_statistics())[i] < 2) {
       // Chunk too rare, send it again before switching to normal seeding.
       m_chunks_left++;

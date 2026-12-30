@@ -42,16 +42,6 @@ UploadReader::Read::is_finished() const {
   return task == nullptr || task->is_finished();
 }
 
-bool
-UploadReader::Read::is_needed() const {
-  return is_requested || (is_handed_over && !is_finished());
-}
-
-bool
-UploadReader::Read::is_waited_for() const {
-  return is_handed_over && task != nullptr && !task->is_read();
-}
-
 UploadReader::~UploadReader() {
   clear();
 }
@@ -67,55 +57,6 @@ UploadReader::initialize(ChunkList* chunk_list, system::ThreadPool* chunk_read_p
 
 bool
 UploadReader::is_next_block_ready(const request_queue_type& requested_blocks) {
-  auto* read = find_unfinished_read_of_next_block(requested_blocks);
-
-  if (read == nullptr) {
-    m_task_waited_for = nullptr;
-    return true;
-  }
-
-  m_task_waited_for = read->task;
-  return false;
-}
-
-bool
-UploadReader::can_hand_over_next_block(const request_queue_type& requested_blocks) {
-  auto* read = find_unfinished_read_of_next_block(requested_blocks);
-
-  m_task_waited_for = nullptr;
-
-  if (read == nullptr || read->is_handed_over)
-    return true;
-
-  auto is_waited_for = [](const auto& read) { return read.is_waited_for(); };
-
-  if (std::count_if(m_reads.begin(), m_reads.end(), is_waited_for) < max_reads_handed_over)
-    return true;
-
-  // One of them may have been read since they were counted.
-  auto itr = std::find_if(m_reads.begin(), m_reads.end(), is_waited_for);
-
-  if (itr == m_reads.end())
-    return true;
-
-  m_task_waited_for = itr->task;
-  return false;
-}
-
-std::shared_ptr<ChunkReadTask>
-UploadReader::hand_over_block(const Piece& block) {
-  auto* read = find_read(block);
-
-  if (read == nullptr || read->is_finished())
-    return nullptr;
-
-  read->is_handed_over = true;
-  return read->task;
-}
-
-// Returns null if the block can be sent.
-UploadReader::Read*
-UploadReader::find_unfinished_read_of_next_block(const request_queue_type& requested_blocks) {
   const auto& next_block = requested_blocks.front();
 
   // As long as the peer is being sent the first of several reads, the ones after it keep the disk
@@ -128,10 +69,13 @@ UploadReader::find_unfinished_read_of_next_block(const request_queue_type& reque
   if (read != nullptr && read->is_finished())
     repeat_read_if_dropped(*read, next_block);
 
-  if (read == nullptr || read->is_finished())
-    return nullptr;
+  if (read == nullptr || read->is_finished()) {
+    m_task_waited_for = nullptr;
+    return true;
+  }
 
-  return read;
+  m_task_waited_for = read->task;
+  return false;
 }
 
 void
@@ -168,7 +112,7 @@ UploadReader::read_ahead(const request_queue_type& requested_blocks) {
   }
 
   // Release these last, the new reads are often in the same chunk.
-  auto first_unused = std::stable_partition(m_reads.begin(), m_reads.end(), [](const auto& read) { return read.is_needed(); });
+  auto first_unused = std::stable_partition(m_reads.begin(), m_reads.end(), [](const auto& read) { return read.is_requested; });
 
   std::for_each(first_unused, m_reads.end(), [this](auto& read) { release_read(read); });
   m_reads.erase(first_unused, m_reads.end());
@@ -218,7 +162,6 @@ void
 UploadReader::submit_read(Read& read) {
   auto* chunk = read.chunk.chunk();
 
-  read.is_handed_over = false;
   read.time_submitted = this_thread::cached_time();
   read.task           = nullptr;
 
@@ -272,7 +215,7 @@ UploadReader::receive_read_finished() {
 
   m_task_waited_for = nullptr;
 
-  // Writing the block may close the connection, which deletes this and the slot.
+  // The callback can destroy this reader.
   auto slot = m_slot_next_block_ready;
   slot();
 }

@@ -131,8 +131,8 @@ protected:
   void                release_writer_blocks(PeerWriter::block_list& blocks);
 
   void                insert_write();
-  void                receive_next_block_ready();
   void                load_up_chunk();
+  void                up_chunk_preload(uint32_t preload_type);
 
   void                read_request_piece(const Piece& p);
   void                read_cancel_piece(const Piece& p);
