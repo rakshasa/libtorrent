@@ -138,16 +138,13 @@ HashChecker::receive_hash_done(ChunkHandle handle, hash_view hash) {
   if (!handle.is_valid())
     throw internal_error("HashChecker::receive_hash_done() called on an invalid chunk.");
 
-  auto matches = [&] {
-      constexpr auto size = sha1_hash::size_data;
-      return hash.view() == std::string_view(m_hashes).substr(size * handle.index(), size);
-    };
+  bool matches = hash == hash_view::from_data_no_check(m_hashes.data() + sha1_hash::size_data * handle.index(), sha1_hash::size_data);
 
   if (is_checking()) {
     if (hash.empty()) {
       receive_chunk_cleared(handle.index());
     } else {
-      if (matches())
+      if (matches)
         m_slot_chunk_completed(handle.index());
 
       receive_chunkdone(handle.index());
@@ -161,7 +158,7 @@ HashChecker::receive_hash_done(ChunkHandle handle, hash_view hash) {
     if (!is_checked())
       throw internal_error("HashChecker::receive_hash_done() was not expecting a hash.");
 
-    m_slot_hash_done(handle, matches());
+    m_slot_hash_done(handle, matches);
   }
 
   auto* data = m_chunk_list->data();

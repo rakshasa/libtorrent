@@ -59,6 +59,9 @@ test_hash_queue::test_hash_view() {
   auto digest     = hash_view::from_data_or_throw(sha1.data(), sha1.size());
 
   CPPUNIT_ASSERT(hash_view().empty());
+  CPPUNIT_ASSERT(digest == hash_view::from_data_no_check(sha1.data(), sha1.size()));
+  CPPUNIT_ASSERT(!(digest == hash_view()));
+  CPPUNIT_ASSERT(!(digest == long_hash));
   CPPUNIT_ASSERT(!hash_view().is_sha1());
   CPPUNIT_ASSERT_THROW(hash_view().cast_to_sha1_or_throw(), torrent::input_error);
   CPPUNIT_ASSERT(hash_view(sha1).view() == sha1.str());
