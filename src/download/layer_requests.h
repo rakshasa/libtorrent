@@ -11,7 +11,6 @@
 
 #include "download/piece_layers.h"
 #include "protocol/hash_request.h"
-#include "torrent/system/common.h"
 
 namespace torrent {
 
