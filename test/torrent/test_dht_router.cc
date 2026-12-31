@@ -4,7 +4,7 @@
 
 #include "dht/dht_router.h"
 #include "dht/dht_tracker.h"
-#include "torrent/hash_string.h"
+#include "torrent/types/sha1_hash.h"
 #include "torrent/object.h"
 
 CPPUNIT_TEST_SUITE_NAMED_REGISTRATION(test_dht_router, "torrent");
@@ -14,9 +14,9 @@ namespace {
 constexpr unsigned int announced_info_hashes = 4096;
 constexpr unsigned int unknown_info_hash     = 5000;
 
-torrent::HashString
+torrent::sha1_hash
 info_hash_for(unsigned int index) {
-  torrent::HashString hash;
+  torrent::sha1_hash hash;
 
   hash.clear(0);
   hash.data()[0] = static_cast<char>(index & 0xff);

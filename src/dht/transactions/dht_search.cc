@@ -14,7 +14,7 @@ dht_compare_closer::operator () (const std::unique_ptr<DhtNode>& one, const std:
   return DhtSearch::is_closer(one->id(), two->id(), m_target);
 }
 
-DhtSearch::DhtSearch(DhtServer* server, const HashString& target)
+DhtSearch::DhtSearch(DhtServer* server, const sha1_hash& target)
   : base_type(dht_compare_closer(target)),
     m_next(end()),
     m_server(server),
@@ -30,7 +30,7 @@ DhtSearch::~DhtSearch() {
 }
 
 bool
-DhtSearch::add_contact(const HashString& id, const sockaddr* sa) {
+DhtSearch::add_contact(const sha1_hash& id, const sockaddr* sa) {
   auto [itr, added] = emplace(std::make_unique<DhtNode>(id, sa));
 
   if (added)
@@ -120,8 +120,8 @@ DhtSearch::trim(bool is_final) {
 }
 
 bool
-DhtSearch::is_closer(const HashString& one, const HashString& two, const HashString& target) {
-  for (unsigned int i=0; i<torrent::HashString::size(); i++)
+DhtSearch::is_closer(const sha1_hash& one, const sha1_hash& two, const sha1_hash& target) {
+  for (unsigned int i=0; i<torrent::sha1_hash::size(); i++)
     if (one[i] != two[i])
       return static_cast<uint8_t>(one[i] ^ target[i]) < static_cast<uint8_t>(two[i] ^ target[i]);
 

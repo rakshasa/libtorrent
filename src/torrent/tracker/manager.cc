@@ -46,7 +46,7 @@ TrackerController
 Manager::add_controller(DownloadInfo* download_info, std::shared_ptr<torrent::TrackerController> controller) {
   assert(std::this_thread::get_id() == main_thread::thread_id());
 
-  if (download_info->hash() == HashString::new_zero())
+  if (download_info->hash() == sha1_hash::new_zero())
     throw internal_error("tracker::Manager::add(...) invalid info_hash.");
 
   auto guard = std::scoped_lock(m_lock);

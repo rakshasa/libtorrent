@@ -2,8 +2,6 @@
 
 #include "hash_checker.h"
 
-#include <cstring>
-
 #include "data/chunk_list.h"
 #include "data/hash_queue.h"
 #include "download/download_context.h"
@@ -142,23 +140,20 @@ HashChecker::check_chunk(ChunkHandle handle, bool hashing) {
 }
 
 void
-HashChecker::receive_hash_done(ChunkHandle handle, const char* hash) {
+HashChecker::receive_hash_done(ChunkHandle handle, hash_view hash) {
   if (!handle.is_valid())
     throw internal_error("HashChecker::receive_hash_done() called on an invalid chunk.");
 
-  const char* expected = m_hashes.data() + HashString::size_data * handle.index();
-  size_t      size     = HashString::size_data;
+  auto expected = hash_view::from_data_no_check(m_hashes.data() + sha1_hash::size_data * handle.index(), sha1_hash::size_data);
 
-  if (m_piece_layers != nullptr) {
-    expected = m_piece_layers->chunk_hash(handle.index());
-    size     = sizeof(sha256_hash);
-  }
+  if (m_piece_layers != nullptr)
+    expected = hash_view::from_data_no_check(m_piece_layers->chunk_hash(handle.index()), sizeof(sha256_hash));
 
   if (is_checking()) {
-    if (hash == nullptr) {
+    if (hash.empty()) {
       receive_chunk_cleared(handle.index());
     } else {
-      if (std::memcmp(hash, expected, size) == 0)
+      if (hash == expected)
         m_slot_chunk_completed(handle.index());
 
       receive_chunkdone(handle.index());
@@ -168,11 +163,11 @@ HashChecker::receive_hash_done(ChunkHandle handle, const char* hash) {
     return;
   }
 
-  if (hash != nullptr) {
+  if (!hash.empty()) {
     if (!is_checked())
       throw internal_error("HashChecker::receive_hash_done() was not expecting a hash.");
 
-    m_slot_hash_done(handle, std::memcmp(hash, expected, size) == 0);
+    m_slot_hash_done(handle, hash == expected);
   }
 
   auto* data = m_chunk_list->data();

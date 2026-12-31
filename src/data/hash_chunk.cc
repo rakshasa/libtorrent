@@ -4,7 +4,7 @@
 
 #include "chunk.h"
 #include "chunk_list_node.h"
-#include "torrent/hash_string.h"
+#include "torrent/types/sha1_hash.h"
 
 namespace torrent {
 
@@ -23,7 +23,7 @@ HashChunk::final() {
     return std::string(root.data(), root.size());
   }
 
-  std::string hash(HashString::size_data, '\0');
+  std::string hash(sha1_hash::size_data, '\0');
   std::get<Sha1>(m_hasher).final_c(hash.data());
 
   return hash;

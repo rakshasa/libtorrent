@@ -2,7 +2,7 @@
 #define LIBTORRENT_DHT_NODE_H
 
 #include "dht/dht_bucket.h"
-#include "torrent/hash_string.h"
+#include "torrent/types/sha1_hash.h"
 #include "torrent/object_raw_bencode.h"
 #include "torrent/net/types.h"
 
@@ -16,7 +16,7 @@ namespace torrent {
 
 class DhtBucket;
 
-class DhtNode : public HashString {
+class DhtNode : public sha1_hash {
 public:
   // A node is considered bad if it failed to reply to this many queries.
   static constexpr unsigned int max_failed_replies = 5;
@@ -25,11 +25,11 @@ public:
   static constexpr unsigned int compact_size_inet  = 26;
   static constexpr unsigned int compact_size_inet6 = 38;
 
-  DhtNode(const HashString& id, const sockaddr* sa);
+  DhtNode(const sha1_hash& id, const sockaddr* sa);
   DhtNode(const std::string& id, const Object& cache);
   ~DhtNode() = default;
 
-  const HashString&   id() const                 { return *this; }
+  const sha1_hash&    id() const                 { return *this; }
   raw_string          id_raw_string() const      { return raw_string(data(), size_data); }
 
   const sockaddr*     address() const            { return m_socket_address.get(); }

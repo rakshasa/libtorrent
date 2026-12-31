@@ -111,7 +111,7 @@ DhtServer::reset_statistics() {
 
 // Ping a node whose ID we know.
 void
-DhtServer::ping(const HashString& id, const sockaddr* sa) {
+DhtServer::ping(const sha1_hash& id, const sockaddr* sa) {
   if (m_transactions.size() >= max_transactions)
     return;
 
@@ -127,7 +127,7 @@ DhtServer::ping(const HashString& id, const sockaddr* sa) {
 
 // Contact nodes in given bucket and ask for their nodes closest to target.
 void
-DhtServer::find_node(const DhtBucket& contacts, const HashString& target) {
+DhtServer::find_node(const DhtBucket& contacts, const sha1_hash& target) {
   auto search = std::make_shared<dht::DhtSearch>(this, target);
   search->add_contacts(contacts);
 
@@ -148,7 +148,7 @@ DhtServer::find_node(const DhtBucket& contacts, const HashString& target) {
 }
 
 void
-DhtServer::announce(const DhtBucket& contacts, const HashString& infoHash, std::weak_ptr<TrackerDht> tracker, bool primary) {
+DhtServer::announce(const DhtBucket& contacts, const sha1_hash& infoHash, std::weak_ptr<TrackerDht> tracker, bool primary) {
   auto announce = std::make_shared<dht::DhtAnnounce>(this, infoHash, tracker, primary);
   announce->add_contacts(contacts);
 
@@ -170,7 +170,7 @@ DhtServer::announce(const DhtBucket& contacts, const HashString& infoHash, std::
 }
 
 void
-DhtServer::cancel_announce(const HashString& info_hash, std::weak_ptr<TrackerDht> tracker) {
+DhtServer::cancel_announce(const sha1_hash& info_hash, std::weak_ptr<TrackerDht> tracker) {
   auto itr = m_transactions.begin();
 
   // TODO: Verify this removes us from m_searches.
@@ -238,7 +238,7 @@ DhtServer::check_search_trimming(std::shared_ptr<dht::DhtSearch> search) {
 }
 
 void
-DhtServer::process_query(const HashString& id, const sockaddr* sa, const DhtMessage& msg) {
+DhtServer::process_query(const sha1_hash& id, const sockaddr* sa, const DhtMessage& msg) {
   m_queries_received++;
   m_network_up = true;
 
@@ -266,12 +266,12 @@ void
 DhtServer::create_find_node_response(const DhtMessage& req, DhtMessage& reply) {
   raw_string target = req[key_a_target].as_raw_string();
 
-  if (target.size() < HashString::size_data)
+  if (target.size() < sha1_hash::size_data)
     throw dht::dht_error(dht_error_protocol, "target string too short");
 
   auto nodes_key = m_router->family() == AF_INET6 ? key_r_nodes6 : key_r_nodes;
 
-  reply[nodes_key] = m_router->get_closest_nodes(*HashString::cast_from(target.data()));
+  reply[nodes_key] = m_router->get_closest_nodes(*sha1_hash::cast_from_data_no_check(target.data()));
 
   if (reply[nodes_key].as_raw_string().empty())
     throw dht::dht_error(dht_error_generic, "No nodes");
@@ -284,10 +284,10 @@ DhtServer::create_get_peers_response(const DhtMessage& req, const sockaddr* sa, 
 
   raw_string info_hash_str = req[key_a_infoHash].as_raw_string();
 
-  if (info_hash_str.size() < HashString::size_data)
+  if (info_hash_str.size() < sha1_hash::size_data)
     throw dht::dht_error(dht_error_protocol, "info hash too short");
 
-  const HashString* info_hash = HashString::cast_from(info_hash_str.data());
+  const sha1_hash* info_hash = sha1_hash::cast_from_data_no_check(info_hash_str.data());
 
   DhtTracker* tracker = m_router->get_tracker(*info_hash, false);
 
@@ -312,7 +312,7 @@ void
 DhtServer::create_announce_peer_response(const DhtMessage& req, const sockaddr* sa, [[maybe_unused]] DhtMessage& reply) {
   raw_string info_hash = req[key_a_infoHash].as_raw_string();
 
-  if (info_hash.size() < HashString::size_data)
+  if (info_hash.size() < sha1_hash::size_data)
     throw dht::dht_error(dht_error_protocol, "info hash too short");
 
   if (!m_router->token_valid(req[key_a_token].as_raw_string(), sa))
@@ -327,7 +327,7 @@ DhtServer::create_announce_peer_response(const DhtMessage& req, const sockaddr* 
     throw dht::dht_error(dht_error_protocol, "Port invalid.");
 
   if (sa_is_inet(sa)) {
-    DhtTracker* tracker = m_router->get_tracker(*HashString::cast_from(info_hash.data()), true);
+    DhtTracker* tracker = m_router->get_tracker(*sha1_hash::cast_from_data_no_check(info_hash.data()), true);
 
     if (tracker == NULL)
       throw dht::dht_error(dht_error_generic, "Tracking too many info hashes");
@@ -335,7 +335,7 @@ DhtServer::create_announce_peer_response(const DhtMessage& req, const sockaddr* 
     tracker->add_peer(reinterpret_cast<const sockaddr_in*>(sa)->sin_addr.s_addr, port);
 
   } else if (sa_is_inet6(sa)) {
-    DhtTracker* tracker = m_router->get_tracker(*HashString::cast_from(info_hash.data()), true);
+    DhtTracker* tracker = m_router->get_tracker(*sha1_hash::cast_from_data_no_check(info_hash.data()), true);
 
     if (tracker == NULL)
       throw dht::dht_error(dht_error_generic, "Tracking too many info hashes");
@@ -355,7 +355,7 @@ DhtServer::process_known_incoming(DhtTransaction::key_type key, dht::UdpRouter::
     return false;
 
   DhtMessage        message;
-  const HashString* node_id{};
+  const sha1_hash* node_id{};
 
   try {
     static_map_read_bencode(buffer.begin_ptr(), buffer.end_ptr(), message);
@@ -382,10 +382,10 @@ DhtServer::process_known_incoming(DhtTransaction::key_type key, dht::UdpRouter::
 
       auto& node_id_str = message[key_r_id].as_raw_string();
 
-      if (node_id_str.size() != HashString::size_data)
+      if (node_id_str.size() != sha1_hash::size_data)
         throw dht::dht_error(dht_error_protocol, "Invalid `id' length");
 
-      node_id = HashString::cast_from(node_id_str.data());
+      node_id = sha1_hash::cast_from_data_no_check(node_id_str.data());
 
       if (*node_id == m_router->id())
         throw dht::dht_error(dht_error_protocol, "Invalid `id' value, same as ours");
@@ -446,13 +446,13 @@ DhtServer::process_unknown_incoming([[maybe_unused]] DhtTransaction::key_type ke
 
     auto& id = message[key_a_id].as_raw_string();
 
-    if (id.size() < HashString::size_data)
+    if (id.size() < sha1_hash::size_data)
       throw dht::dht_error(dht_error_protocol, "`id' value too short");
 
-    if (*HashString::cast_from(id.data()) == m_router->id())
+    if (*sha1_hash::cast_from_data_no_check(id.data()) == m_router->id())
       throw dht::dht_error(dht_error_protocol, "Send your own ID, not mine");
 
-    process_query(*HashString::cast_from(id.data()), sa, message);
+    process_query(*sha1_hash::cast_from_data_no_check(id.data()), sa, message);
 
   } catch (const dht::dht_error& e) {
     LT_LOG_DUMP_THIS(buffer.begin_ptr(), buffer.size_end(), "rejected unknown packet : address:%s error:%s",
@@ -468,7 +468,7 @@ DhtServer::process_unknown_incoming([[maybe_unused]] DhtTransaction::key_type ke
 }
 
 bool
-DhtServer::process_response(transaction_itr itr, const HashString& id, const DhtMessage& response) {
+DhtServer::process_response(transaction_itr itr, const sha1_hash& id, const DhtMessage& response) {
   m_replies_received++;
   m_network_up = true;
 
@@ -564,7 +564,7 @@ DhtServer::add_search_contacts(DhtTransactionSearch* transaction, const DhtMessa
       raw_string nodes = response[key_r_nodes6].as_raw_string();
 
       for (auto itr = nodes.data(); itr + 38 <= nodes.data() + nodes.size(); itr += 38) {
-        const HashString* node_id = HashString::cast_from(itr);
+        const sha1_hash* node_id = sha1_hash::cast_from_data_no_check(itr);
 
         if (*node_id == m_router->id())
           continue;
@@ -584,7 +584,7 @@ DhtServer::add_search_contacts(DhtTransactionSearch* transaction, const DhtMessa
       raw_string nodes = response[key_r_nodes].as_raw_string();
 
       for (auto itr = nodes.data(); itr + 26 <= nodes.data() + nodes.size(); itr += 26) {
-        const HashString* node_id = HashString::cast_from(itr);
+        const sha1_hash* node_id = sha1_hash::cast_from_data_no_check(itr);
 
         if (*node_id == m_router->id())
           continue;

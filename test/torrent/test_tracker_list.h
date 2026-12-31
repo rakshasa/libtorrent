@@ -73,7 +73,7 @@ struct TestTrackerListWrapper {
 
   void set_info(torrent::DownloadInfo* info) { m_tracker_list->set_info(info); }
   void set_controller(std::shared_ptr<torrent::TrackerController> controller) {
-    m_tracker_list->m_controller = torrent::tracker::TrackerController(torrent::HashString{}, std::move(controller));
+    m_tracker_list->m_controller = torrent::tracker::TrackerController(torrent::sha1_hash{}, std::move(controller));
   }
 
   torrent::TrackerList* m_tracker_list;

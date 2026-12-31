@@ -8,6 +8,7 @@
 
 #include "chunk_handle.h"
 #include "hash_chunk.h"
+#include "torrent/types/hash_view.h"
 
 namespace torrent {
 
@@ -15,7 +16,7 @@ class DownloadData;
 
 class HashQueueNode {
 public:
-  using slot_done_type = std::function<void(ChunkHandle, const char*)>;
+  using slot_done_type = std::function<void(ChunkHandle, hash_view)>;
   using id_type        = DownloadData*;
 
   HashQueueNode(id_type id, HashChunk* c, slot_done_type d) :

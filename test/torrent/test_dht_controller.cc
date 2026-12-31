@@ -8,7 +8,7 @@
 
 #include "helpers/mock_function.h"
 #include "helpers/test_utils.h"
-#include "torrent/hash_string.h"
+#include "torrent/types/sha1_hash.h"
 #include "torrent/net/fd.h"
 #include "torrent/net/socket_address.h"
 #include "torrent/object.h"
@@ -38,7 +38,7 @@ supports_ipv6_sockets() {
 
 torrent::Object
 create_dht_cache(unsigned int node_count) {
-  torrent::HashString self_id;
+  torrent::sha1_hash self_id;
   self_id.clear(0x55);
 
   auto cache = torrent::Object::create_map();
@@ -47,7 +47,7 @@ create_dht_cache(unsigned int node_count) {
   auto& nodes = cache.insert_key("nodes", torrent::Object::create_map());
 
   for (unsigned int i = 0; i < node_count; i++) {
-    torrent::HashString node_id = self_id;
+    torrent::sha1_hash node_id = self_id;
     node_id.data()[i / 8] ^= 0x80 >> (i % 8);
 
     auto& node = nodes.insert_key(node_id.str(), torrent::Object::create_map());
@@ -346,7 +346,7 @@ test_dht_controller::test_cache_keeps_inet6_nodes() {
   auto& nodes6 = cache.insert_key("nodes6", torrent::Object::create_map());
 
   for (unsigned int i = 0; i < 3; i++) {
-    torrent::HashString node_id;
+    torrent::sha1_hash node_id;
     node_id.clear(0x33);
     node_id.data()[0] = static_cast<char>(0x40 + i);
 

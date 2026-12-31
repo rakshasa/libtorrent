@@ -8,7 +8,7 @@
 
 #include "dht/dht_transaction.h"
 #include "dht/udp_router.h"
-#include "torrent/hash_string.h"
+#include "torrent/types/sha1_hash.h"
 #include "torrent/object_raw_bencode.h"
 #include "torrent/system/scheduler.h"
 
@@ -47,18 +47,18 @@ public:
   void                reset_statistics();
 
   // Contact a node to see if it replies. Set id=0 if unknown.
-  void                ping(const HashString& id, const sockaddr* sa);
+  void                ping(const sha1_hash& id, const sockaddr* sa);
 
   // Do a find_node search with the given contacts as starting point for the
   // search.
-  void                find_node(const DhtBucket& contacts, const HashString& target);
+  void                find_node(const DhtBucket& contacts, const sha1_hash& target);
 
   // Do DHT announce, starting with the given contacts. A primary announce reports its progress and outcome to
   // the tracker, a secondary one (the other address family) only its peers.
-  void                announce(const DhtBucket& contacts, const HashString& infoHash, std::weak_ptr<TrackerDht> tracker, bool primary = true);
+  void                announce(const DhtBucket& contacts, const sha1_hash& infoHash, std::weak_ptr<TrackerDht> tracker, bool primary = true);
 
   // Cancel given announce for given tracker, or all matching announces if info/tracker NULL.
-  void                cancel_announce(const HashString& info_hash, std::weak_ptr<TrackerDht> tracker);
+  void                cancel_announce(const sha1_hash& info_hash, std::weak_ptr<TrackerDht> tracker);
 
   // Called every 15 minutes.
   void                update();
@@ -79,7 +79,7 @@ private:
     char                 _id[20];
     SocketAddressCompact _addr;
 
-    HashString&          id()            { return *HashString::cast_from(_id); }
+    sha1_hash&           id()            { return *sha1_hash::cast_from_data_no_check(_id); }
   };
 
   using node_info_list = std::list<compact_node_info>;
@@ -101,12 +101,12 @@ private:
   static constexpr unsigned int packet_prio_low   = dht::UdpRouterInfo::priority_low;
   static constexpr unsigned int packet_prio_reply = dht::UdpRouterInfo::priority_reply;
 
-  void                process_query(const HashString& id, const sockaddr* sa, const DhtMessage& req);
+  void                process_query(const sha1_hash& id, const sockaddr* sa, const DhtMessage& req);
 
   bool                process_known_incoming(DhtTransaction::key_type key, dht::UdpRouter::buffer_type& buffer);
   void                process_unknown_incoming(DhtTransaction::key_type key, const sockaddr* sa, dht::UdpRouter::buffer_type& buffer);
 
-  bool                process_response(transaction_itr itr, const HashString& id, const DhtMessage& req);
+  bool                process_response(transaction_itr itr, const sha1_hash& id, const DhtMessage& req);
   bool                process_error(transaction_itr itr);
   void                record_search_error(transaction_itr itr, const char* error);
 

@@ -4,7 +4,7 @@
 #include "dht/dht_node.h"
 #include "dht/dht_hash_map.h"
 #include "dht/dht_server.h"
-#include "torrent/hash_string.h"
+#include "torrent/types/sha1_hash.h"
 #include "torrent/object.h"
 #include "torrent/net/types.h"
 #include "torrent/system/scheduler.h"
@@ -43,7 +43,7 @@ public:
   static constexpr size_t num_tracker_evict = max_trackers / 20;
 
   // A node ID of all zero.
-  static HashString zero_id;
+  static sha1_hash zero_id;
 
   // One router per address family (BEP 32): AF_INET reads and writes "nodes" and "contacts" in the cache,
   // AF_INET6 "nodes6" and "contacts6"; both share "self_id".
@@ -60,11 +60,11 @@ public:
 
   // Pass NULL to cancel_announce to cancel all announces for the tracker. Only the primary family's announce
   // reports progress and success or failure to the tracker; the other delivers peers.
-  void                announce(const HashString& info_hash, std::weak_ptr<TrackerDht> tracker, bool primary = true);
-  void                cancel_announce(const HashString& info_hash, std::weak_ptr<TrackerDht> tracker);
+  void                announce(const sha1_hash& info_hash, std::weak_ptr<TrackerDht> tracker, bool primary = true);
+  void                cancel_announce(const sha1_hash& info_hash, std::weak_ptr<TrackerDht> tracker);
 
   // Returns NULL if not tracking the torrent unless create is true.
-  DhtTracker*         get_tracker(const HashString& hash, bool create);
+  DhtTracker*         get_tracker(const sha1_hash& hash, bool create);
 
   // Evict the least recently announced trackers if the table is full and
   // timeout_tracker_evict has passed since the last eviction.
@@ -72,7 +72,7 @@ public:
 
   // Check if we are interested in inserting a new node of the given ID
   // into our table (i.e. if we have space or bad nodes in the corresponding bucket).
-  bool                want_node(const HashString& id);
+  bool                want_node(const sha1_hash& id);
 
   // Add the given host to the list of potential contacts if we haven't
   // completed the bootstrap process, or contact the given address directly.
@@ -84,20 +84,20 @@ public:
 
   // Retrieve node of given ID in constant time. Return NULL if not found, unless
   // it's our own ID in which case it returns the DhtRouter object.
-  DhtNode*            get_node(const HashString& id);
+  DhtNode*            get_node(const sha1_hash& id);
 
   // Search for node with given address in O(n), disregarding the port.
   DhtNode*            find_node(const sockaddr* sa);
 
   // Whenever a node queries us, replies, or is confirmed inactive (no reply),
   // we need to update its status.
-  DhtNode*            node_queried(const HashString& id, const sockaddr* sa);
-  DhtNode*            node_replied(const HashString& id, const sockaddr* sa);
-  DhtNode*            node_inactive(const HashString& id, const sockaddr* sa);
+  DhtNode*            node_queried(const sha1_hash& id, const sockaddr* sa);
+  DhtNode*            node_replied(const sha1_hash& id, const sockaddr* sa);
+  DhtNode*            node_inactive(const sha1_hash& id, const sockaddr* sa);
 
   // Store compact node information (26 bytes, 38 for IPv6) for nodes closest to the
   // given ID in the given buffer, return new buffer end.
-  raw_string          get_closest_nodes(const HashString& id)  { return find_bucket(id)->second->full_bucket(); }
+  raw_string          get_closest_nodes(const sha1_hash& id)  { return find_bucket(id)->second->full_bucket(); }
 
   // Store DHT cache in the given container.
   Object*             store_cache(Object* container) const;
@@ -121,14 +121,14 @@ private:
 
   bool                check_nodes_populated() const    { return m_nodes.size() >= num_bootstrap_complete; }
 
-  using DhtBucketList = std::map<const HashString, DhtBucket*>;
+  using DhtBucketList = std::map<const sha1_hash, DhtBucket*>;
 
-  DhtBucketList::iterator find_bucket(const HashString& id);
+  DhtBucketList::iterator find_bucket(const sha1_hash& id);
 
   bool                add_node_to_bucket(DhtNode* node);
   void                delete_node(const DhtNodeList::accessor& itr);
 
-  void                store_closest_nodes(const HashString& id, DhtBucket* bucket);
+  void                store_closest_nodes(const sha1_hash& id, DhtBucket* bucket);
 
   DhtBucketList::iterator split_bucket(const DhtBucketList::iterator& itr, DhtNode* node);
 
@@ -150,7 +150,7 @@ private:
   DhtNodeList         m_nodes;
   DhtBucketList       m_routingTable;
   DhtTrackerList      m_trackers;
-  HashString          m_contactId;
+  sha1_hash           m_contactId;
 
   std::optional<std::deque<contact_t>> m_contacts;
 
