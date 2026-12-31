@@ -74,6 +74,7 @@ private:
 
     // Not set if there was nothing to wait for.
     std::shared_ptr<ChunkReadTask> task;
+    uint64_t                       task_position{};
 
     std::chrono::microseconds      time_submitted{};
     bool                           is_requested{true};

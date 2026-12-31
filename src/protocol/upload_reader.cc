@@ -170,12 +170,14 @@ UploadReader::submit_read(Read& read) {
 
   read.last = std::max(read.last, std::min(read.first + m_min_read_length, chunk->chunk_size()));
 
-  auto task = std::make_shared<ChunkReadTask>(chunk, read.first, read.last - read.first, [this]() {
+  read.task = std::make_shared<ChunkReadTask>(chunk, read.first, read.last - read.first, [this]() {
       receive_read_finished();
     });
 
-  if (m_chunk_read_pool->add_task(task))
-    read.task = std::move(task);
+  read.task_position = m_chunk_read_pool->add_task(read.task);
+
+  if (read.task_position == 0)
+    read.task = nullptr;
 }
 
 void
@@ -194,7 +196,7 @@ void
 UploadReader::release_read(Read& read) {
   if (read.task != nullptr) {
     read.task->cancel();
-    m_chunk_read_pool->cancel_task(read.task);
+    m_chunk_read_pool->cancel_task(read.task_position);
   }
 
   m_chunk_list->release(&read.chunk, ChunkList::release_default);

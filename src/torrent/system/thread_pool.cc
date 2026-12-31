@@ -2,7 +2,6 @@
 
 #include "torrent/system/thread_pool.h"
 
-#include <algorithm>
 #include <pthread.h>
 #include <system_error>
 
@@ -36,7 +35,7 @@ ThreadPool::waiting_task_count() {
   return m_waiting_tasks.size();
 }
 
-bool
+ThreadPool::position_type
 ThreadPool::add_task(task_ptr task) {
   if (std::this_thread::get_id() != m_owner_id)
     throw internal_error("ThreadPool::add_task() called from a thread the pool does not belong to.");
@@ -44,29 +43,33 @@ ThreadPool::add_task(task_ptr task) {
   auto guard = std::scoped_lock(m_mutex);
 
   if (m_is_stopped)
-    return false;
+    return 0;
 
   // Each task already waiting takes one of the idle threads.
   if (m_waiting_tasks.size() >= m_idle_thread_count && m_threads.size() < m_max_thread_count)
     start_thread();
 
   if (m_threads.empty())
-    return false;
+    return 0;
 
   m_waiting_tasks.push_back(std::move(task));
   m_cond_wakeup.notify_one();
 
-  return true;
+  return m_first_position + m_waiting_tasks.size() - 1;
 }
 
 void
-ThreadPool::cancel_task(const task_ptr& task) {
+ThreadPool::cancel_task(position_type position) {
   auto guard = std::scoped_lock(m_mutex);
 
-  auto itr = std::find(m_waiting_tasks.begin(), m_waiting_tasks.end(), task);
+  // A thread has already taken the task.
+  if (position < m_first_position)
+    return;
 
-  if (itr != m_waiting_tasks.end())
-    m_waiting_tasks.erase(itr);
+  if (position - m_first_position >= m_waiting_tasks.size())
+    throw internal_error("ThreadPool::cancel_task() called with a position that is not in the queue.");
+
+  m_waiting_tasks[position - m_first_position].reset();
 }
 
 void
@@ -123,9 +126,12 @@ ThreadPool::next_task() {
     }
 
     auto task = std::move(m_waiting_tasks.front());
-    m_waiting_tasks.pop_front();
 
-    return task;
+    m_waiting_tasks.pop_front();
+    m_first_position++;
+
+    if (task != nullptr)
+      return task;
   }
 }
 

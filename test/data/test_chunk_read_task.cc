@@ -139,11 +139,12 @@ TestChunkReadTask::test_cancelled_while_being_read() {
   auto chunk = create_chunk_of_two_files();
   auto task  = std::make_shared<BlockedReadTask>(chunk.get(), 0, 1000, [&] { is_slot_called = true; });
 
-  CPPUNIT_ASSERT(read_pool.add_task(task));
+  auto position = read_pool.add_task(task);
+
   CPPUNIT_ASSERT(wait_for_true([&] { return task->is_running.load(); }));
 
   task->cancel();
-  read_pool.cancel_task(task);
+  read_pool.cancel_task(position);
   chunk.reset();
 
   set_and_notify(task->can_read);

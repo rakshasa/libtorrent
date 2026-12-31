@@ -2,6 +2,7 @@
 #define LIBTORRENT_TORRENT_SYSTEM_THREAD_POOL_H
 
 #include <condition_variable>
+#include <cstdint>
 #include <deque>
 #include <memory>
 #include <mutex>
@@ -36,20 +37,24 @@ private:
 // The thread that creates the pool owns it. Only the owner adds tasks and stops the threads.
 class LIBTORRENT_EXPORT ThreadPool {
 public:
-  using task_ptr = std::shared_ptr<PoolTask>;
+  using task_ptr      = std::shared_ptr<PoolTask>;
+  using position_type = uint64_t;
 
   ThreadPool(const char* thread_name, size_t max_thread_count);
   ~ThreadPool();
 
   size_t              thread_count() const;
   size_t              idle_thread_count();
+
+  // Includes cancelled tasks that no thread has skipped yet.
   size_t              waiting_task_count();
 
-  // Returns false if there is no thread to run the task, nor any way to start one.
-  bool                add_task(task_ptr task);
+  // Returns the position of the task in the queue, counted from the first task ever added. Returns
+  // zero if there is no thread to run the task, nor any way to start one.
+  position_type       add_task(task_ptr task);
 
   // Does not wait. The task is left to finish if a thread has already taken it.
-  void                cancel_task(const task_ptr& task);
+  void                cancel_task(position_type position);
 
   // Waits for the tasks that are running. The rest are never run, and none can be added after this.
   void                stop_threads();
@@ -76,7 +81,10 @@ private:
   // Guarded by m_mutex.
   bool                     m_is_stopped{};
   size_t                   m_idle_thread_count{};
+
+  // Cancelled tasks are null.
   std::deque<task_ptr>     m_waiting_tasks;
+  position_type            m_first_position{1};
 };
 
 inline size_t ThreadPool::thread_count() const { return m_threads.size(); }
