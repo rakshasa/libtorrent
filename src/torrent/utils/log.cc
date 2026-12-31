@@ -6,7 +6,6 @@
 #include <cstdlib>
 #include <cstdarg>
 #include <zlib.h>
-
 #include <algorithm>
 #include <fstream>
 #include <functional>
@@ -14,7 +13,7 @@
 #include <mutex>
 
 #include "torrent/exceptions.h"
-#include "torrent/hash_string.h"
+#include "torrent/types/sha1_hash.h"
 #include "torrent/utils/string_manip.h"
 
 namespace torrent {
@@ -140,7 +139,7 @@ log_group::internal_print(const std::string& message) {
 }
 
 void
-log_group::internal_print(const HashString* hash, const char* fmt, ...) {
+log_group::internal_print(const sha1_hash* hash, const char* fmt, ...) {
   va_list ap;
   const unsigned int buffer_size = 4096;
 
@@ -172,7 +171,7 @@ log_group::internal_print(const HashString* hash, const char* fmt, ...) {
 }
 
 void
-log_group::internal_dump(const HashString* hash, const void* dump_data, size_t dump_size, const char* fmt, ...) {
+log_group::internal_dump(const sha1_hash* hash, const void* dump_data, size_t dump_size, const char* fmt, ...) {
   va_list ap;
   const unsigned int buffer_size = 4096;
 

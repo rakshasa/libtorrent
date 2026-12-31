@@ -86,8 +86,8 @@ protected:
   void                set_nodes_populated(int family, bool state);
 
   // Called from tracker_thread.
-  void                announce(const HashString& info_hash, std::weak_ptr<TrackerDht> weak_tracker);
-  void                cancel_announce(const HashString& info_hash, std::weak_ptr<TrackerDht> weak_tracker);
+  void                announce(const sha1_hash& info_hash, std::weak_ptr<TrackerDht> weak_tracker);
+  void                cancel_announce(const sha1_hash& info_hash, std::weak_ptr<TrackerDht> weak_tracker);
 
 private:
   DhtRouter*          router_for_unsafe(const sockaddr* sa);

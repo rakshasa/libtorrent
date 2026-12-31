@@ -1,17 +1,18 @@
 #include "config.h"
 
+#include "torrent/tracker/manager.h"
+
 #include <cassert>
 #include <utility>
+#include <tracker_controller.h>
 
 #include "torrent/download_info.h"
 #include "torrent/exceptions.h"
-#include "torrent/tracker/manager.h"
 #include "torrent/tracker/tracker.h"
 #include "torrent/utils/log.h"
 #include "torrent/system/callbacks.h"
 #include "torrent/system/thread.h"
 #include "torrent/utils/string_manip.h"
-#include "tracker/tracker_controller.h"
 #include "tracker/tracker_list.h"
 #include "tracker/tracker_worker.h"
 
@@ -41,16 +42,16 @@ Manager::~Manager() {
   process_delete_trackers();
 }
 
-TrackerControllerWrapper
-Manager::add_controller(DownloadInfo* download_info, std::shared_ptr<TrackerController> controller) {
+TrackerController
+Manager::add_controller(DownloadInfo* download_info, std::shared_ptr<torrent::TrackerController> controller) {
   assert(std::this_thread::get_id() == main_thread::thread_id());
 
-  if (download_info->hash() == HashString::new_zero())
+  if (download_info->hash() == sha1_hash::new_zero())
     throw internal_error("tracker::Manager::add(...) invalid info_hash.");
 
   auto guard = std::scoped_lock(m_lock);
 
-  auto wrapper = TrackerControllerWrapper(download_info->hash(), std::move(controller));
+  auto wrapper = TrackerController(download_info->hash(), std::move(controller));
   auto result  = m_controllers.insert(wrapper);
 
   if (!result.second)
@@ -62,7 +63,7 @@ Manager::add_controller(DownloadInfo* download_info, std::shared_ptr<TrackerCont
 }
 
 void
-Manager::remove_controller(TrackerControllerWrapper controller) {
+Manager::remove_controller(TrackerController controller) {
   assert(std::this_thread::get_id() == main_thread::thread_id());
 
   auto guard = std::scoped_lock(m_lock);

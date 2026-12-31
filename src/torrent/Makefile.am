@@ -104,11 +104,13 @@ libtorrent_torrent_la_SOURCES = \
 	tracker/manager.h \
 	tracker/tracker.cc \
 	tracker/tracker.h \
+	tracker/tracker_controller.cc \
+	tracker/tracker_controller.h \
 	tracker/tracker_state.cc \
 	tracker/tracker_state.h \
-	tracker/wrappers.cc \
-	tracker/wrappers.h \
 \
+	types/hash_view.h \
+	types/sha1_hash.h \
 	types/string_utf8.cc \
 	types/string_utf8.h \
 \
@@ -148,7 +150,6 @@ libtorrent_torrent_la_SOURCES = \
 	download_info.h \
 	exceptions.cc \
 	exceptions.h \
-	hash_string.h \
 	object.cc \
 	object.h \
 	object_raw_bencode.h \
@@ -165,7 +166,7 @@ libtorrent_torrent_la_SOURCES = \
 	torrent.cc \
 	torrent.h
 
-AM_CPPFLAGS = -I$(srcdir) -I$(srcdir)/.. -I$(top_srcdir)
+AM_CPPFLAGS = -I$(srcdir)/.. -I$(srcdir)/../tracker -I$(top_srcdir)
 
 libtorrent_torrent_data_includedir = $(includedir)/torrent/data
 libtorrent_torrent_data_include_HEADERS = \
@@ -239,11 +240,13 @@ libtorrent_torrent_tracker_include_HEADERS = \
 	tracker/dht_controller.h \
 	tracker/manager.h \
 	tracker/tracker.h \
-	tracker/tracker_state.h \
-	tracker/wrappers.h
+	tracker/tracker_controller.h \
+	tracker/tracker_state.h
 
 libtorrent_torrent_types_includedir = $(includedir)/torrent/types
 libtorrent_torrent_types_include_HEADERS = \
+	types/hash_view.h \
+	types/sha1_hash.h \
 	types/string_utf8.h
 
 libtorrent_torrent_ext_includedir = $(includedir)/torrent/ext
@@ -276,7 +279,6 @@ libtorrent_torrent_include_HEADERS = \
 	common.h \
 	download_info.h \
 	exceptions.h \
-	hash_string.h \
 	object.h \
 	object_raw_bencode.h \
 	object_static_map.h \

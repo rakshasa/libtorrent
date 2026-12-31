@@ -9,7 +9,7 @@
 
 namespace torrent {
 
-DhtBucket::DhtBucket(const HashString& begin, const HashString& end) :
+DhtBucket::DhtBucket(const sha1_hash& begin, const sha1_hash& end) :
   m_begin(begin),
   m_end(end) {
 
@@ -80,10 +80,10 @@ DhtBucket::find_replacement_candidate(bool onlyOldest) {
 }
 
 void
-DhtBucket::get_mid_point(HashString* middle) const {
+DhtBucket::get_mid_point(sha1_hash* middle) const {
   *middle = m_end;
 
-  for (unsigned int i=0; i<torrent::HashString::size(); i++)
+  for (unsigned int i=0; i<torrent::sha1_hash::size(); i++)
     if (m_begin[i] != m_end[i]) {
       (*middle)[i] = (static_cast<uint8_t>(m_begin[i]) + static_cast<uint8_t>(m_end[i])) / 2;
       break;
@@ -91,11 +91,11 @@ DhtBucket::get_mid_point(HashString* middle) const {
 }
 
 void
-DhtBucket::get_random_id(HashString* rand_id) const {
+DhtBucket::get_random_id(sha1_hash* rand_id) const {
 
   // Generate a random ID between m_begin and m_end.
   // Since m_end - m_begin = 2^n - 1, we can do a bitwise AND operation.
-  for (unsigned int i=0; i<torrent::HashString::size(); i++)
+  for (unsigned int i=0; i<torrent::sha1_hash::size(); i++)
     (*rand_id)[i] = m_begin[i] + (random() & (m_end[i] - m_begin[i]));
 
 #ifdef USE_EXTRA_DEBUG
@@ -105,15 +105,15 @@ DhtBucket::get_random_id(HashString* rand_id) const {
 }
 
 DhtBucket*
-DhtBucket::split(const HashString& id) {
-  HashString mid_range;
+DhtBucket::split(const sha1_hash& id) {
+  sha1_hash mid_range;
   get_mid_point(&mid_range);
 
   auto other = new DhtBucket(m_begin, mid_range);
 
   // Set m_begin = mid_range + 1
   int carry = 1;
-  for (unsigned int i = torrent::HashString::size(); i>0; i--) {
+  for (unsigned int i = torrent::sha1_hash::size(); i>0; i--) {
     unsigned int sum = static_cast<uint8_t>(mid_range[i - 1]) + carry;
     m_begin[i - 1]   = static_cast<uint8_t>(sum);
     carry = sum >> 8;

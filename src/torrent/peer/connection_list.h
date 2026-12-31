@@ -6,33 +6,25 @@
 #include <vector>
 
 #include <torrent/common.h>
-#include <torrent/hash_string.h>
+#include <torrent/ext/unordered_vector.h>
+#include <torrent/types/sha1_hash.h>
 
 namespace torrent {
 
-class AddressList;
-class Bitfield;
-class DownloadProtocol;
-class Peer;
-class PeerConnectionBase;
-class PeerInfo;
-class ProtocolExtension;
 class EncryptionInfo;
-class HandshakeManager;
 
 namespace download {
-class DownloadCore;
 struct DownloadContext;
 }
 
-class LIBTORRENT_EXPORT ConnectionList : private std::vector<Peer*> {
+class LIBTORRENT_EXPORT ConnectionList : private ext::unordered_vector<Peer*> {
 public:
   friend class DownloadProtocol;
   friend class download::DownloadCore;
   friend class HandshakeManager;
 
-  using base_type        = std::vector<Peer*>;
-  using queue_type       = std::vector<HashString>;
+  using base_type        = ext::unordered_vector<Peer*>;
+  using queue_type       = std::vector<sha1_hash>;
   using size_type        = uint32_t;
   using slot_peer_type   = std::function<void(Peer*)>;
   using signal_peer_type = std::list<slot_peer_type>;

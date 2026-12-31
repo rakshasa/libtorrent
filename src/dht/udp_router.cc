@@ -1,7 +1,6 @@
 #include "config.h"
 
 #include "dht/udp_router.h"
-#include "net/udp_router_impl.h"
 
 #include <algorithm>
 #include <cassert>
@@ -9,6 +8,7 @@
 #include <iterator>
 #include <netdb.h>
 
+#include "net/udp_router_impl.h"
 #include "dht/dht_transaction.h"
 #include "torrent/object_stream.h"
 #include "torrent/object_static_map.h"

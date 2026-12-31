@@ -1,15 +1,15 @@
 #include "config.h"
 
-#include "data/block_transfer.h"
+#include "peer.h"
+
+#include "torrent/data/block_transfer.h"
 #include "download/download_protocol.h"
 #include "protocol/peer_chunks.h"
 #include "protocol/peer_connection_base.h"
 #include "torrent/download/choke_queue.h"
-
 #include "connection_list.h"
-#include "peer.h"
 #include "peer_info.h"
-#include "rate.h"
+#include "torrent/rate.h"
 
 namespace torrent {
 
@@ -33,7 +33,7 @@ bool Peer::is_banned() const               { return m_peerInfo->failed_counter()
 void Peer::set_snubbed(bool v)             { m_ptr()->set_upload_snubbed(v); }
 void Peer::set_banned(bool v)              { m_peerInfo->set_failed_counter(v ? 64 : 0); }
 
-const HashString& Peer::id() const         { return peer_info()->id(); }
+const sha1_hash& Peer::id() const         { return peer_info()->id(); }
 const char*       Peer::options() const    { return peer_info()->options(); }
 const sockaddr*   Peer::address() const    { return peer_info()->socket_address(); }
 

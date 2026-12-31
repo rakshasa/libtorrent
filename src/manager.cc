@@ -44,21 +44,21 @@ Manager::Manager()
   torrent::this_thread::scheduler()->wait_for_ceil_seconds(&m_task_tick, 1s);
 
   m_handshake_manager->slot_download_id() = [](auto hash) -> DownloadProtocol* {
-    auto itr = runtime::download_manager()->find(*HashString::cast_from(hash));
+    auto itr = runtime::download_manager()->find(*sha1_hash::cast_from_data_no_check(hash));
 
     if (itr == runtime::download_manager()->end())
       return nullptr;
 
-    return (*itr)->main();
+    return (*itr)->protocol();
   };
   m_handshake_manager->slot_download_obfuscated() = [](auto hash) -> DownloadProtocol* {
     auto itr = std::find_if(runtime::download_manager()->begin(), runtime::download_manager()->end(),
-                            [hash](const auto& wrapper) { return *HashString::cast_from(hash) == wrapper->info()->hash_obfuscated(); });
+                            [hash](const auto& wrapper) { return *sha1_hash::cast_from_data_no_check(hash) == wrapper->info()->hash_obfuscated(); });
 
     if (itr == runtime::download_manager()->end())
       return nullptr;
 
-    return (*itr)->main();
+    return (*itr)->protocol();
   };
 
   runtime::network_manager()->listen_inet_unsafe()->slot_accepted()  = [this](auto& handshake, auto fd, auto sa) { return m_handshake_manager->add_incoming(handshake, fd, sa); };
@@ -87,6 +87,7 @@ Manager::cleanup() {
 void
 Manager::initialize_download(std::shared_ptr<download::DownloadCore> download) {
   auto* d = download.get();
+
   d->context()->do_start_handshake = [this](const sockaddr* sa, DownloadProtocol* download) {
       return m_handshake_manager->add_outgoing(sa, download);
     };
@@ -94,17 +95,17 @@ Manager::initialize_download(std::shared_ptr<download::DownloadCore> download) {
       return m_handshake_manager->erase_download(download);
     };
 
-  m_resource_manager->insert(d->main(), 1);
-  auto rollback = utils::scope_guard([&] { m_resource_manager->erase(d->main()); });
-  m_chunk_manager->insert(d->main()->chunk_list());
-  auto chunk_rollback = utils::scope_guard([&] { m_chunk_manager->erase(d->main()->chunk_list()); });
-  rollback.append([&] { m_chunk_manager->erase(d->main()->chunk_list()); });
-  chunk_rollback.reset();
+  m_resource_manager->insert(d->protocol(), 1);
+  auto rollback = utils::scope_guard([&] { m_resource_manager->erase(d->protocol()); });
 
-  d->main()->chunk_list()->set_chunk_size(d->main()->file_list()->chunk_size());
+  m_chunk_manager->insert(d->chunk_list());
+  rollback.append([&] { m_chunk_manager->erase(d->chunk_list()); });
 
-  d->main()->set_upload_throttle(m_uploadThrottle->throttle_list());
-  d->main()->set_download_throttle(m_downloadThrottle->throttle_list());
+  d->chunk_list()->set_chunk_size(d->file_list()->chunk_size());
+
+  d->protocol()->set_upload_throttle(m_uploadThrottle->throttle_list());
+  d->protocol()->set_download_throttle(m_downloadThrottle->throttle_list());
+
   runtime::download_manager()->insert(download);
   rollback.reset();
 }

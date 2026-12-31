@@ -5,7 +5,7 @@
 #include <set>
 
 #include "torrent/common.h"
-#include "torrent/hash_string.h"
+#include "torrent/types/sha1_hash.h"
 #include "torrent/object_static_map.h"
 
 // DhtSearch implements the DHT search algorithm and holds search data that needs to be persistent
@@ -30,15 +30,15 @@ namespace torrent::dht {
 
 // Compare predicate for ID closeness.
 struct dht_compare_closer {
-  dht_compare_closer(const HashString& target) : m_target(target) { }
+  dht_compare_closer(const sha1_hash& target) : m_target(target) { }
 
-  const HashString&   target() const            { return m_target; }
-  raw_string          target_raw_string() const { return raw_string(m_target.data(), HashString::size_data); }
+  const sha1_hash&    target() const            { return m_target; }
+  raw_string          target_raw_string() const { return raw_string(m_target.data(), sha1_hash::size_data); }
 
   bool operator () (const std::unique_ptr<DhtNode>& one, const std::unique_ptr<DhtNode>& two) const;
 
 private:
-  const HashString    m_target;
+  const sha1_hash     m_target;
 };
 
 class DhtSearch : protected std::set<std::unique_ptr<DhtNode>, dht_compare_closer> {
@@ -51,7 +51,7 @@ public:
   static constexpr unsigned int max_contacts = 18;
   static constexpr unsigned int max_announce = 8;
 
-  DhtSearch(DhtServer* server, const HashString& target);
+  DhtSearch(DhtServer* server, const sha1_hash& target);
   virtual ~DhtSearch();
 
   // Wrapper for iterators, allowing more convenient access to the element
@@ -69,7 +69,7 @@ public:
   using accessor       = accessor_wrapper<base_type::iterator>;
 
   // Add a potential node to contact for the search.
-  bool                 add_contact(const HashString& id, const sockaddr* sa);
+  bool                 add_contact(const sha1_hash& id, const sockaddr* sa);
   void                 add_contacts(const DhtBucket& contacts);
 
   // Return next node to contact. Up to concurrent_searches nodes are returned,
@@ -83,8 +83,8 @@ public:
   bool                 start()                           { m_started = true; return m_pending; }
   bool                 complete() const                  { return m_started && !m_pending; }
 
-  const HashString&    target() const                    { return m_target; }
-  raw_string           target_raw_string() const         { return raw_string(m_target.data(), HashString::size_data); }
+  const sha1_hash&     target() const                    { return m_target; }
+  raw_string           target_raw_string() const         { return raw_string(m_target.data(), sha1_hash::size_data); }
 
   virtual bool         is_announce() const               { return false; }
 
@@ -93,7 +93,7 @@ public:
   const_accessor       end() const                       { return base_type::end(); }
 
   // Used by the sorting/comparison predicate to see which node is closer.
-  static bool          is_closer(const HashString& one, const HashString& two, const HashString& target);
+  static bool          is_closer(const sha1_hash& one, const sha1_hash& two, const sha1_hash& target);
 
 protected:
   friend class torrent::DhtTransactionSearch;
@@ -124,7 +124,7 @@ private:
   static bool          node_uncontacted(const std::unique_ptr<DhtNode>& node);
 
   DhtServer*           m_server;
-  HashString           m_target;
+  sha1_hash            m_target;
 };
 
 } // namespace torrent::dht

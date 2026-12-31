@@ -63,7 +63,7 @@ ConnectionList::clear() {
 
 bool
 ConnectionList::want_connection([[maybe_unused]] PeerInfo* p, Bitfield* bitfield) {
-  if (m_download->file_list()->is_done() || m_download->initial_seeding() != NULL)
+  if (m_download->is_done() || m_download->initial_seeding() != NULL)
     return !bitfield->is_all_set();
 
   if (!m_download->info()->is_accepting_seeders())
@@ -82,13 +82,7 @@ ConnectionList::insert(PeerInfo* peerInfo, int fd, Bitfield* bitfield, Encryptio
   if (peerConnection == NULL || bitfield == NULL)
     throw internal_error("ConnectionList::insert(...) received a NULL pointer.");
 
-  peerInfo->set_connection(peerConnection);
-  peerInfo->set_last_connection(this_thread::cached_seconds().count());
-
-  peerConnection->initialize(m_download, peerInfo, fd, bitfield, encryptionInfo, extensions);
-
-  if (peerConnection->file_descriptor() == -1) {
-    peerInfo->set_connection(NULL);
+  if (!m_download->peer_connected(peerConnection, peerInfo, fd, bitfield, encryptionInfo, extensions)) {
     delete peerConnection;
     return NULL;
   }
@@ -118,28 +112,23 @@ ConnectionList::erase(iterator pos, int flags) {
   PeerConnectionBase* peerConnection = (*pos)->m_ptr();
 
   auto info        = m_download->info();
-  bool downloading = info->is_active() && !info->is_meta_download() && !m_download->file_list()->is_done();
+  bool downloading = info->is_active() && !info->is_meta_download() && !m_download->is_done();
   bool redial      = redial_wanted(flags, downloading, peerConnection->peer_info()->is_incoming(),
                                    peerConnection->c_peer_chunks()->download_throttle()->rate()->total());
 
   // The connection must be erased from the list before the signal is
   // emited otherwise some listeners might do stuff with the
   // assumption that the connection will remain in the list.
-  *pos = base_type::back();
-  base_type::pop_back();
+  base_type::erase(pos);
   m_changeCounter++;
 
   m_download->info()->change_flags(DownloadInfo::flag_accepting_new_peers, size() < m_maxSize);
 
   utils::slot_list_call(m_signalDisconnected, peerConnection);
 
-  // Before of after the signal?
-  peerConnection->cleanup();
-  peerConnection->mutable_peer_info()->set_connection(NULL);
-
-  m_download->peer_list()->disconnected(peerConnection->mutable_peer_info(),
-                                        PeerList::disconnect_set_time | (redial ? PeerList::disconnect_available : 0) |
-                                        ((flags & disconnect_idle) ? PeerList::disconnect_idle : 0));
+  m_download->peer_disconnected(peerConnection,
+                                PeerList::disconnect_set_time | (redial ? PeerList::disconnect_available : 0) |
+                                ((flags & disconnect_idle) ? PeerList::disconnect_idle : 0));
 
   // Delete after the signal to ensure the address of 'v' doesn't get
   // allocated for a different PCB in the signal.
@@ -219,7 +208,7 @@ struct connection_list_less {
 ConnectionList::iterator
 ConnectionList::find(const char* id) {
   return std::find_if(begin(), end(), [id](Peer* p) {
-      return *HashString::cast_from(id) == p->m_ptr()->peer_info()->id();
+      return *sha1_hash::cast_from_data_no_check(id) == p->m_ptr()->peer_info()->id();
     });
 }
 

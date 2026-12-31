@@ -1,6 +1,6 @@
 #include "config.h"
 
-#include <cstring>
+#include "hash_checker.h"
 
 #include "data/chunk_list.h"
 #include "data/hash_queue.h"
@@ -9,8 +9,6 @@
 #include "torrent/data/download_data.h"
 #include "torrent/system/types.h"
 #include "torrent/utils/log.h"
-
-#include "hash_checker.h"
 
 #define LT_LOG_DEBUG(log_fmt, ...)                                      \
   lt_log_print_hash(LOG_STORAGE_DEBUG, m_chunk_list->data()->hash(), "hash_checker : " log_fmt, __VA_ARGS__);
@@ -134,15 +132,17 @@ HashChecker::check_chunk(ChunkHandle handle, bool hashing) {
 }
 
 void
-HashChecker::receive_hash_done(ChunkHandle handle, const char* hash) {
+HashChecker::receive_hash_done(ChunkHandle handle, hash_view hash) {
   if (!handle.is_valid())
     throw internal_error("HashChecker::receive_hash_done() called on an invalid chunk.");
 
+  const sha1_hash* expected = sha1_hash::cast_from_data_no_check(m_hashes.data() + sha1_hash::size_data * handle.index());
+
   if (is_checking()) {
-    if (hash == nullptr) {
+    if (hash.empty()) {
       receive_chunk_cleared(handle.index());
     } else {
-      if (std::memcmp(hash, m_hashes.data() + 20 * handle.index(), 20) == 0)
+      if (hash == *expected)
         m_slot_chunk_completed(handle.index());
 
       receive_chunkdone(handle.index());
@@ -152,11 +152,11 @@ HashChecker::receive_hash_done(ChunkHandle handle, const char* hash) {
     return;
   }
 
-  if (hash != nullptr) {
+  if (!hash.empty()) {
     if (!is_checked())
       throw internal_error("HashChecker::receive_hash_done() was not expecting a hash.");
 
-    m_slot_hash_done(handle, std::memcmp(hash, m_hashes.data() + 20 * handle.index(), 20) == 0);
+    m_slot_hash_done(handle, hash == *expected);
   }
 
   auto* data = m_chunk_list->data();

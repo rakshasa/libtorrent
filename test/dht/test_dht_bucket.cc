@@ -22,7 +22,7 @@ make_cached_node(unsigned int index, unsigned int last_seen) {
   cache.insert_key("p", int64_t{6881});
   cache.insert_key("t", int64_t{last_seen});
 
-  std::string id(torrent::HashString::size_data, '\x11');
+  std::string id(torrent::sha1_hash::size_data, '\x11');
   id[0] = static_cast<char>(0x20 + index);
 
   return std::make_unique<torrent::DhtNode>(id, cache);
@@ -30,8 +30,8 @@ make_cached_node(unsigned int index, unsigned int last_seen) {
 
 std::unique_ptr<torrent::DhtBucket>
 make_bucket() {
-  torrent::HashString begin;
-  torrent::HashString end;
+  torrent::sha1_hash begin;
+  torrent::sha1_hash end;
 
   begin.clear();
   end.clear(0xFF);

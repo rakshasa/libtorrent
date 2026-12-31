@@ -109,7 +109,7 @@ DownloadConstructor::parse_name(const Object& b) {
 
 void
 DownloadConstructor::parse_info(const Object& b) {
-  FileList* fileList = m_download->main()->file_list();
+  FileList* fileList = m_download->file_list();
 
   if (!fileList->empty())
     throw internal_error("parse_info received an already initialized Content object.");
@@ -126,7 +126,7 @@ DownloadConstructor::parse_info(const Object& b) {
     if (b.has_key("length") || b.has_key("files"))
       throw input_error("Meta-download has file entries.");
 
-    if (b.get_key_string("pieces").length() != HashString::size_data)
+    if (b.get_key_string("pieces").length() != sha1_hash::size_data)
       throw input_error("Meta-download has invalid piece data.");
 
     if (m_download->info()->name_sanitized() != utils::transform_to_hex_str(b.get_key_string("pieces")) + ".meta")
@@ -186,7 +186,7 @@ DownloadConstructor::parse_tracker(const Object& b) {
   }
 
   if (!m_download->info()->is_private())
-    m_download->main()->tracker_list()->insert_url(m_download->main()->tracker_list()->size_group(), "dht://");
+    m_download->protocol()->tracker_list()->insert_url(m_download->protocol()->tracker_list()->size_group(), "dht://");
 
   // Deprecating DHT nodes key in torrent files as this is no longer needed.
   // if (b.has_key_list("nodes")) {
@@ -194,7 +194,7 @@ DownloadConstructor::parse_tracker(const Object& b) {
   //     add_dht_node(node);
   // }
 
-  m_download->main()->tracker_list()->randomize_group_entries();
+  m_download->protocol()->tracker_list()->randomize_group_entries();
 }
 
 void
@@ -202,7 +202,7 @@ DownloadConstructor::add_tracker_group(const Object& b) {
   if (!b.is_list())
     throw bencode_error("Tracker group list not a list");
 
-  auto group = m_download->main()->tracker_list()->size_group();
+  auto group = m_download->protocol()->tracker_list()->size_group();
 
   for (const auto& tracker : b.as_list()) {
     add_tracker_single(tracker, group);
@@ -214,7 +214,7 @@ DownloadConstructor::add_tracker_single(const Object& b, int group) {
   if (!b.is_string())
     throw bencode_error("Tracker entry not a string");
 
-  m_download->main()->tracker_list()->insert_url(group, utils::trim_spaces_str(b.as_string()));
+  m_download->protocol()->tracker_list()->insert_url(group, utils::trim_spaces_str(b.as_string()));
 }
 
 void
@@ -224,7 +224,7 @@ DownloadConstructor::parse_single_file(const Object& b, uint32_t chunkSize) {
   if (length < 0)
     throw input_error("Bad torrent file, invalid length for file.");
 
-  FileList* fileList = m_download->main()->file_list();
+  FileList* fileList = m_download->file_list();
   fileList->initialize(length, chunkSize);
   fileList->set_multi_file(false);
 
@@ -290,7 +290,7 @@ DownloadConstructor::parse_multi_files(const Object& b, uint32_t chunk_size) {
   if (any_of_shared_prefix(split_list))
     throw input_error("Bad torrent file, a file path is a duplicate or the prefix of another.");
 
-  FileList* file_list = m_download->main()->file_list();
+  FileList* file_list = m_download->file_list();
   file_list->set_multi_file(true);
 
   file_list->initialize(torrent_size, chunk_size);
@@ -325,8 +325,8 @@ DownloadConstructor::create_path(const Object::list_type& plist) {
 }
 
 static const char*
-parse_base32_sha1(const char* pos, const char* end, HashString& hash) {
-  HashString::iterator hashItr = hash.begin();
+parse_base32_sha1(const char* pos, const char* end, sha1_hash& hash) {
+  sha1_hash::iterator hashItr = hash.begin();
 
   static constexpr int base_shift = 8+8-5;
   int shift = base_shift;
@@ -373,7 +373,7 @@ DownloadConstructor::parse_magnet_uri(Object& b, const std::string& uri) {
   const char* end = uri.c_str() + uri.size();
 
   Object trackers(Object::create_list());
-  HashString hash;
+  sha1_hash hash;
   bool hashValid = false;
 
   while (pos != end) {
@@ -431,13 +431,13 @@ DownloadConstructor::parse_magnet_uri(Object& b, const std::string& uri) {
     }
 
     if (is_btih) {
-      if (decoded.length() == torrent::HashString::size_data) {
+      if (decoded.length() == torrent::sha1_hash::size_data) {
         // url-encoded hash as per magnet URN specs
 
-        hash      = *HashString::cast_from(decoded);
+        hash      = *sha1_hash::cast_from_view_no_check(decoded);
         hashValid = true;
 
-      } else if (decoded.length() == torrent::HashString::size_data * 2) {
+      } else if (decoded.length() == torrent::sha1_hash::size_data * 2) {
         // hex-encoded hash as per BEP 0009
 
         if (utils::transform_from_hex(decoded, hash) != hash.end())

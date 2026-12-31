@@ -4,7 +4,7 @@
 #include <list>
 #include <vector>
 
-#include "torrent/hash_string.h"
+#include "torrent/types/sha1_hash.h"
 #include "torrent/object_raw_bencode.h"
 
 namespace torrent {
@@ -28,7 +28,7 @@ public:
   using base_type::size;
   using base_type::empty;
 
-  DhtBucket(const HashString& begin, const HashString& end);
+  DhtBucket(const sha1_hash& begin, const sha1_hash& end);
 
   // Add new node. Does NOT set node's bucket automatically (to allow adding a
   // node to multiple buckets, with only one "main" bucket.)
@@ -37,15 +37,15 @@ public:
   void                remove_node(DhtNode* n);
 
   // Bucket's ID range functions.
-  const HashString&   id_range_begin() const                  { return m_begin; }
-  HashString&         id_range_begin()                        { return m_begin; }
-  const HashString&   id_range_end() const                    { return m_end; }
+  const sha1_hash&    id_range_begin() const                  { return m_begin; }
+  sha1_hash&          id_range_begin()                        { return m_begin; }
+  const sha1_hash&    id_range_end() const                    { return m_end; }
 
-  bool                is_in_range(const HashString& id) const { return m_begin <= id && id <= m_end; }
+  bool                is_in_range(const sha1_hash& id) const { return m_begin <= id && id <= m_end; }
 
   // Find middle or random ID in bucket.
-  void                get_mid_point(HashString* middle) const;
-  void                get_random_id(HashString* rand_id) const;
+  void                get_mid_point(sha1_hash* middle) const;
+  void                get_random_id(sha1_hash* rand_id) const;
 
   // Node counts and bucket stats.
   bool                is_full() const                         { return size() >= num_nodes; }
@@ -68,7 +68,7 @@ public:
   // Split the bucket in two and redistribute nodes. Returned bucket is the
   // lower half, "this" bucket keeps the upper half.   Sets parent/child so
   // that the bucket the given ID falls in is the child.
-  DhtBucket*          split(const HashString& id);
+  DhtBucket*          split(const sha1_hash& id);
 
   // Parent and child buckets.  Parent is the adjacent bucket with double the
   // ID width, child the adjacent bucket with half the width (except the very
@@ -102,8 +102,8 @@ private:
   // These are 40 bytes together, so might as well put them last.
   // m_end is const because it is used as key for the DhtRouter routing table
   // map, which would be inconsistent if m_end were changed carelessly.
-  HashString          m_begin;
-  HashString          m_end;
+  sha1_hash           m_begin;
+  sha1_hash           m_end;
 
   // Room for a reply's worth of IPv6 nodes (38 bytes each, BEP 32); an IPv4 bucket fills 26 bytes a node.
   char                m_fullCache[num_nodes * 38];

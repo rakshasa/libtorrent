@@ -2,8 +2,9 @@
 
 #include "test/torrent/test_tracker_timeout.h"
 
+#include <tracker_controller.h>
+
 #include "test/torrent/test_tracker_list.h"
-#include "tracker/tracker_controller.h"
 
 CPPUNIT_TEST_SUITE_REGISTRATION(TestTrackerTimeout);
 

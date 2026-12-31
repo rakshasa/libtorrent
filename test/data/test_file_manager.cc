@@ -6,6 +6,9 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "data/memory_chunk.h"
@@ -118,4 +121,28 @@ test_file_manager::test_evict_uses_least_active_cache() {
 
   CPPUNIT_ASSERT_EQUAL(static_cast<uint64_t>(2), fixture.manager().files_closed_counter());
   CPPUNIT_ASSERT_EQUAL(static_cast<torrent::FileManager::size_type>(46), fixture.manager().open_files());
+}
+
+void
+test_file_manager::test_mapping_keeps_access_time() {
+#ifdef O_NOATIME
+  file_manager_fixture fixture(1, 64);
+
+  const timespec times[2]{{1000, 0}, {2000, 0}};
+  struct stat    status{};
+  int            fd = fixture.file(0)->file_descriptor();
+
+  CPPUNIT_ASSERT(::ftruncate(fd, 4096) == 0);
+
+  // Read before it was last changed, as every file is that is being downloaded: with "relatime"
+  // the next mapping would update the access time.
+  CPPUNIT_ASSERT(::futimens(fd, times) == 0);
+
+  void* memory = ::mmap(nullptr, 4096, PROT_READ, MAP_SHARED, fd, 0);
+
+  CPPUNIT_ASSERT(memory != MAP_FAILED);
+  CPPUNIT_ASSERT(::munmap(memory, 4096) == 0);
+  CPPUNIT_ASSERT(::fstat(fd, &status) == 0);
+  CPPUNIT_ASSERT_EQUAL(times[0].tv_sec, status.st_atim.tv_sec);
+#endif
 }

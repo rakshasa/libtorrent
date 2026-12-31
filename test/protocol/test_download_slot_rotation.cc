@@ -11,6 +11,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include "data/chunk_list.h"
 #include "download/chunk_selector.h"
 #include "download/download_context.h"
 #include "download/download_protocol.h"
@@ -18,6 +19,7 @@
 #include "protocol/extensions.h"
 #include "protocol/peer_connection_base.h"
 #include "protocol/peer_connection_leech.h"
+#include "torrent/data/download_data.h"
 #include "torrent/download/choke_group.h"
 #include "torrent/download/choke_queue.h"
 #include "torrent/download/group_entry.h"
@@ -95,6 +97,8 @@ leech_connection::leech_connection(torrent::DownloadProtocol* download, int fd, 
   m_download   = download;
   m_extensions = new torrent::ProtocolExtension;
   m_up.protocol->set_throttle(&m_throttle);
+  m_down.protocol->set_throttle(&m_throttle);
+  m_peer_chunks.download_throttle()->set_list_iterator(m_throttle.end());
   request_list()->set_delegator(download->delegator());
   request_list()->set_peer_chunks(&m_peer_chunks);
   set_file_descriptor(fd);
@@ -449,6 +453,49 @@ test_download_slot_rotation::test_balance_does_not_rotate() {
 }
 
 void
+test_download_slot_rotation::test_remote_unchoke_after_choke() {
+  int fds[2];
+  CPPUNIT_ASSERT(::socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+
+  torrent::download::DownloadContext context;
+  torrent::DownloadData data;
+  torrent::ChunkList chunks;
+  torrent::DownloadProtocol download(&context, &data, &chunks);
+  torrent::choke_group group;
+  auto* queue = group.down_queue();
+
+  download.set_choke_group(&group);
+  download.down_group_entry()->set_max_slots(1);
+  int grants{};
+
+  queue->set_slot_unchoke([&](int n) {
+      if (n > 0)
+        grants += n;
+    });
+  queue->set_slot_connection(&torrent::PeerConnectionBase::receive_download_choke);
+
+  leech_connection connection(&download, fds[0], false);
+  connection.down_choke()->set_entry(download.down_group_entry());
+  connection.state().mark_choked();
+
+  // A rate-limited seed may take back its first unchoke before reading INTERESTED.
+  const unsigned char messages[] = {0, 0, 0, 1, torrent::ProtocolBase::UNCHOKE,
+                                    0, 0, 0, 1, torrent::ProtocolBase::CHOKE};
+  CPPUNIT_ASSERT(::write(fds[1], messages, sizeof(messages)) == sizeof(messages));
+  connection.event_read();
+  CPPUNIT_ASSERT(connection.state().is_choked_local());
+
+  connection.state().clear_pending_request();
+  CPPUNIT_ASSERT(::write(fds[1], messages, 5) == 5);
+  connection.event_read();
+  ::close(fds[1]);
+
+  queue->disconnected(&connection, connection.down_choke());
+  CPPUNIT_ASSERT_EQUAL(2, grants);
+  CPPUNIT_ASSERT(connection.state().has_pending_request());
+}
+
+void
 test_download_slot_rotation::test_interest_restored_after_remote_choke() {
   slot_connection c;
   c.initalize_withhold_state();
@@ -525,7 +572,9 @@ test_download_slot_rotation::test_no_pieces_sends_not_interested() {
     CPPUNIT_ASSERT(::socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
 
     torrent::download::DownloadContext context;
-    torrent::DownloadProtocol download(&context);
+    torrent::DownloadData data;
+    torrent::ChunkList chunks;
+    torrent::DownloadProtocol download(&context, &data, &chunks);
     torrent::choke_group group;
     slot_entry entry;
     auto* queue = group.down_queue();
@@ -534,6 +583,7 @@ test_download_slot_rotation::test_no_pieces_sends_not_interested() {
     download.delegator()->slot_chunk_find() = [](auto*) {
       return torrent::ChunkSelector::find_result{torrent::ChunkSelector::invalid_chunk, false};
     };
+    download.delegator()->slot_memory_short() = [] { return false; };
 
     leech_connection connection(&download, fds[0], pending_interest);
     connection.down_choke()->set_entry(&entry);

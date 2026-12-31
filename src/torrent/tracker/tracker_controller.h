@@ -1,27 +1,21 @@
-// Temporary classes for thread-safe tracker related classes.
-//
-// These will be renamed after movimg the old torrent/tracker_* classes to src/tracker.
-
-#ifndef LIBTORRENT_TRACKER_WRAPPER_H
-#define LIBTORRENT_TRACKER_WRAPPER_H
+#ifndef LIBTORRENT_TORRENT_TRACKER_CONTROLLER_H
+#define LIBTORRENT_TORRENT_TRACKER_CONTROLLER_H
 
 #include <functional>
 #include <memory>
 #include <torrent/common.h>
-#include <torrent/hash_string.h>
-
-// TODO: Rename to TrackerController when torrent::TrackerController is moved.
+#include <torrent/types/sha1_hash.h>
 
 namespace torrent::tracker {
 
-class LIBTORRENT_EXPORT TrackerControllerWrapper {
+class LIBTORRENT_EXPORT TrackerController {
 public:
-  using ptr_type          = std::shared_ptr<TrackerController>;
+  using ptr_type          = std::shared_ptr<torrent::TrackerController>;
   using slot_string       = std::function<void(const std::string&)>;
   using slot_address_list = std::function<uint32_t(AddressList*)>;
 
-  TrackerControllerWrapper() = default;
-  TrackerControllerWrapper(const HashString& info_hash, std::shared_ptr<TrackerController>&& controller);
+  TrackerController() = default;
+  TrackerController(const sha1_hash& info_hash, std::shared_ptr<torrent::TrackerController>&& controller);
 
   bool                is_valid() const  { return m_ptr != nullptr; }
 
@@ -36,7 +30,7 @@ public:
   bool                has_active_trackers_not_scrape() const;
   bool                has_usable_trackers() const;
 
-  const HashString&   info_hash() const { return m_info_hash; }
+  const sha1_hash&    info_hash() const { return m_info_hash; }
 
   uint32_t            key() const;
 
@@ -62,17 +56,18 @@ public:
   Tracker             c_find_if(const std::function<bool(const Tracker&)>& f) const;
   void                c_for_each(const std::function<void(const Tracker&)>& f) const;
 
-  bool operator<(const TrackerControllerWrapper& rhs) const;
+  bool operator<(const TrackerController& rhs) const;
 
 protected:
   friend class torrent::download::Download;
   friend class torrent::DownloadProtocol;
   friend class torrent::download::DownloadCore;
+  friend class torrent::TrackerList;
   friend class Manager;
 
-  TrackerController*       get()        { return m_ptr.get(); }
-  const TrackerController* get() const  { return m_ptr.get(); }
-  ptr_type&                get_shared() { return m_ptr; }
+  torrent::TrackerController*       get()        { return m_ptr.get(); }
+  const torrent::TrackerController* get() const  { return m_ptr.get(); }
+  ptr_type&                         get_shared() { return m_ptr; }
 
   void                enable();
   void                enable_dont_reset_stats();
@@ -90,20 +85,20 @@ protected:
 
 private:
   ptr_type            m_ptr;
-  HashString          m_info_hash;
+  sha1_hash           m_info_hash;
 };
 
 inline
-TrackerControllerWrapper::TrackerControllerWrapper(const HashString& info_hash, std::shared_ptr<TrackerController>&& controller) :
+TrackerController::TrackerController(const sha1_hash& info_hash, std::shared_ptr<torrent::TrackerController>&& controller) :
   m_ptr(std::move(controller)),
   m_info_hash(info_hash) {
 }
 
 inline bool
-TrackerControllerWrapper::operator<(const TrackerControllerWrapper& rhs) const {
+TrackerController::operator<(const TrackerController& rhs) const {
   return this->get() < rhs.get();
 }
 
 } // namespace torrent::tracker
 
-#endif // LIBTORRENT_TRACKER_TRACKER_WRAPPER_H
+#endif // LIBTORRENT_TORRENT_TRACKER_CONTROLLER_H
