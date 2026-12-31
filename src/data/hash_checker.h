@@ -15,7 +15,10 @@ namespace torrent {
 
 class ChunkList;
 class HashQueue;
-namespace download { struct DownloadContext; }
+namespace download {
+class PieceLayers;
+struct DownloadContext;
+}
 
 namespace data {
 
@@ -27,7 +30,7 @@ public:
   using hash_done_type    = std::function<void(const ChunkHandle&, bool)>;
   using index_type        = std::function<void(uint32_t)>;
 
-  HashChecker(ChunkList* c, HashQueue* hash_queue, const std::string& hashes, download::DownloadContext* context);
+  HashChecker(ChunkList* c, HashQueue* hash_queue, const std::string& hashes, const download::PieceLayers* piece_layers, download::DownloadContext* context);
   ~HashChecker() { clear(); }
 
   bool                start(bool try_quick);
@@ -70,7 +73,10 @@ private:
 
   ChunkList*          m_chunk_list;
   HashQueue*          m_hash_queue;
+
+  // The SHA-1 hashes of the chunks, or the merkle trees of a BEP 52 torrent.
   const std::string&  m_hashes;
+  const download::PieceLayers* m_piece_layers;
 
   hash_done_type         m_slot_hash_done;
   index_type             m_slot_chunk_completed;

@@ -92,8 +92,10 @@ DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_
 
   m_protocol->tracker_list()->set_key(tracker_key);
 
+  m_context.piece_layers = piece_layers();
+
   // Hash cleanup must be registered before storage sync and protocol close.
-  m_hash_checker = std::make_unique<data::HashChecker>(&m_chunk_list, hash_queue(), m_hash, &m_context);
+  m_hash_checker = std::make_unique<data::HashChecker>(&m_chunk_list, hash_queue(), m_hash, m_piece_layers.get(), &m_context);
 
   m_hash_checker->slot_hash_done() = [this](const auto& h, bool matches) {
       m_protocol->receive_chunk_hash_done(h, matches, m_file_list);

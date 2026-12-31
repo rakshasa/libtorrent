@@ -371,6 +371,12 @@ PeerConnection<type>::read_message() {
     read_allowed_fast(buf->read_32());
     return true;
 
+  case ProtocolBase::HASH_REQUEST:
+    if (!read_hash_request(length))
+      break;
+
+    return true;
+
   default:
     throw communication_error("Received unsupported message type.");
   }
@@ -662,6 +668,7 @@ PeerConnection<type>::fill_write_buffer() {
   }
 
   if (!send_pending_extension() &&
+      !send_pending_hashes() &&
       m_up.is_unchoked() &&
       !m_peer_chunks.upload_queue()->empty() &&
       m_up.protocol->can_write_piece() &&
@@ -706,7 +713,8 @@ PeerConnection<type>::event_write() {
 
           // fall through to WRITE_PIECE case below
 
-        } else if (m_up.protocol->last_command() == ProtocolBase::EXTENSION_PROTOCOL) {
+        } else if (m_up.protocol->last_command() == ProtocolBase::EXTENSION_PROTOCOL ||
+                   m_up.protocol->last_command() == ProtocolBase::HASHES) {
           m_up.protocol->set_state(ProtocolWrite::WRITE_EXTENSION);
           break;
 

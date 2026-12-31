@@ -19,6 +19,8 @@ class Piece;
 
 namespace download {
 
+class PieceLayers;
+
 struct DownloadContext {
   using callback_type      = std::function<void()>;
   using callback_uint_type = std::function<void(uint32_t)>;
@@ -26,6 +28,7 @@ struct DownloadContext {
   using callback_uint_list = std::vector<callback_uint_type>;
 
   DownloadInfo*            info{};
+  const PieceLayers*       piece_layers{};
 
   callback_uint_list       do_open;
   callback_list            do_close;
