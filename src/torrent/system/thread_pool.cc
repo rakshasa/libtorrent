@@ -7,7 +7,6 @@
 #include <system_error>
 
 #include "torrent/exceptions.h"
-#include "torrent/system/callbacks.h"
 #include "torrent/system/thread.h"
 
 namespace torrent::system {
@@ -16,8 +15,7 @@ PoolTask::~PoolTask() = default;
 
 ThreadPool::ThreadPool(const char* thread_name, size_t max_thread_count)
   : m_thread_name(thread_name),
-    m_max_thread_count(max_thread_count),
-    m_callback_finished(make_callback_id()) {
+    m_max_thread_count(max_thread_count) {
 }
 
 ThreadPool::~ThreadPool() {
@@ -40,9 +38,6 @@ ThreadPool::waiting_task_count() {
 
 bool
 ThreadPool::add_task(const task_ptr& task) {
-  if (task->m_state != PoolTask::STATE_NEW)
-    throw internal_error("ThreadPool::add_task() called with a task that has been added before.");
-
   if (m_owner == nullptr)
     m_owner = Thread::self();
 
@@ -64,7 +59,6 @@ ThreadPool::add_task(const task_ptr& task) {
     return false;
 
   m_waiting_tasks.push_back(task);
-  task->m_state = PoolTask::STATE_ADDED;
 
   if (wake_thread) {
     m_wakeup.store(true, std::memory_order_release);
@@ -77,11 +71,6 @@ ThreadPool::add_task(const task_ptr& task) {
 
 void
 ThreadPool::cancel_task(const task_ptr& task) {
-  if (task->m_state != PoolTask::STATE_ADDED)
-    return;
-
-  task->m_state = PoolTask::STATE_CANCELLED;
-
   auto lock = std::scoped_lock(m_mutex);
   auto itr  = std::find(m_waiting_tasks.begin(), m_waiting_tasks.end(), task);
 
@@ -108,10 +97,6 @@ ThreadPool::stop_threads() {
     thread.join();
 
   m_threads.clear();
-  m_finished_tasks.clear();
-
-  if (m_owner != nullptr)
-    m_owner->cancel_callback(m_callback_finished);
 }
 
 void
@@ -132,10 +117,8 @@ ThreadPool::run_tasks() {
   pthread_setname_np(pthread_self(), m_thread_name);
 #endif
 
-  while (auto task = next_task()) {
+  while (auto task = next_task())
     task->run_task();
-    finish_task(std::move(task));
-  }
 }
 
 ThreadPool::task_ptr
@@ -161,44 +144,6 @@ ThreadPool::next_task() {
   m_waiting_tasks.pop_front();
 
   return task;
-}
-
-void
-ThreadPool::finish_task(task_ptr task) {
-  bool should_signal{};
-
-  {
-    auto lock = std::scoped_lock(m_mutex);
-
-    should_signal = m_finished_tasks.empty();
-    m_finished_tasks.push_back(std::move(task));
-  }
-
-  if (should_signal)
-    m_owner->callback(m_callback_finished, [this] { receive_finished_tasks(); });
-}
-
-// Any of the tasks may be cancelled, or the threads stopped, by the ones received before it.
-void
-ThreadPool::receive_finished_tasks() {
-  std::vector<task_ptr> finished_tasks;
-
-  {
-    auto lock = std::scoped_lock(m_mutex);
-
-    finished_tasks.swap(m_finished_tasks);
-  }
-
-  for (auto& task : finished_tasks) {
-    if (m_is_stopped)
-      return;
-
-    if (task->m_state != PoolTask::STATE_ADDED)
-      continue;
-
-    task->m_state = PoolTask::STATE_FINISHED;
-    task->event_finished();
-  }
 }
 
 } // namespace torrent::system

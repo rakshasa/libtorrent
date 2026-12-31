@@ -3,6 +3,7 @@
 #include "test_chunk_read_task.h"
 
 #include <algorithm>
+#include <atomic>
 #include <fcntl.h>
 #include <stdlib.h>
 #include <sys/mman.h>
@@ -50,6 +51,38 @@ create_chunk_of_two_files() {
   return chunk;
 }
 
+// The thread of the pool waits before the read, and again after it has queued the result.
+class BlockedReadTask : public torrent::ChunkReadTask {
+public:
+  using torrent::ChunkReadTask::ChunkReadTask;
+
+  std::atomic<bool> is_running{};
+  std::atomic<bool> can_read{};
+  std::atomic<bool> has_read{};
+
+  // Not a member, as the task may be deleted as soon as this is true.
+  std::atomic<bool>* can_return{};
+
+protected:
+  void run_task() override {
+    is_running = true;
+    can_read.wait(false);
+
+    torrent::ChunkReadTask::run_task();
+
+    has_read = true;
+
+    if (can_return != nullptr)
+      can_return->wait(false);
+  }
+};
+
+void
+set_and_notify(std::atomic<bool>& flag) {
+  flag = true;
+  flag.notify_all();
+}
+
 } // namespace
 
 void
@@ -87,11 +120,130 @@ TestChunkReadTask::test_cancelled_task_does_not_call_slot() {
   // Cancel after the read, before the main thread receives it.
   CPPUNIT_ASSERT(wait_for_true([&] { return read_pool.idle_thread_count() == 1; }));
   CPPUNIT_ASSERT(wait_for_true([&] { return chunk->is_incore(0, 1000); }));
-  read_pool.cancel_task(task);
+  task->cancel();
 
   m_main_thread->test_process_events_without_cached_time();
 
   CPPUNIT_ASSERT(!is_slot_called);
+  CPPUNIT_ASSERT(!task->is_finished());
+  CPPUNIT_ASSERT(task.use_count() == 1);
+}
+
+// The result is queued after the task was cancelled and the chunk unmapped.
+void
+TestChunkReadTask::test_cancelled_while_being_read() {
+  torrent::system::ThreadPool read_pool("test-read", 1);
+
+  bool is_slot_called{};
+
+  auto chunk = create_chunk_of_two_files();
+  auto task  = std::make_shared<BlockedReadTask>(chunk.get(), 0, 1000, [&] { is_slot_called = true; });
+
+  CPPUNIT_ASSERT(read_pool.add_task(task));
+  CPPUNIT_ASSERT(wait_for_true([&] { return task->is_running.load(); }));
+
+  task->cancel();
+  read_pool.cancel_task(task);
+  chunk.reset();
+
+  set_and_notify(task->can_read);
+
+  CPPUNIT_ASSERT(wait_for_true([&] { return read_pool.idle_thread_count() == 1; }));
+  CPPUNIT_ASSERT(task->has_read);
+
+  m_main_thread->test_process_events_without_cached_time();
+
+  CPPUNIT_ASSERT(!is_slot_called);
+  CPPUNIT_ASSERT(!task->is_finished());
+}
+
+// The slot may cancel both its own task and one that has finished at the same time.
+void
+TestChunkReadTask::test_cancelled_by_slot() {
+  torrent::system::ThreadPool read_pool("test-read", 1);
+
+  std::shared_ptr<torrent::ChunkReadTask> task_1;
+  std::shared_ptr<torrent::ChunkReadTask> task_2;
+
+  int slot_calls{};
+
+  auto cancel_both = [&] {
+      slot_calls++;
+
+      task_1->cancel();
+      task_2->cancel();
+      task_1.reset();
+      task_2.reset();
+    };
+
+  auto chunk = create_chunk_of_two_files();
+
+  task_1 = std::make_shared<torrent::ChunkReadTask>(chunk.get(), 0, 1000, cancel_both);
+  task_2 = std::make_shared<torrent::ChunkReadTask>(chunk.get(), 0, 1000, cancel_both);
+
+  CPPUNIT_ASSERT(read_pool.add_task(task_1));
+  CPPUNIT_ASSERT(read_pool.add_task(task_2));
+  CPPUNIT_ASSERT(wait_for_true([&] { return read_pool.waiting_task_count() == 0 && read_pool.idle_thread_count() == 1; }));
+
+  m_main_thread->test_process_events_without_cached_time();
+
+  CPPUNIT_ASSERT(slot_calls == 1);
+  CPPUNIT_ASSERT(task_1 == nullptr);
+}
+
+// The main thread is done with the task while the pool still has it, so the pool deletes it.
+void
+TestChunkReadTask::test_deleted_by_pool() {
+  torrent::system::ThreadPool read_pool("test-read", 1);
+
+  bool is_slot_called{};
+
+  auto chunk     = create_chunk_of_two_files();
+  auto task      = std::make_shared<BlockedReadTask>(chunk.get(), 0, 1000, [&] { is_slot_called = true; });
+  auto weak_task = std::weak_ptr<BlockedReadTask>(task);
+
+  std::atomic<bool> can_return{};
+
+  task->can_return = &can_return;
+  task->can_read   = true;
+
+  CPPUNIT_ASSERT(read_pool.add_task(task));
+  CPPUNIT_ASSERT(wait_for_true([&] { m_main_thread->test_process_events_without_cached_time(); return is_slot_called; }));
+  CPPUNIT_ASSERT(task->is_finished());
+
+  task.reset();
+  CPPUNIT_ASSERT(!weak_task.expired());
+
+  set_and_notify(can_return);
+
+  CPPUNIT_ASSERT(wait_for_true([&] { return weak_task.expired(); }));
+}
+
+// A result may be waiting for the main thread when the pool is gone.
+void
+TestChunkReadTask::test_received_after_pool_is_deleted() {
+  auto read_pool = std::make_unique<torrent::system::ThreadPool>("test-read", 1);
+
+  int slot_calls{};
+
+  auto chunk  = create_chunk_of_two_files();
+  auto task_1 = std::make_shared<torrent::ChunkReadTask>(chunk.get(), 0, 1000, [&] { slot_calls++; });
+  auto task_2 = std::make_shared<torrent::ChunkReadTask>(chunk.get(), 0, 1000, [&] { slot_calls++; });
+
+  CPPUNIT_ASSERT(read_pool->add_task(task_1));
+  CPPUNIT_ASSERT(read_pool->add_task(task_2));
+  CPPUNIT_ASSERT(wait_for_true([&] { return read_pool->waiting_task_count() == 0 && read_pool->idle_thread_count() == 1; }));
+
+  read_pool.reset();
+  task_2->cancel();
+
+  CPPUNIT_ASSERT(slot_calls == 0);
+
+  m_main_thread->test_process_events_without_cached_time();
+
+  CPPUNIT_ASSERT(slot_calls == 1);
+  CPPUNIT_ASSERT(task_1->is_finished());
+  CPPUNIT_ASSERT(!task_2->is_finished());
 }
 
 void

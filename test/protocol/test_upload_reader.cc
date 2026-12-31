@@ -2,6 +2,7 @@
 
 #include "test_upload_reader.h"
 
+#include <thread>
 #include <sys/mman.h>
 
 #include "data/thread_disk.h"
@@ -232,6 +233,55 @@ TestUploadReader::test_clear_while_reading() {
   m_main_thread->test_process_events_without_cached_time();
 
   CPPUNIT_ASSERT(m_next_block_ready_calls == 0);
+}
+
+// The read has finished, and the main thread has yet to be told when the connection is closed.
+void
+TestUploadReader::test_deleted_before_read_is_received() {
+  if (!can_wait_for_memory())
+    return;
+
+  request_blocks(3, 0, 4);
+
+  CPPUNIT_ASSERT(!is_next_block_ready());
+  CPPUNIT_ASSERT(wait_for_true([&] { return m_chunk_read_pool->idle_thread_count() == 1; }));
+
+  m_upload_reader.reset();
+
+  CPPUNIT_ASSERT(!is_chunk_mapped(3));
+
+  m_main_thread->test_process_events_without_cached_time();
+
+  CPPUNIT_ASSERT(m_next_block_ready_calls == 0);
+}
+
+// Closed over and over at any point of the reads, which the main thread receives in between.
+void
+TestUploadReader::test_cleared_at_any_time() {
+  if (!can_wait_for_memory())
+    return;
+
+  for (uint32_t i = 0; i < 500; i++) {
+    m_requested_blocks.clear();
+    request_blocks(i % chunk_count, 0, 4);
+    request_blocks((i + 1) % chunk_count, 0, 4);
+
+    is_next_block_ready();
+
+    if (i % 3 == 0)
+      std::this_thread::yield();
+
+    if (i % 5 == 0)
+      m_main_thread->test_process_events_without_cached_time();
+
+    int calls_before = m_next_block_ready_calls;
+
+    m_upload_reader->clear();
+    m_main_thread->test_process_events_without_cached_time();
+
+    CPPUNIT_ASSERT(m_next_block_ready_calls == calls_before);
+    CPPUNIT_ASSERT(!is_chunk_mapped(i % chunk_count));
+  }
 }
 
 // The connection is closed if the peer has gone when the block is written.

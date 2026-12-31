@@ -16,35 +16,21 @@ public:
   PoolTask() = default;
   virtual ~PoolTask();
 
-  bool                is_finished() const;
-
 protected:
   friend class ThreadPool;
 
-  // Called in a thread of the pool. The task may be cancelled at any time, so use only what it keeps
-  // to itself.
+  // Called in a thread of the pool, which may also be the one to delete the task.
+  //
+  // The pool does nothing when the task is done. If a thread waits for the result, the task passes it
+  // on by itself, with a callback for example.
   virtual void        run_task() = 0;
-
-  // Called in the thread the pool belongs to, unless the task was cancelled.
-  virtual void        event_finished() = 0;
 
 private:
   PoolTask(const PoolTask&) = delete;
   PoolTask& operator=(const PoolTask&) = delete;
-
-  enum state_type {
-    STATE_NEW,
-    STATE_ADDED,
-    STATE_FINISHED,
-    STATE_CANCELLED
-  };
-
-  // Not used by the threads of the pool.
-  state_type          m_state{STATE_NEW};
 };
 
-// Named workers wait on a shared atomic. The thread submitting the first task owns the pool
-// and receives completed batches through its callback queue.
+// Named workers wait on a shared atomic. The thread submitting the first task owns the pool.
 class LIBTORRENT_EXPORT ThreadPool {
 public:
   using task_ptr = std::shared_ptr<PoolTask>;
@@ -59,11 +45,10 @@ public:
   // Returns false if there is no thread to run the task, nor any way to start one.
   bool                add_task(const task_ptr& task);
 
-  // Does not wait. The task is left to finish if it is already running.
+  // Does not wait. The task is left to finish if a thread has already taken it.
   void                cancel_task(const task_ptr& task);
 
-  // Waits for the tasks that are running, and drops the rest. No task is received after this, and
-  // none can be added.
+  // Waits for the tasks that are running, and drops the rest. None can be added after this.
   void                stop_threads();
 
 private:
@@ -74,14 +59,10 @@ private:
 
   void                run_tasks();
   task_ptr            next_task();
-  void                finish_task(task_ptr task);
-
-  void                receive_finished_tasks();
 
   const char*              m_thread_name;
   size_t                   m_max_thread_count;
   Thread*                  m_owner{};
-  callback_id              m_callback_finished;
   std::vector<std::thread> m_threads;
 
   align_cacheline
@@ -93,10 +74,7 @@ private:
   bool                     m_is_stopped{};
   size_t                   m_idle_thread_count{};
   std::deque<task_ptr>     m_waiting_tasks;
-  std::vector<task_ptr>    m_finished_tasks;
 };
-
-inline bool   PoolTask::is_finished() const    { return m_state == STATE_FINISHED; }
 
 inline size_t ThreadPool::thread_count() const { return m_threads.size(); }
 

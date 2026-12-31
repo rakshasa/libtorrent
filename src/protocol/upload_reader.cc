@@ -192,8 +192,10 @@ UploadReader::repeat_read_if_dropped(Read& read, const Piece& block) {
 
 void
 UploadReader::release_read(Read& read) {
-  if (read.task != nullptr)
+  if (read.task != nullptr) {
+    read.task->cancel();
     m_chunk_read_pool->cancel_task(read.task);
+  }
 
   m_chunk_list->release(&read.chunk, ChunkList::release_default);
 }
