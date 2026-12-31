@@ -266,9 +266,9 @@ PeerList::connected(const sockaddr* sa, int flags, const sha1_hash* peer_id) {
       if (peer_id == nullptr)
         return range.first;
 
-      auto now      = static_cast<uint32_t>(this_thread::cached_seconds().count());
-      auto failed   = range.second;
-      auto fallback = range.second;
+      auto now        = static_cast<uint32_t>(this_thread::cached_seconds().count());
+      auto failed_itr = range.second;
+      auto idle_itr   = range.second;
 
       for (auto i = range.first; i != range.second; ++i) {
         const auto& peer = *i->second;
@@ -277,15 +277,15 @@ PeerList::connected(const sockaddr* sa, int flags, const sha1_hash* peer_id) {
           if (peer.id() == *peer_id)
             return i;
 
-          if (failed == range.second && peer.failed_counter() != 0)
-            failed = i;
+          if (failed_itr == range.second && peer.failed_counter() != 0)
+            failed_itr = i;
         }
 
-        if (fallback == range.second && (!peer.is_idle_dropped() || now - peer.last_connection() >= idle_refuse_seconds))
-          fallback = i;
+        if (idle_itr == range.second && (!peer.is_idle_dropped() || now - peer.last_connection() >= idle_refuse_seconds))
+          idle_itr = i;
       }
 
-      return failed != range.second ? failed : fallback;
+      return failed_itr != range.second ? failed_itr : idle_itr;
     }();
 
   if (range.first == range.second) {
