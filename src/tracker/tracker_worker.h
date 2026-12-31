@@ -9,7 +9,7 @@
 #include <utility>
 
 #include "torrent/common.h"
-#include "torrent/hash_string.h"
+#include "torrent/types/sha1_hash.h"
 #include "torrent/tracker/tracker_state.h"
 
 class TrackerTest;
@@ -21,10 +21,10 @@ class Manager;
 }
 
 struct TrackerInfo {
-  HashString  info_hash{HashString::new_zero()};
-  HashString  obfuscated_hash{HashString::new_zero()};
-  HashString  info_hash_v2{HashString::new_zero()}; // Set for hybrid torrents.
-  HashString  local_id{HashString::new_zero()};
+  sha1_hash   info_hash{sha1_hash::new_zero()};
+  sha1_hash   obfuscated_hash{sha1_hash::new_zero()};
+  sha1_hash   info_hash_v2{sha1_hash::new_zero()}; // Set for hybrid torrents.
+  sha1_hash   local_id{sha1_hash::new_zero()};
 
   std::string url;
   uint32_t    group{};

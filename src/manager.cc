@@ -44,11 +44,11 @@ Manager::Manager()
   torrent::this_thread::scheduler()->wait_for_ceil_seconds(&m_task_tick, 1s);
 
   m_handshake_manager->slot_download_id() = [](auto hash) -> DownloadProtocol* {
-    auto itr = runtime::download_manager()->find(*HashString::cast_from(hash));
+    auto itr = runtime::download_manager()->find(*sha1_hash::cast_from_data_no_check(hash));
 
     if (itr == runtime::download_manager()->end())
       itr = std::find_if(runtime::download_manager()->begin(), runtime::download_manager()->end(),
-                         [hash](const auto& wrapper) { return wrapper->info()->is_hybrid() && *HashString::cast_from(hash) == wrapper->info()->hash_v2(); });
+                         [hash](const auto& wrapper) { return wrapper->info()->is_hybrid() && *sha1_hash::cast_from_data_no_check(hash) == wrapper->info()->hash_v2(); });
 
     if (itr == runtime::download_manager()->end())
       return nullptr;
@@ -60,8 +60,8 @@ Manager::Manager()
                             [hash](const auto& wrapper) {
                               const auto* info = wrapper->info();
 
-                              return *HashString::cast_from(hash) == info->hash_obfuscated() ||
-                                (info->is_hybrid() && *HashString::cast_from(hash) == info->hash_v2_obfuscated());
+                              return *sha1_hash::cast_from_data_no_check(hash) == info->hash_obfuscated() ||
+                                (info->is_hybrid() && *sha1_hash::cast_from_data_no_check(hash) == info->hash_v2_obfuscated());
                             });
 
     if (itr == runtime::download_manager()->end())

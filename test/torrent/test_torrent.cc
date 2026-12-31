@@ -1112,7 +1112,7 @@ test_torrent::test_runtime_download_manager() {
   download_manager->remove(download);
   guard.download = torrent::download::Download();
   CPPUNIT_ASSERT(download_manager->find(hash) == download_manager->end());
-  CPPUNIT_ASSERT_THROW(download_manager->find_or_throw(*torrent::HashString::cast_from(hash)), torrent::internal_error);
+  CPPUNIT_ASSERT_THROW(download_manager->find_or_throw(*torrent::sha1_hash::cast_from_view_or_throw(hash)), torrent::internal_error);
 
   guard.download = download_manager->add_session(std::move(session), 0);
   CPPUNIT_ASSERT(download_manager->find(hash) != download_manager->end());

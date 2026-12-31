@@ -105,7 +105,7 @@ HashQueue::remove(HashQueueNode::id_type id) {
       }
     }
 
-    itr.slot_done()(*hash_chunk->chunk(), NULL);
+    itr.slot_done()(*hash_chunk->chunk(), {});
     itr.clear();
 
     return true;
@@ -162,7 +162,7 @@ HashQueue::work() {
     HashQueueNode::slot_done_type slotDone = itr->slot_done();
     base_type::erase(itr);
 
-    slotDone(hash_chunk->handle(), hash_value.c_str());
+    slotDone(hash_chunk->handle(), hash_view::from_view_no_check(hash_value));
     delete hash_chunk;
   }
 }

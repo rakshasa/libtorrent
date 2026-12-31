@@ -59,7 +59,7 @@ DownloadManager::DownloadManager() = default;
 DownloadManager::~DownloadManager() = default;
 
 DownloadManager::iterator
-DownloadManager::find_or_throw(const HashString& hash) const {
+DownloadManager::find_or_throw(const sha1_hash& hash) const {
   auto itr = find(hash);
 
   if (itr == end())
@@ -101,10 +101,10 @@ DownloadManager::add_internal(Object* object, uint32_t tracker_key, bool is_sess
 
   // BEP 52: trackers, the DHT and peers use the first 20 bytes of the SHA-256 hash.
   if (download->piece_layers() != nullptr)
-    info_hash_v2 = object_sha256(&object->get_key("info")).substr(0, HashString::size_data);
+    info_hash_v2 = object_sha256(&object->get_key("info")).substr(0, sha1_hash::size_data);
 
   if (download->info()->is_meta_download())
-    info_hash = object->get_key("info").get_key("pieces").as_string().substr(0, HashString::size_data);
+    info_hash = object->get_key("info").get_key("pieces").as_string().substr(0, sha1_hash::size_data);
   else if (download->complete_hash().empty())
     info_hash = info_hash_v2;
   else
@@ -113,7 +113,7 @@ DownloadManager::add_internal(Object* object, uint32_t tracker_key, bool is_sess
   if (!info_hash_v2.empty() && info_hash != info_hash_v2)
     download->set_hash_v2(info_hash_v2);
 
-  if (info_hash == std::string(HashString::size_data, '\0'))
+  if (info_hash == std::string(sha1_hash::size_data, '\0'))
     throw input_error("Info hash is zero.");
 
   if (find(info_hash) != end())

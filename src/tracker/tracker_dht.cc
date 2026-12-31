@@ -60,7 +60,7 @@ TrackerDht::send_event(tracker::TrackerParams params, tracker::TrackerState::eve
   runtime::network_manager()->dht_controller()->announce(info().info_hash, m_weak_tracker);
 
   // The peers of a hybrid torrent that only know the BEP 52 info hash.
-  if (info().info_hash_v2 != HashString::new_zero())
+  if (info().info_hash_v2 != sha1_hash::new_zero())
     runtime::network_manager()->dht_controller()->announce(info().info_hash_v2, m_weak_tracker, false);
 
   auto guard = lock_guard();
@@ -98,7 +98,7 @@ void
 TrackerDht::cancel_announce() {
   runtime::network_manager()->dht_controller()->cancel_announce(info().info_hash, m_weak_tracker);
 
-  if (info().info_hash_v2 != HashString::new_zero())
+  if (info().info_hash_v2 != sha1_hash::new_zero())
     runtime::network_manager()->dht_controller()->cancel_announce(info().info_hash_v2, m_weak_tracker);
 }
 

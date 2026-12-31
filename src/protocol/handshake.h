@@ -196,7 +196,7 @@ protected:
   DownloadProtocol*   m_download{};
 
   // The one used by the peer, as a hybrid torrent has two.
-  HashString          m_info_hash{HashString::new_zero()};
+  sha1_hash           m_info_hash{sha1_hash::new_zero()};
 
   bool                m_download_counted{};
   net::proxy_ptr      m_proxy;
