@@ -63,8 +63,6 @@ private:
   UploadReader(const UploadReader&) = delete;
   UploadReader& operator=(const UploadReader&) = delete;
 
-  using task_position_type = system::ThreadPool::position_type;
-
   struct Read {
     bool contains(const Piece& block) const;
     bool can_append(const Piece& block) const;
@@ -77,7 +75,6 @@ private:
 
     // Not set if there was nothing to wait for.
     std::shared_ptr<ChunkReadTask> task;
-    task_position_type             task_position{};
 
     std::chrono::microseconds      time_submitted{};
     bool                           is_requested{true};

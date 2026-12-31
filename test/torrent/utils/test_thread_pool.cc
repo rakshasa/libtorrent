@@ -166,97 +166,14 @@ TestThreadPool::test_owner_is_the_creator() {
 }
 
 void
-TestThreadPool::test_cancel_waiting_task() {
-  torrent::system::ThreadPool pool("test-pool", 1);
-
-  auto task_1 = create_blocked_task();
-  auto task_2 = TestTask::create();
-  auto task_3 = TestTask::create();
-
-  CPPUNIT_ASSERT(pool.add_task(task_1) == 1);
-  CPPUNIT_ASSERT(pool.add_task(task_2) == 2);
-  CPPUNIT_ASSERT(pool.add_task(task_3) == 3);
-
-  pool.cancel_task(2);
-  CPPUNIT_ASSERT(task_2.use_count() == 1);
-
-  // Again, and after the threads have been past it.
-  pool.cancel_task(2);
-  unblock_task(task_1);
-
-  CPPUNIT_ASSERT(wait_for_true([&] { return pool.idle_thread_count() == 1; }));
-  pool.cancel_task(2);
-
-  CPPUNIT_ASSERT(task_1->run_count == 1);
-  CPPUNIT_ASSERT(task_2->run_count == 0);
-  CPPUNIT_ASSERT(task_3->run_count == 1);
-}
-
-void
-TestThreadPool::test_cancel_running_task() {
-  torrent::system::ThreadPool pool("test-pool", 1);
-
-  auto task_1 = create_blocked_task();
-  auto task_2 = TestTask::create();
-
-  auto position = pool.add_task(task_1);
-
-  CPPUNIT_ASSERT(wait_for_true([&] { return task_1->is_running.load(); }));
-  CPPUNIT_ASSERT(pool.add_task(task_2));
-
-  // Does not wait for the task, this would never return otherwise.
-  pool.cancel_task(position);
-  unblock_task(task_1);
-
-  CPPUNIT_ASSERT(wait_for_true([&] { return pool.idle_thread_count() == 1; }));
-  CPPUNIT_ASSERT(task_1->run_count == 1);
-  CPPUNIT_ASSERT(task_2->run_count == 1);
-}
-
-// The positions of tasks that are done must not lead to the ones now in the queue.
-void
-TestThreadPool::test_cancel_finished_tasks() {
-  torrent::system::ThreadPool pool("test-pool", 1);
-
-  std::vector<torrent::system::ThreadPool::position_type> positions;
-
-  for (int i = 0; i < 1000; i++)
-    positions.push_back(pool.add_task(TestTask::create()));
-
-  CPPUNIT_ASSERT(wait_for_true([&] { return pool.waiting_task_count() == 0; }));
-
-  auto blocked_task = create_blocked_task();
-
-  std::vector<std::shared_ptr<TestTask>> tasks;
-
-  CPPUNIT_ASSERT(pool.add_task(blocked_task));
-
-  for (int i = 0; i < 1000; i++) {
-    tasks.push_back(TestTask::create());
-    CPPUNIT_ASSERT(pool.add_task(tasks.back()));
-  }
-
-  for (auto position : positions)
-    pool.cancel_task(position);
-
-  unblock_task(blocked_task);
-
-  CPPUNIT_ASSERT(wait_for_true([&] { return pool.waiting_task_count() == 0 && pool.idle_thread_count() == 1; }));
-  CPPUNIT_ASSERT(std::all_of(tasks.begin(), tasks.end(), [](auto& task) { return task->run_count == 1; }));
-
-  CPPUNIT_ASSERT_THROW(pool.cancel_task(positions.back() + 1002), torrent::internal_error);
-}
-
-void
 TestThreadPool::test_stop_threads() {
   torrent::system::ThreadPool pool("test-pool", 1);
 
   auto task_1 = create_blocked_task();
   auto task_2 = TestTask::create();
 
-  auto position_1 = pool.add_task(task_1);
-  auto position_2 = pool.add_task(task_2);
-
+  CPPUNIT_ASSERT(pool.add_task(task_1));
+  CPPUNIT_ASSERT(pool.add_task(task_2));
   CPPUNIT_ASSERT(wait_for_true([&] { return task_1->is_running.load(); }));
 
   auto unblock_thread = std::thread([&]() {
@@ -274,9 +191,6 @@ TestThreadPool::test_stop_threads() {
 
   CPPUNIT_ASSERT(!pool.add_task(TestTask::create()));
 
-  // The owner need not know that the threads were stopped.
-  pool.cancel_task(position_1);
-  pool.cancel_task(position_2);
   pool.stop_threads();
 }
 
@@ -302,30 +216,20 @@ TestThreadPool::test_stop_idle_threads() {
   CPPUNIT_ASSERT(pool.idle_thread_count() == 0);
 }
 
-// Each task is either run once or cancelled before a thread took it.
 void
 TestThreadPool::test_many_tasks() {
   torrent::system::ThreadPool pool("test-pool", 4);
 
-  std::vector<std::shared_ptr<TestTask>>                  tasks;
-  std::vector<torrent::system::ThreadPool::position_type> positions;
+  std::vector<std::shared_ptr<TestTask>> tasks;
 
   for (int i = 0; i < 2000; i++) {
     tasks.push_back(TestTask::create());
-    positions.push_back(pool.add_task(tasks.back()));
-
-    CPPUNIT_ASSERT(positions.back() != 0);
-
-    if (i % 3 == 0)
-      pool.cancel_task(positions[i - i % 4]);
+    CPPUNIT_ASSERT(pool.add_task(tasks.back()));
   }
 
   CPPUNIT_ASSERT(wait_for_true([&] { return pool.waiting_task_count() == 0 && pool.idle_thread_count() == pool.thread_count(); }));
 
-  for (int i = 0; i < 2000; i++) {
-    CPPUNIT_ASSERT(tasks[i].use_count() == 1);
-    CPPUNIT_ASSERT(tasks[i]->run_count == 1 || (tasks[i]->run_count == 0 && i % 4 == 0));
-  }
+  CPPUNIT_ASSERT(std::all_of(tasks.begin(), tasks.end(), [](auto& task) { return task->run_count == 1 && task.use_count() == 1; }));
 
   CPPUNIT_ASSERT(pool.thread_count() <= 4);
 }

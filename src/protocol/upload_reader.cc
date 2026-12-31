@@ -185,9 +185,7 @@ UploadReader::submit_read(Read& read) {
 
   read.task = std::make_shared<ChunkReadTask>(chunk, read.first, read.last - read.first, std::move(slot_finished));
 
-  read.task_position = m_chunk_read_pool->add_task(read.task);
-
-  if (read.task_position == 0)
+  if (!m_chunk_read_pool->add_task(read.task))
     read.task = nullptr;
 }
 
@@ -205,10 +203,8 @@ UploadReader::repeat_read_if_dropped(Read& read, const Piece& block) {
 
 void
 UploadReader::release_read(Read& read) {
-  if (read.task != nullptr) {
+  if (read.task != nullptr)
     read.task->cancel();
-    m_chunk_read_pool->cancel_task(read.task_position);
-  }
 
   m_chunk_list->release(&read.chunk, ChunkList::release_default);
 }
