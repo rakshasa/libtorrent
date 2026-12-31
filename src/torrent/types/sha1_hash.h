@@ -2,6 +2,7 @@
 #define LIBTORRENT_TORRENT_TYPES_SHA1_HASH_H
 
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <iterator>
 #include <stdexcept>
@@ -66,6 +67,7 @@ public:
   static auto         cast_from_data_or_throw(char* src, size_type size);
   static auto         cast_from_data_no_check(const char* src);
   static auto         cast_from_data_no_check(char* src);
+  static auto         cast_from_data_no_check(const uint8_t* src);
 
 private:
   char                m_data[size_data];
@@ -186,6 +188,11 @@ sha1_hash::cast_from_data_no_check(const char* src) {
 inline auto
 sha1_hash::cast_from_data_no_check(char* src) {
   return reinterpret_cast<sha1_hash*>(src);
+}
+
+inline auto
+sha1_hash::cast_from_data_no_check(const uint8_t* src) {
+  return reinterpret_cast<const sha1_hash*>(src);
 }
 
 inline auto
