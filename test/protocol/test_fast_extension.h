@@ -25,6 +25,7 @@ class test_fast_extension : public TestFixtureWithMainThread {
   CPPUNIT_TEST(test_refused_requests_are_rejected);
   CPPUNIT_TEST(test_canceled_request_is_rejected);
   CPPUNIT_TEST(test_unchoke_waits_for_rejects);
+  CPPUNIT_TEST(test_blocks_of_writer_are_rejected);
   CPPUNIT_TEST(test_no_rejects_without_support);
   CPPUNIT_TEST(test_too_many_unread_rejects_close);
 
@@ -59,6 +60,7 @@ public:
   void test_refused_requests_are_rejected();
   void test_canceled_request_is_rejected();
   void test_unchoke_waits_for_rejects();
+  void test_blocks_of_writer_are_rejected();
   void test_no_rejects_without_support();
   void test_too_many_unread_rejects_close();
 

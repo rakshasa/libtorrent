@@ -1,10 +1,15 @@
 #ifndef LIBTORRENT_NET_THREAD_NET_H
 #define LIBTORRENT_NET_THREAD_NET_H
 
+#include <memory>
+#include <vector>
+
 #include "torrent/common.h"
 #include "torrent/system/thread.h"
 
 namespace torrent {
+
+class PeerWriteThread;
 
 namespace net {
 
@@ -29,6 +34,10 @@ public:
   void                init_thread_post_local() override;
   void                cleanup_thread() override;
 
+  // The send thread with the fewest writers, or null if none can be started. Called by the main
+  // thread.
+  PeerWriteThread*    peer_write_thread();
+
 protected:
   friend class ThreadNetInternal;
   friend class torrent::net::DnsCache;
@@ -49,6 +58,8 @@ private:
 
   static void         set_max_connections();
 
+  void                start_peer_write_threads();
+
   static ThreadNet*   m_thread_net;
 
   system::callback_id m_events_callback_id;
@@ -57,6 +68,8 @@ private:
   std::unique_ptr<net::DnsBuffer>    m_dns_buffer;
   std::unique_ptr<net::DnsCache>     m_dns_cache;
   std::unique_ptr<net::UdnsResolver> m_dns_resolver;
+
+  std::vector<std::unique_ptr<PeerWriteThread>> m_peer_write_threads;
 };
 
 } // namespace torrent

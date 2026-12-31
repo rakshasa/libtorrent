@@ -9,6 +9,7 @@
 #include "data/hash_queue.h"
 #include "torrent/exceptions.h"
 #include "torrent/net/resolver.h"
+#include "torrent/system/thread_pool.h"
 #include "utils/instrumentation.h"
 
 namespace torrent {
@@ -44,6 +45,7 @@ ThreadDisk::create_thread() {
   m_thread_disk = new ThreadDisk;
 
   m_thread_disk->m_hash_check_queue = std::make_unique<HashCheckQueue>();
+  m_thread_disk->m_chunk_read_pool  = std::make_unique<system::ThreadPool>("rtorrent-read", max_chunk_read_threads);
 }
 
 void

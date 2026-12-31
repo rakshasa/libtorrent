@@ -2,10 +2,13 @@
 
 #include "net/thread_net.h"
 
+#include <algorithm>
+
 #include "net/curl_stack.h"
 #include "net/dns_buffer.h"
 #include "net/dns_cache.h"
 #include "net/udns_resolver.h"
+#include "protocol/peer_write_thread.h"
 #include "torrent/exceptions.h"
 #include "torrent/net/http_stack.h"
 #include "torrent/runtime/socket_manager.h"
@@ -40,6 +43,8 @@ torrent::net::HttpStack* http_stack()                                           
 
 namespace {
 
+constexpr size_t max_peer_write_threads = 4;
+
 uint32_t
 calculate_http_host_connections(uint32_t max_size) {
   if (max_size >= 16384)
@@ -55,7 +60,10 @@ calculate_http_host_connections(uint32_t max_size) {
 
 ThreadNet* ThreadNet::m_thread_net{};
 
-ThreadNet::~ThreadNet() = default;
+ThreadNet::~ThreadNet() {
+  for (auto& thread : m_peer_write_threads)
+    thread->stop_thread_wait();
+}
 
 void
 ThreadNet::create_thread() {
@@ -109,6 +117,39 @@ ThreadNet::cleanup_thread() {
 
   m_http_stack->shutdown();
   m_dns_resolver->cleanup();
+}
+
+PeerWriteThread*
+ThreadNet::peer_write_thread() {
+  if (m_peer_write_threads.empty())
+    start_peer_write_threads();
+
+  auto itr = std::min_element(m_peer_write_threads.begin(), m_peer_write_threads.end(), [](auto& a, auto& b) {
+      return a->writer_count() < b->writer_count();
+    });
+
+  if (itr == m_peer_write_threads.end())
+    return nullptr;
+
+  return itr->get();
+}
+
+void
+ThreadNet::start_peer_write_threads() {
+  try {
+    // A thread that can't open its wake event throws where nothing catches it.
+    while (m_peer_write_threads.size() < max_peer_write_threads &&
+           runtime::socket_manager()->can_open_socket(runtime::category_internal)) {
+      auto thread = std::make_unique<PeerWriteThread>();
+
+      thread->init_thread();
+      thread->start_thread();
+      m_peer_write_threads.push_back(std::move(thread));
+    }
+
+  } catch (const internal_error&) {
+    // Out of descriptors or threads, the ones that were started do the work.
+  }
 }
 
 void

@@ -430,6 +430,21 @@ Poll::insert_write(system::Event* event) {
 }
 
 void
+Poll::insert_write_edge(system::Event* event) {
+  auto mask = m_internal->event_mask(event);
+
+  if (mask & EPOLLIN)
+    throw internal_error("Poll::insert_write_edge() called for an event that reads: " + event->print_name_fd_str());
+
+  if (mask & EPOLLOUT)
+    return;
+
+  LT_LOG_EVENT("insert write edge", 0);
+
+  m_internal->modify(event, EPOLL_CTL_ADD, EPOLLOUT | EPOLLET, mask);
+}
+
+void
 Poll::remove_read(system::Event* event) {
   auto mask     = m_internal->event_mask(event);
   auto new_mask = mask & ~EPOLLIN;
@@ -448,7 +463,7 @@ Poll::remove_read(system::Event* event) {
 void
 Poll::remove_write(system::Event* event) {
   auto mask     = m_internal->event_mask(event);
-  auto new_mask = mask & ~EPOLLOUT;
+  auto new_mask = mask & ~(EPOLLOUT | EPOLLET);
 
   if (!(mask & EPOLLOUT))
     return;

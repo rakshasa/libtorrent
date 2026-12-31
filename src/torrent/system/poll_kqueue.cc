@@ -443,6 +443,22 @@ Poll::insert_write(system::Event* event) {
 }
 
 void
+Poll::insert_write_edge(system::Event* event) {
+  auto event_mask = m_internal->event_mask(event);
+
+  if (event_mask & PollInternal::flag_read)
+    throw internal_error("Poll::insert_write_edge() called for an event that reads: " + event->print_name_fd_str());
+
+  if (event_mask & PollInternal::flag_write)
+    return;
+
+  LT_LOG_EVENT("insert write edge", 0);
+
+  m_internal->set_event_mask(event, event_mask | PollInternal::flag_write);
+  m_internal->modify(event, EV_ADD | EV_CLEAR, EVFILT_WRITE);
+}
+
+void
 Poll::remove_read(system::Event* event) {
   auto event_mask = m_internal->event_mask(event);
 

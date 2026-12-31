@@ -5,11 +5,13 @@
 #include <cstring>
 #include <fcntl.h>
 #include <string>
+#include <sys/mman.h>
 #include <sys/socket.h>
 #include <unistd.h>
 #include <vector>
 
 #include "data/chunk_list.h"
+#include "data/chunk_manager.h"
 #include "download/chunk_selector.h"
 #include "download/download_context.h"
 #include "download/download_protocol.h"
@@ -18,14 +20,18 @@
 #include "protocol/handshake.h"
 #include "protocol/peer_chunks.h"
 #include "protocol/peer_connection_leech.h"
+#include "protocol/peer_write_thread.h"
+#include "protocol/peer_writer.h"
 #include "protocol/protocol_base.h"
 #include "test/helpers/network.h"
+#include "test/helpers/test_utils.h"
 #include "torrent/data/block_list.h"
 #include "torrent/data/file_list.h"
 #include "torrent/download/choke_group.h"
 #include "torrent/download/choke_queue.h"
 #include "torrent/exceptions.h"
 #include "torrent/peer/peer_info.h"
+#include "torrent/runtime/socket_manager.h"
 
 CPPUNIT_TEST_SUITE_REGISTRATION(test_fast_extension);
 
@@ -122,6 +128,23 @@ struct download_with_peer {
     ::close(fds[1]);
   }
 
+  // The chunks have no data.
+  void start_chunk_list() {
+    auto* chunk_list = download.chunk_list();
+
+    chunk_list->set_manager(&chunk_manager);
+    chunk_list->set_chunk_size(chunk_size);
+    chunk_list->resize(chunk_count);
+
+    chunk_list->slot_create_chunk() = [](uint32_t, int) {
+        auto* mapped = static_cast<char*>(::mmap(nullptr, 1, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0));
+        auto* chunk  = new torrent::Chunk;
+
+        chunk->push_back(torrent::ChunkPart::MAPPED_MMAP, torrent::MemoryChunk(mapped, mapped, mapped + 1, torrent::MemoryChunk::prot_read));
+        return chunk;
+      };
+  }
+
   void peer_sends(const std::string& message) {
     CPPUNIT_ASSERT_EQUAL(ssize_t(message.size()), ::send(fds[1], message.data(), message.size(), 0));
   }
@@ -135,6 +158,7 @@ struct download_with_peer {
 
   torrent::Bitfield* completed() { return const_cast<torrent::Bitfield*>(download.bitfield()); }
 
+  torrent::ChunkManager              chunk_manager;
   torrent::download::DownloadContext context;
   file_list_access                   files;
   torrent::ChunkList                 chunks;
@@ -259,6 +283,25 @@ public:
       m_peer_chunks.bitfield()->set(index);
 
     m_down.mark_interested();
+  }
+
+  // The writer has a descriptor of its own, as the connection here is never cleaned up.
+  std::shared_ptr<torrent::PeerWriter> start_writer(torrent::PeerWriteThread* thread, std::initializer_list<Piece> pieces) {
+    auto                       writer = std::make_shared<torrent::PeerWriter>(thread, ::dup(file_descriptor()), m_encryption, [] {});
+    torrent::PeerWriter::Input input;
+
+    torrent::runtime::socket_manager()->register_event_or_throw(writer.get(), torrent::runtime::category_generic, [] {});
+
+    for (const auto& piece : pieces) {
+      input.blocks.emplace_back();
+      input.blocks.back().piece = piece;
+      input.blocks.back().chunk = m_download->chunk_list()->get(piece.index(), torrent::ChunkList::get_not_hashing);
+    }
+
+    writer->add_input(std::move(input));
+    m_writer = writer;
+
+    return writer;
   }
 
   ProtocolBase* down_protocol() { return m_down.protocol.get(); }
@@ -583,6 +626,61 @@ test_fast_extension::test_unchoke_waits_for_rejects() {
   connection.event_write();
 
   CPPUNIT_ASSERT(rig.peer_receives() == piece_message(ProtocolBase::REJECT_REQUEST, piece) + unchoke);
+}
+
+void
+test_fast_extension::test_blocks_of_writer_are_rejected() {
+  download_with_peer rig;
+  remote_peer        peer(true);
+  leech_connection   connection(rig, peer);
+
+  const Piece first(3, 0, block_size);
+  const Piece second(3, block_size, block_size);
+  const Piece queued(4, 0, block_size);
+
+  torrent::runtime::socket_manager()->set_max_size_and_adjust(1024);
+
+  rig.start_chunk_list();
+  connection.start_unchoked();
+
+  // Nothing is sent before the thread is started.
+  torrent::PeerWriteThread thread;
+
+  auto writer = connection.start_writer(&thread, {first, second});
+
+  // Answered by the block the writer has.
+  connection.read_request_piece(first);
+  connection.read_request_piece(queued);
+  CPPUNIT_ASSERT_EQUAL(size_t{1}, connection.peer_chunks()->upload_queue()->size());
+
+  connection.choke_upload(true);
+  connection.event_write();
+
+  // The unchoke waits for the blocks to come back.
+  connection.choke_upload(false);
+  connection.event_write();
+  connection.event_write();
+
+  auto rejects =
+    piece_message(ProtocolBase::REJECT_REQUEST, queued) +
+    piece_message(ProtocolBase::REJECT_REQUEST, first) +
+    piece_message(ProtocolBase::REJECT_REQUEST, second);
+
+  auto expected = choke + rejects + unchoke;
+  auto received = std::string();
+
+  thread.init_thread();
+  thread.start_thread();
+
+  auto is_received = wait_for_true([&] { received += rig.peer_receives(); return received.size() >= expected.size(); });
+
+  writer->stop();
+  writer->remove();
+  thread.stop_thread_wait();
+
+  CPPUNIT_ASSERT(is_received);
+  CPPUNIT_ASSERT(received == expected);
+  CPPUNIT_ASSERT(connection.peer_chunks()->reject_queue()->empty());
 }
 
 void

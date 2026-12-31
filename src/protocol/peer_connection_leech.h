@@ -41,9 +41,15 @@ private:
 
   void                offer_chunk();
   bool                should_upload();
+  void                adjust_offered_chunk(const Piece& piece);
   void                request_pieces_if_pending();
 
   inline void         fill_write_buffer();
+  void                write_messages();
+  bool                should_write_piece();
+
+  void                feed_writer();
+  void                add_writer_input(PeerWriter::Input& input, const PeerWriter::Report& report);
 
   PeerConnectionData<type> m_data;
 };
