@@ -9,6 +9,7 @@
 #include "protocol/peer_connection_state.h"
 #include "protocol/protocol_base.h"
 #include "protocol/request_list.h"
+#include "protocol/upload_reader.h"
 #include "torrent/system/poll.h"
 #include "torrent/peer/choke_status.h"
 #include "torrent/peer/peer.h"
@@ -127,6 +128,8 @@ protected:
 
   bool                down_chunk_start(const Piece& p);
   void                down_chunk_finished();
+  void                down_chunk_write();
+  void                down_chunk_wait_for_writes();
 
   bool                down_chunk();
   bool                down_chunk_from_buffer();
@@ -166,12 +169,15 @@ protected:
   DataBuffer          m_extension_message;
   uint32_t            m_extension_offset;
 
+  UploadReader        m_upload_reader;
+
   std::unique_ptr<EncryptBuffer> m_encrypt_buffer;
 
   EncryptionInfo      m_encryption;
   ProtocolExtension*  m_extensions{};
 
   bool                m_incore_continous{};
+  bool                m_is_waiting_for_writes{};
 };
 
 inline auto& PeerConnectionBase::down_mutable() { return m_down; }

@@ -396,7 +396,7 @@ PeerConnection<type>::event_read() {
     // Normal read.
     //
     // Leech clean IDLE fills sizeof_piece so PIECE payload stays on
-    // READ_PIECE → mmap; incomplete messages top up to buffer_size.
+    // READ_PIECE → block; incomplete messages top up to buffer_size.
     // Seed / initial-seed never receive PIECE; fill the full protocol
     // buffer to reduce syscalls on REQUEST/HAVE control traffic.
     //
@@ -600,6 +600,7 @@ PeerConnection<type>::fill_write_buffer() {
 
     if (m_up.is_choked()) {
       m_up.protocol->throttle()->erase(m_peer_chunks.upload_throttle());
+      m_upload_reader.clear();
       up_chunk_release();
 
       reject_upload_queue();
@@ -665,7 +666,12 @@ PeerConnection<type>::fill_write_buffer() {
       m_up.is_unchoked() &&
       !m_peer_chunks.upload_queue()->empty() &&
       m_up.protocol->can_write_piece() &&
-      (type != download::Download::CONNECTION_INITIAL_SEED || should_upload())) {
+      (type != download::Download::CONNECTION_INITIAL_SEED || should_upload()) &&
+      m_upload_reader.is_next_block_ready(*m_peer_chunks.upload_queue())) {
+
+    if (type == download::Download::CONNECTION_INITIAL_SEED)
+      adjust_offered_chunk();
+
     write_prepare_piece();
   }
 
@@ -849,16 +855,22 @@ PeerConnection<download::Download::CONNECTION_INITIAL_SEED>::should_upload() {
 
     // These can be all there is to write in this turn.
     write_rejected_requests();
-
-  // If we're sending the chunk we last offered, adjust bytes left in it.
-  } else if (m_peer_chunks.upload_queue()->front().index() == m_data.lastIndex) {
-    m_data.bytesLeft -= m_peer_chunks.upload_queue()->front().length();
-
-    if (!m_data.bytesLeft)
-      m_data.lastIndex = InitialSeeding::no_offer;
   }
 
   return !m_peer_chunks.upload_queue()->empty();
+}
+
+template<>
+void
+PeerConnection<download::Download::CONNECTION_INITIAL_SEED>::adjust_offered_chunk() {
+  // If we're sending the chunk we last offered, adjust bytes left in it.
+  if (m_peer_chunks.upload_queue()->front().index() != m_data.lastIndex)
+    return;
+
+  m_data.bytesLeft -= m_peer_chunks.upload_queue()->front().length();
+
+  if (!m_data.bytesLeft)
+    m_data.lastIndex = InitialSeeding::no_offer;
 }
 
 // Explicit instantiation of the member functions and vtable.

@@ -9,8 +9,10 @@
 #include "manager.h"
 #include "data/chunk_list.h"
 #include "data/chunk_manager.h"
+#include "data/chunk_write_queue.h"
 #include "data/hash_queue.h"
 #include "data/hash_checker.h"
+#include "data/thread_disk.h"
 #include "download/available_list.h"
 #include "download/chunk_selector.h"
 #include "download/chunk_statistics.h"
@@ -431,6 +433,12 @@ DownloadProtocol::receive_storage_error(const std::string& str) {
 
 void
 DownloadProtocol::receive_chunk_done(unsigned int index) {
+  auto* write_queue = ThreadDisk::thread_disk()->chunk_write_queue();
+
+  // The hash is of what is in the file.
+  if (write_queue->call_when_written(&(*m_chunk_list)[index], [this, index] { receive_chunk_done(index); }))
+    return;
+
   // TODO: Should we unmap the chunk here if we want sequential access?
   ChunkHandle handle = m_chunk_list->get(index, ChunkList::get_hashing);
 

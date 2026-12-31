@@ -73,6 +73,10 @@ class MemoryChunk {
 
   bool                is_incore(uint32_t offset, uint32_t length);
 
+  MemoryChunk         subrange(uint32_t offset, uint32_t length) const;
+  void                advise_read_ahead() const;
+  bool                populate_read_blocking() const;
+
   // Helper functions for aligning offsets and ranges to page boundaries.
 
   uint32_t            page_align() const                                   { return m_begin - m_ptr; }

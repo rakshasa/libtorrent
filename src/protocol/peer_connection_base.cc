@@ -4,15 +4,20 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 
 #include "data/chunk_iterator.h"
 #include "data/chunk_list.h"
+#include "data/chunk_write_queue.h"
+#include "data/thread_disk.h"
 #include "download/chunk_statistics.h"
 #include "download/download_protocol.h"
 #include "download/peer_exchange.h"
+#include "manager.h"
 #include "protocol/encryption_info.h"
 #include "protocol/extensions.h"
 #include "torrent/data/block.h"
+#include "torrent/data/file_manager.h"
 #include "torrent/download/choke_group.h"
 #include "torrent/download_info.h"
 #include "torrent/net/fd.h"
@@ -97,6 +102,15 @@ PeerConnectionBase::initialize(DownloadProtocol* download, PeerInfo* peerInfo, i
   m_peer_chunks.download_throttle()->set_list_iterator(m_down.protocol->throttle()->end());
   m_peer_chunks.download_throttle()->slot_activate() = [this] { this_thread::poll()->insert_read(this); };
 
+  m_upload_reader.initialize(m_download->chunk_list(), ThreadDisk::thread_disk()->chunk_read_pool());
+  m_upload_reader.slot_is_valid_block()   = [this](const auto& block) {
+      return m_download->is_valid_piece(block) && m_download->bitfield()->get(block.index());
+    };
+  m_upload_reader.slot_next_block_ready() = [this] { write_insert_poll_safe(); };
+
+  if (manager->file_manager()->advise_random())
+    m_upload_reader.set_min_read_length(0);
+
   request_list()->set_delegator(m_download->delegator());
   request_list()->set_peer_chunks(&m_peer_chunks);
 
@@ -145,8 +159,12 @@ PeerConnectionBase::cleanup() {
   // TODO: Verify that transfer counter gets modified by this...
   m_request_list.clear();
 
+  m_upload_reader.clear();
   up_chunk_release();
   down_chunk_release();
+
+  if (m_is_waiting_for_writes)
+    ThreadDisk::thread_disk()->chunk_write_queue()->remove_reader(this);
 
   m_download->info()->set_upload_unchoked(m_download->info()->upload_unchoked() - !m_up.is_choked());
   m_download->info()->set_download_unchoked(m_download->info()->download_unchoked() - m_down.is_unchoked_local());
@@ -341,6 +359,10 @@ PeerConnectionBase::load_up_chunk() {
 
   m_incore_continous = true;
 
+  // Read ahead by m_upload_reader, a preload would only make this thread wait for the disk.
+  if (m_upload_reader.has_block(m_up.piece))
+    return;
+
   // Also check if we've already preloaded in the recent past, even
   // past unmaps.
   auto* memory_manager = runtime::memory_manager();
@@ -467,6 +489,8 @@ PeerConnectionBase::down_chunk_finished() {
     if (!m_down.chunk.is_valid())
       throw internal_error("PeerConnectionBase::down_chunk_finished() Transfer is the leader, but no chunk allocated.");
 
+    down_chunk_write();
+
     request_list()->finished();
     m_down.chunk.object()->set_time_modified(this_thread::cached_time());
 
@@ -495,6 +519,41 @@ PeerConnectionBase::down_chunk_finished() {
   write_insert_poll_safe();
 }
 
+// Hand over the received block, before the chunk might be queued for hashing.
+void
+PeerConnectionBase::down_chunk_write() {
+  BlockTransfer* transfer = request_list()->transfer();
+  const Piece&   piece    = transfer->piece();
+  auto&          data     = transfer->block()->received_data();
+
+  if (ThreadDisk::thread_disk()->chunk_write_queue()->push(m_download->chunk_list(), m_down.chunk, piece.offset(), data, piece.length()))
+    return;
+
+  try {
+    m_down.chunk.chunk()->from_buffer(data.get(), piece.offset(), piece.length());
+  } catch (const storage_error&) {
+    // The block remains unfinished.
+    transfer->set_position(0);
+    throw;
+  }
+}
+
+// Leave the data with the peer while the disk is behind.
+void
+PeerConnectionBase::down_chunk_wait_for_writes() {
+  this_thread::poll()->remove_read(this);
+
+  if (m_is_waiting_for_writes)
+    return;
+
+  m_is_waiting_for_writes = true;
+
+  ThreadDisk::thread_disk()->chunk_write_queue()->add_reader(this, [this] {
+      m_is_waiting_for_writes = false;
+      this_thread::poll()->insert_read(this);
+    });
+}
+
 bool
 PeerConnectionBase::down_chunk() {
   if (!m_down.protocol->throttle()->is_throttled(m_peer_chunks.download_throttle()))
@@ -502,6 +561,11 @@ PeerConnectionBase::down_chunk() {
 
   if (!m_down.chunk.chunk()->is_writable())
     throw internal_error("PeerConnectionBase::down_part() chunk not writable, permission denided");
+
+  if (ThreadDisk::thread_disk()->chunk_write_queue()->is_full()) {
+    down_chunk_wait_for_writes();
+    return false;
+  }
 
   uint32_t quota = m_down.protocol->throttle()->node_quota(m_peer_chunks.download_throttle());
 
@@ -511,29 +575,20 @@ PeerConnectionBase::down_chunk() {
     return false;
   }
 
-  uint32_t bytesTransfered = 0;
   BlockTransfer* transfer = m_request_list.transfer();
 
-  Chunk::data_type data;
-  ChunkIterator itr(m_down.chunk.chunk(),
-                    transfer->piece().offset() + transfer->position(),
-                    transfer->piece().offset() + std::min(transfer->position() + quota, transfer->piece().length()));
+  transfer->block()->allocate_received_data();
 
-  do {
-    data = itr.data();
-    data.second = read_stream_throws(data.first, data.second);
+  char*    data   = transfer->block()->received_data().get() + transfer->position();
+  uint32_t length = read_stream_throws(data, std::min(quota, transfer->piece().length() - transfer->position()));
 
-    if (is_encrypted())
-      m_encryption.decrypt(data.first, data.second);
+  if (is_encrypted())
+    m_encryption.decrypt(data, length);
 
-    bytesTransfered += data.second;
+  transfer->adjust_position(length);
 
-  } while (data.second != 0 && itr.forward(data.second));
-
-  transfer->adjust_position(bytesTransfered);
-
-  m_down.protocol->throttle()->node_used(m_peer_chunks.download_throttle(), bytesTransfered);
-  m_download->info()->mutable_down_rate()->insert(bytesTransfered);
+  m_down.protocol->throttle()->node_used(m_peer_chunks.download_throttle(), length);
+  m_download->info()->mutable_down_rate()->insert(length);
 
   return transfer->is_finished();
 }
@@ -599,7 +654,8 @@ PeerConnectionBase::down_chunk_process(const void* buffer, uint32_t length) {
 
   length = std::min(transfer->piece().length() - transfer->position(), length);
 
-  m_down.chunk.chunk()->from_buffer(buffer, transfer->piece().offset() + transfer->position(), length);
+  transfer->block()->allocate_received_data();
+  std::memcpy(transfer->block()->received_data().get() + transfer->position(), buffer, length);
 
   transfer->adjust_position(length);
 
@@ -644,7 +700,8 @@ PeerConnectionBase::down_chunk_skip_process(const void* buffer, uint32_t length)
 
   // The data doesn't match with what has previously been downloaded,
   // bork this transfer.
-  if (!m_down.chunk.chunk()->compare_buffer(buffer, transfer->piece().offset() + transfer->position(), compareLength)) {
+  if (compareLength != 0 &&
+      std::memcmp(transfer->block()->received_data().get() + transfer->position(), buffer, compareLength) != 0) {
     LT_LOG_PIECE_EVENTS("(down) download_data_mismatch %" PRIu32 " %" PRIu32 " %" PRIu32,
                         transfer->piece().index(), transfer->piece().offset(), transfer->piece().length());
 
