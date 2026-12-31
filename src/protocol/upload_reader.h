@@ -2,9 +2,9 @@
 #define LIBTORRENT_PROTOCOL_UPLOAD_READER_H
 
 #include <chrono>
+#include <deque>
 #include <functional>
 #include <memory>
-#include <vector>
 
 #include "data/chunk_handle.h"
 #include "data/chunk_read_task.h"
@@ -73,17 +73,20 @@ private:
     uint32_t                       first;
     uint32_t                       last;
 
+    // The peer has no more use for the read once the last block it requested has left the queue.
+    Piece                          last_requested;
+    uint32_t                       requested_length;
+
     // Not set if there was nothing to wait for.
     std::shared_ptr<ChunkReadTask> task;
 
     std::chrono::microseconds      time_submitted{};
-    bool                           is_requested{true};
   };
 
   Read*               find_read(const Piece& block);
 
   void                read_ahead(const request_queue_type& requested_blocks);
-  bool                add_block(const Piece& block, bool is_next_block);
+  bool                add_block(const Piece& block);
   void                submit_read(Read& read);
   void                repeat_read_if_dropped(Read& read, const Piece& block);
   void                release_read(Read& read);
@@ -96,7 +99,11 @@ private:
   system::ThreadPool*               m_chunk_read_pool{};
   uint32_t                          m_min_read_length{max_read_length};
 
-  std::vector<Read>                 m_reads;
+  // In the order of the queue, whose blocks are looked at once, up to and including m_last_added.
+  std::deque<Read>                  m_reads;
+  Piece                             m_last_added;
+  uint32_t                          m_requested_length{};
+
   std::shared_ptr<ChunkReadTask>    m_task_waited_for;
 
   slot_block_type                   m_slot_is_valid_block;

@@ -20,6 +20,8 @@ class TestUploadReader : public TestFixtureWithMainThread {
   CPPUNIT_TEST(test_cleared_at_any_time);
   CPPUNIT_TEST(test_deleted_when_next_block_is_ready);
   CPPUNIT_TEST(test_cancelled_block_makes_way_for_next);
+  CPPUNIT_TEST(test_cancelled_last_block_of_read);
+  CPPUNIT_TEST(test_random_requests_and_cancels);
   CPPUNIT_TEST(test_next_read_starts_before_it_is_needed);
   CPPUNIT_TEST(test_requests_alternating_between_chunks);
   CPPUNIT_TEST(test_limits_what_is_read_ahead);
@@ -44,6 +46,8 @@ public:
   void test_cleared_at_any_time();
   void test_deleted_when_next_block_is_ready();
   void test_cancelled_block_makes_way_for_next();
+  void test_cancelled_last_block_of_read();
+  void test_random_requests_and_cancels();
   void test_next_read_starts_before_it_is_needed();
   void test_requests_alternating_between_chunks();
   void test_limits_what_is_read_ahead();

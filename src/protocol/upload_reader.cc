@@ -3,12 +3,13 @@
 #include "protocol/upload_reader.h"
 
 #include <algorithm>
+#include <iterator>
+#include <vector>
 
 #include "data/chunk_list.h"
 #include "torrent/exceptions.h"
 #include "torrent/runtime/memory_manager.h"
 #include "torrent/system/callbacks.h"
-#include "torrent/system/thread.h"
 
 namespace torrent {
 
@@ -89,7 +90,9 @@ UploadReader::clear() {
     release_read(read);
 
   m_reads.clear();
-  m_task_waited_for = nullptr;
+  m_last_added       = Piece();
+  m_requested_length = 0;
+  m_task_waited_for  = nullptr;
 }
 
 UploadReader::Read*
@@ -104,54 +107,72 @@ UploadReader::find_read(const Piece& block) {
 
 void
 UploadReader::read_ahead(const request_queue_type& requested_blocks) {
-  for (auto& read : m_reads)
-    read.is_requested = false;
+  const auto& next_block = requested_blocks.front();
 
-  uint32_t requested_bytes{};
+  // Release these after the new ones are added, those are often in the same chunk.
+  std::vector<Read> unused_reads;
 
-  for (const auto& block : requested_blocks) {
-    if (requested_bytes >= max_requested_bytes_ahead || !add_block(block, requested_bytes == 0))
-      break;
+  auto remove_front = [this, &unused_reads]() {
+      m_requested_length -= m_reads.front().requested_length;
 
-    requested_bytes += block.length();
+      unused_reads.push_back(std::move(m_reads.front()));
+      m_reads.pop_front();
+    };
+
+  while (!m_reads.empty() &&
+         !m_reads.front().contains(next_block) &&
+         requested_blocks.find(m_reads.front().last_requested) == requested_blocks.end())
+    remove_front();
+
+  // Start over if the peer cancelled the last block of a read, but not the ones before it.
+  if (find_read(next_block) == nullptr) {
+    while (!m_reads.empty())
+      remove_front();
+
+    m_last_added = Piece();
   }
 
-  // Release these last, the new reads are often in the same chunk.
-  auto first_unused = std::stable_partition(m_reads.begin(), m_reads.end(), [](const auto& read) { return read.is_requested; });
+  auto first_new = m_reads.size();
+  auto itr       = requested_blocks.find(m_last_added);
 
-  std::for_each(first_unused, m_reads.end(), [this](auto& read) { release_read(read); });
-  m_reads.erase(first_unused, m_reads.end());
+  itr = itr != requested_blocks.end() ? std::next(itr) : requested_blocks.begin();
 
-  for (auto& read : m_reads) {
-    if (!read.is_submitted())
-      submit_read(read);
-  }
+  while (itr != requested_blocks.end() && m_requested_length < max_requested_bytes_ahead && add_block(*itr))
+    m_last_added = *itr++;
+
+  for (auto& read : unused_reads)
+    release_read(read);
+
+  for (auto i = first_new; i < m_reads.size(); i++)
+    submit_read(m_reads[i]);
 }
 
 // Returns false if neither this block nor the ones after it should be read yet.
 bool
-UploadReader::add_block(const Piece& block, bool is_next_block) {
-  if (auto* read = find_read(block); read != nullptr) {
-    read->is_requested = true;
+UploadReader::add_block(const Piece& block) {
+  auto itr = std::find_if(m_reads.rbegin(), m_reads.rend(), [&block](const auto& read) {
+      return read.contains(block) || read.can_append(block);
+    });
+
+  if (itr != m_reads.rend() && itr->contains(block)) {
+    itr->last_requested = block;
     return true;
   }
 
   if (!m_slot_is_valid_block(block))
     return false;
 
-  auto itr = std::find_if(m_reads.begin(), m_reads.end(), [&block](const auto& read) { return read.can_append(block); });
+  if (itr != m_reads.rend()) {
+    itr->last             += block.length();
+    itr->last_requested    = block;
+    itr->requested_length += block.length();
 
-  if (itr != m_reads.end()) {
-    itr->last += block.length();
+    m_requested_length += block.length();
     return true;
   }
 
-  size_t requested_read_count = std::count_if(m_reads.begin(), m_reads.end(), [](const auto& read) { return read.is_requested; });
-
-  if (requested_read_count >= max_reads_ahead)
-    return false;
-
-  if (!is_next_block && !can_map_chunk_ahead(block.index()))
+  // The next block is always read.
+  if (!m_reads.empty() && (m_reads.size() >= max_reads_ahead || !can_map_chunk_ahead(block.index())))
     return false;
 
   auto chunk = m_chunk_list->get(block.index(), ChunkList::get_not_hashing);
@@ -159,7 +180,8 @@ UploadReader::add_block(const Piece& block, bool is_next_block) {
   if (!chunk.is_valid())
     return false;
 
-  m_reads.push_back(Read{chunk, block.offset(), block.offset() + block.length(), nullptr});
+  m_reads.push_back(Read{chunk, block.offset(), block.offset() + block.length(), block, block.length(), nullptr});
+  m_requested_length += block.length();
   return true;
 }
 

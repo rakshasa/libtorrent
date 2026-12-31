@@ -3,6 +3,8 @@
 #include "test_upload_reader.h"
 
 #include <atomic>
+#include <iterator>
+#include <random>
 #include <thread>
 #include <sys/mman.h>
 
@@ -391,6 +393,82 @@ TestUploadReader::test_cancelled_block_makes_way_for_next() {
   CPPUNIT_ASSERT(wait_until_next_block_is_ready());
   CPPUNIT_ASSERT(!is_chunk_mapped(3));
   CPPUNIT_ASSERT(is_chunk_mapped(7));
+}
+
+// The rest of the read is still wanted, although the block that ends it is not.
+void
+TestUploadReader::test_cancelled_last_block_of_read() {
+  if (!can_wait_for_memory())
+    return;
+
+  m_upload_reader->set_min_read_length(0);
+
+  // Blocks of the first chunk are left after the ones of the second.
+  request_blocks(3, 0, 1);
+  request_blocks(4, 0, 2);
+  request_blocks(3, 1, 2);
+
+  CPPUNIT_ASSERT(has_to_wait_for_next_block());
+  CPPUNIT_ASSERT(m_upload_reader->read_count() == 2);
+  CPPUNIT_ASSERT(m_requested_blocks.erase(torrent::Piece(3, 2 * block_size, block_size)));
+
+  while (!m_requested_blocks.empty()) {
+    CPPUNIT_ASSERT(wait_until_next_block_is_ready());
+    CPPUNIT_ASSERT(m_upload_reader->has_block(m_requested_blocks.front()));
+    m_requested_blocks.pop_front();
+  }
+
+  // Requested once more, and nothing is left of the old reads.
+  request_blocks(5, 0, 1);
+
+  CPPUNIT_ASSERT(wait_until_next_block_is_ready());
+  CPPUNIT_ASSERT(m_upload_reader->read_count() == 1);
+  CPPUNIT_ASSERT(!is_chunk_mapped(3));
+  CPPUNIT_ASSERT(!is_chunk_mapped(4));
+}
+
+// Whatever the peer requests and cancels, each block is in memory when it is sent.
+void
+TestUploadReader::test_random_requests_and_cancels() {
+  if (!can_wait_for_memory())
+    return;
+
+  std::minstd_rand random(1149);
+
+  uint32_t next_block{};
+
+  for (int i = 0; i < 1500; i++) {
+    if (i % 250 == 0)
+      m_upload_reader->set_min_read_length(i % 500 == 0 ? 0 : torrent::UploadReader::max_read_length);
+
+    // Runs of blocks, with jumps to other places and back to blocks that may be in the queue already.
+    if (random() % 16 == 0)
+      next_block = random() % (chunk_count * blocks_per_chunk);
+
+    for (uint32_t count = random() % 4; count != 0; count--) {
+      m_requested_blocks.insert_back(torrent::Piece(next_block / blocks_per_chunk, next_block % blocks_per_chunk * block_size, block_size));
+      next_block = (next_block + 1) % (chunk_count * blocks_per_chunk);
+    }
+
+    if (!m_requested_blocks.empty() && random() % 4 == 0)
+      m_requested_blocks.erase(std::next(m_requested_blocks.begin(), random() % m_requested_blocks.size()));
+
+    if (m_requested_blocks.empty() || (random() % 4 != 0 && m_requested_blocks.size() < 200))
+      continue;
+
+    CPPUNIT_ASSERT(wait_until_next_block_is_ready());
+
+    auto block = m_requested_blocks.pop_front();
+
+    CPPUNIT_ASSERT(m_upload_reader->has_block(block));
+    CPPUNIT_ASSERT((*m_chunk_list)[block.index()].chunk()->is_incore(block.offset(), block.length()));
+    CPPUNIT_ASSERT(m_upload_reader->read_count() <= torrent::UploadReader::max_reads_ahead);
+  }
+
+  m_upload_reader->clear();
+
+  for (uint32_t i = 0; i < chunk_count; i++)
+    CPPUNIT_ASSERT(!is_chunk_mapped(i));
 }
 
 void
