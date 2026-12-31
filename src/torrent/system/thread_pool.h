@@ -30,7 +30,7 @@ private:
   PoolTask& operator=(const PoolTask&) = delete;
 };
 
-// Named workers wait on a shared atomic. The thread submitting the first task owns the pool.
+// Named workers wait on a shared atomic. The thread that creates the pool owns it.
 class LIBTORRENT_EXPORT ThreadPool {
 public:
   using task_ptr = std::shared_ptr<PoolTask>;
@@ -42,7 +42,7 @@ public:
   size_t              idle_thread_count();
   size_t              waiting_task_count();
 
-  // Returns false if there is no thread to run the task, nor any way to start one.
+  // Only the owner adds tasks. Returns false if there is no thread to run the task, nor any way to start one.
   bool                add_task(const task_ptr& task);
 
   // Does not wait. The task is left to finish if a thread has already taken it.
@@ -62,7 +62,7 @@ private:
 
   const char*              m_thread_name;
   size_t                   m_max_thread_count;
-  Thread*                  m_owner{};
+  std::thread::id          m_owner_id;
   std::vector<std::thread> m_threads;
 
   align_cacheline

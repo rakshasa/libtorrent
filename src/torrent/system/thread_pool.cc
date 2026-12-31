@@ -7,7 +7,6 @@
 #include <system_error>
 
 #include "torrent/exceptions.h"
-#include "torrent/system/thread.h"
 
 namespace torrent::system {
 
@@ -15,7 +14,8 @@ PoolTask::~PoolTask() = default;
 
 ThreadPool::ThreadPool(const char* thread_name, size_t max_thread_count)
   : m_thread_name(thread_name),
-    m_max_thread_count(max_thread_count) {
+    m_max_thread_count(max_thread_count),
+    m_owner_id(std::this_thread::get_id()) {
 }
 
 ThreadPool::~ThreadPool() {
@@ -38,10 +38,7 @@ ThreadPool::waiting_task_count() {
 
 bool
 ThreadPool::add_task(const task_ptr& task) {
-  if (m_owner == nullptr)
-    m_owner = Thread::self();
-
-  if (m_owner == nullptr || m_owner != Thread::self())
+  if (std::this_thread::get_id() != m_owner_id)
     throw internal_error("ThreadPool::add_task() called from a thread the pool does not belong to.");
 
   auto lock = std::unique_lock(m_mutex);

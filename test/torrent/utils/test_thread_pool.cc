@@ -7,6 +7,7 @@
 #include <thread>
 
 #include "test/helpers/test_utils.h"
+#include "torrent/exceptions.h"
 #include "torrent/runtime/socket_manager.h"
 #include "torrent/system/thread_pool.h"
 
@@ -141,6 +142,27 @@ TestThreadPool::test_workers_need_no_descriptors() {
   CPPUNIT_ASSERT(second_finished);
   CPPUNIT_ASSERT(pool.thread_count() == 2);
   CPPUNIT_ASSERT(wait_for_true([&] { return task_1->run_count == 1; }));
+}
+
+void
+TestThreadPool::test_owner_is_the_creator() {
+  torrent::system::ThreadPool pool("test-pool", 1);
+
+  bool has_thrown{};
+
+  auto other_thread = std::thread([&] {
+      try {
+        pool.add_task(TestTask::create());
+      } catch (const torrent::internal_error&) {
+        has_thrown = true;
+      }
+    });
+
+  other_thread.join();
+
+  CPPUNIT_ASSERT(has_thrown);
+  CPPUNIT_ASSERT(pool.thread_count() == 0);
+  CPPUNIT_ASSERT(pool.add_task(TestTask::create()));
 }
 
 void
