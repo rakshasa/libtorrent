@@ -1,7 +1,7 @@
 #ifndef LIBTORRENT_TORRENT_SYSTEM_THREAD_POOL_H
 #define LIBTORRENT_TORRENT_SYSTEM_THREAD_POOL_H
 
-#include <atomic>
+#include <condition_variable>
 #include <deque>
 #include <memory>
 #include <mutex>
@@ -30,7 +30,10 @@ private:
   PoolTask& operator=(const PoolTask&) = delete;
 };
 
-// Named workers wait on a shared atomic. The thread that creates the pool owns it.
+// Runs tasks in the order they are added, each in one of up to max_thread_count threads. A thread is
+// only started when no other is idle.
+//
+// The thread that creates the pool owns it. Only the owner adds tasks and stops the threads.
 class LIBTORRENT_EXPORT ThreadPool {
 public:
   using task_ptr = std::shared_ptr<PoolTask>;
@@ -42,13 +45,13 @@ public:
   size_t              idle_thread_count();
   size_t              waiting_task_count();
 
-  // Only the owner adds tasks. Returns false if there is no thread to run the task, nor any way to start one.
-  bool                add_task(const task_ptr& task);
+  // Returns false if there is no thread to run the task, nor any way to start one.
+  bool                add_task(task_ptr task);
 
   // Does not wait. The task is left to finish if a thread has already taken it.
   void                cancel_task(const task_ptr& task);
 
-  // Waits for the tasks that are running, and drops the rest. None can be added after this.
+  // Waits for the tasks that are running. The rest are never run, and none can be added after this.
   void                stop_threads();
 
 private:
@@ -67,8 +70,8 @@ private:
 
   align_cacheline
 
-  std::atomic<int>         m_wakeup{};
   std::mutex               m_mutex;
+  std::condition_variable  m_cond_wakeup;
 
   // Guarded by m_mutex.
   bool                     m_is_stopped{};
