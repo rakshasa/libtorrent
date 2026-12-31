@@ -20,7 +20,7 @@
 
 namespace torrent {
 
-HashString DhtRouter::zero_id;
+sha1_hash DhtRouter::zero_id;
 
 DhtRouter::DhtRouter(tracker::DhtController* controller, const Object& cache, int family)
   : DhtNode(zero_id, (family == AF_INET6 ? sa_make_inet6_any() : sa_make_inet_any()).get()), // actual ID is set later
@@ -31,7 +31,7 @@ DhtRouter::DhtRouter(tracker::DhtController* controller, const Object& cache, in
     m_prevToken(random()),
     m_resolver_callback_id(system::make_callback_id()) {
 
-  HashString ones_id;
+  sha1_hash ones_id;
 
   zero_id.clear();
   ones_id.clear(0xFF);
@@ -39,7 +39,7 @@ DhtRouter::DhtRouter(tracker::DhtController* controller, const Object& cache, in
   if (cache.has_key("self_id")) {
     const std::string& id = cache.get_key_string("self_id");
 
-    if (id.length() != HashString::size_data)
+    if (id.length() != sha1_hash::size_data)
       throw bencode_error("Loading cache: Invalid ID.");
 
     assign(id.c_str());
@@ -71,7 +71,7 @@ DhtRouter::DhtRouter(tracker::DhtController* controller, const Object& cache, in
     LT_LOG_THIS("adding nodes : size:%zu", nodes.size());
 
     for (const auto& [id, node] : nodes) {
-      if (id.length() != HashString::size_data)
+      if (id.length() != sha1_hash::size_data)
         throw bencode_error("Loading cache: Invalid node hash.");
 
       auto new_node = new DhtNode(id, node);
@@ -151,19 +151,19 @@ DhtRouter::stop() {
 
 // Start a DHT get_peers and announce_peer request.
 void
-DhtRouter::announce(const HashString& info_hash, std::weak_ptr<TrackerDht> tracker, bool primary) {
+DhtRouter::announce(const sha1_hash& info_hash, std::weak_ptr<TrackerDht> tracker, bool primary) {
   m_server.announce(*find_bucket(info_hash)->second, info_hash, tracker, primary);
 }
 
 // Cancel any running requests from the given tracker.
 // If info or tracker is not NULL, only cancel matching requests.
 void
-DhtRouter::cancel_announce(const HashString& info_hash, std::weak_ptr<TrackerDht> tracker) {
+DhtRouter::cancel_announce(const sha1_hash& info_hash, std::weak_ptr<TrackerDht> tracker) {
   m_server.cancel_announce(info_hash, tracker);
 }
 
 DhtTracker*
-DhtRouter::get_tracker(const HashString& hash, bool create) {
+DhtRouter::get_tracker(const sha1_hash& hash, bool create) {
   auto itr = m_trackers.find(hash);
 
   if (itr != m_trackers.end())
@@ -181,7 +181,7 @@ DhtRouter::get_tracker(const HashString& hash, bool create) {
 }
 
 bool
-DhtRouter::want_node(const HashString& id) {
+DhtRouter::want_node(const sha1_hash& id) {
   // We don't want to add ourself.  Also, too many broken implementations
   // advertise an ID of 0, which causes collisions, so reject that.
   if (id == this->id() || id == zero_id)
@@ -194,7 +194,7 @@ DhtRouter::want_node(const HashString& id) {
 }
 
 DhtNode*
-DhtRouter::get_node(const HashString& id) {
+DhtRouter::get_node(const sha1_hash& id) {
   DhtNodeList::accessor itr = m_nodes.find(&id);
 
   if (itr == m_nodes.end()) {
@@ -208,7 +208,7 @@ DhtRouter::get_node(const HashString& id) {
 }
 
 DhtRouter::DhtBucketList::iterator
-DhtRouter::find_bucket(const HashString& id) {
+DhtRouter::find_bucket(const sha1_hash& id) {
   auto itr = m_routingTable.lower_bound(id);
 
 #ifdef USE_EXTRA_DEBUG
@@ -275,7 +275,7 @@ DhtRouter::contact(const sockaddr* sa, int port) {
 // to one of our queries, consider it alive and update the bucket mtime,
 // otherwise if we could use it in a bucket, try contacting it.
 DhtNode*
-DhtRouter::node_queried(const HashString& id, const sockaddr* sa) {
+DhtRouter::node_queried(const sha1_hash& id, const sockaddr* sa) {
   DhtNode* node = get_node(id);
 
   if (node == nullptr) {
@@ -303,7 +303,7 @@ DhtRouter::node_queried(const HashString& id, const sockaddr* sa) {
 // Check that it matches the information we have, set that it has replied
 // and update the bucket mtime.
 DhtNode*
-DhtRouter::node_replied(const HashString& id, const sockaddr* sa) {
+DhtRouter::node_replied(const sha1_hash& id, const sockaddr* sa) {
   DhtNode* node = get_node(id);
 
   if (node == NULL) {
@@ -328,7 +328,7 @@ DhtRouter::node_replied(const HashString& id, const sockaddr* sa) {
 
 // A node has not replied to one of our queries.
 DhtNode*
-DhtRouter::node_inactive(const HashString& id, const sockaddr* sa) {
+DhtRouter::node_inactive(const sha1_hash& id, const sockaddr* sa) {
   DhtNodeList::accessor itr = m_nodes.find(&id);
 
   // If not found add it to some blacklist so we won't try contacting it again immediately?
@@ -521,7 +521,7 @@ DhtRouter::evict_stale_trackers() {
   // Keep the num_tracker_evict least recently announced trackers in a max-heap
   // by last-seen time, so its front is the newest of them: an entry older than
   // that front takes its place, and the heap ends holding the oldest to drop.
-  using tracker_age = std::pair<uint32_t, HashString>;
+  using tracker_age = std::pair<uint32_t, sha1_hash>;
   auto newer = [](const tracker_age& a, const tracker_age& b) { return a.first < b.first; };
 
   std::vector<tracker_age> stale;
@@ -732,7 +732,7 @@ DhtRouter::bootstrap_bucket(const DhtBucket* bucket) {
 
   if (bucket == this->bucket()) {
     m_contactId = id();
-    m_contactId[torrent::HashString::size() - 1] ^= 1;
+    m_contactId[torrent::sha1_hash::size() - 1] ^= 1;
   } else {
     bucket->get_random_id(&m_contactId);
   }

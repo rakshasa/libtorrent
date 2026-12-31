@@ -6,6 +6,7 @@
 
 #include "data/hash_chunk.h"
 #include "torrent/system/callbacks.h"
+#include "torrent/types/sha1_hash.h"
 #include "utils/instrumentation.h"
 
 namespace torrent {

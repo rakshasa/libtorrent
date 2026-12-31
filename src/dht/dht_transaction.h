@@ -6,7 +6,7 @@
 
 #include "dht/dht_node.h"
 #include "dht/transactions/dht_search.h"
-#include "torrent/hash_string.h"
+#include "torrent/types/sha1_hash.h"
 #include "torrent/object_static_map.h"
 #include "torrent/net/types.h"
 #include "tracker/tracker_dht.h"
@@ -102,7 +102,7 @@ public:
   static key_type     key(const sockaddr* sa, const char* id, size_t length);
   static bool         key_match(key_type key, const sockaddr* sa);
 
-  const HashString&   id()                      { return m_id; }
+  const sha1_hash&    id()                      { return m_id; }
   const auto*         address()                 { return m_socket_address.get(); }
   auto&               address_ptr()             { return m_socket_address; }
 
@@ -120,11 +120,11 @@ public:
   DhtTransactionAnnouncePeer* as_announce_peer();
 
 protected:
-  DhtTransaction(int quick_timeout, int timeout, const HashString& id, const sockaddr* sa);
+  DhtTransaction(int quick_timeout, int timeout, const sha1_hash& id, const sockaddr* sa);
 
   // m_id must be the first element to ensure it is aligned properly,
   // because we later read a size_t value from it.
-  const HashString       m_id;
+  const sha1_hash        m_id;
   bool                   m_hasQuickTimeout;
 
 private:
@@ -162,7 +162,7 @@ private:
 // Actual transaction classes.
 class DhtTransactionPing : public DhtTransaction {
 public:
-  DhtTransactionPing(const HashString& id, const sockaddr* sa)
+  DhtTransactionPing(const sha1_hash& id, const sockaddr* sa)
     : DhtTransaction(-1, 30, id, sa) { }
 
   transaction_type            type() const override;
@@ -186,9 +186,9 @@ public:
 
 class DhtTransactionAnnouncePeer : public DhtTransaction {
 public:
-  DhtTransactionAnnouncePeer(const HashString& id,
+  DhtTransactionAnnouncePeer(const sha1_hash& id,
                              const sockaddr* sa,
-                             const HashString& infoHash,
+                             const sha1_hash& infoHash,
                              raw_string token)
     : DhtTransaction(-1, 30, id, sa),
       m_infoHash(infoHash),
@@ -196,12 +196,12 @@ public:
 
   transaction_type type() const override;
 
-  const HashString&        info_hash() { return m_infoHash; }
-  raw_string               info_hash_raw_string() const { return raw_string(m_infoHash.data(), HashString::size_data); }
+  const sha1_hash&         info_hash() { return m_infoHash; }
+  raw_string               info_hash_raw_string() const { return raw_string(m_infoHash.data(), sha1_hash::size_data); }
   raw_string               token()     { return m_token; }
 
 private:
-  HashString m_infoHash;
+  sha1_hash m_infoHash;
   raw_string m_token;
 };
 

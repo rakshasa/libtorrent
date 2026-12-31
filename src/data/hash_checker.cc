@@ -2,8 +2,6 @@
 
 #include "hash_checker.h"
 
-#include <cstring>
-
 #include "data/chunk_list.h"
 #include "data/hash_queue.h"
 #include "download/download_context.h"
@@ -144,24 +142,24 @@ HashChecker::check_chunk(ChunkHandle handle, bool hashing) {
 }
 
 void
-HashChecker::receive_hash_done(ChunkHandle handle, const char* hash) {
+HashChecker::receive_hash_done(ChunkHandle handle, hash_view hash) {
   if (!handle.is_valid())
     throw internal_error("HashChecker::receive_hash_done() called on an invalid chunk.");
 
-  size_t      size     = m_sha256 ? sizeof(sha256_hash) : HashString::size_data;
-  const char* expected = m_hashes.data() + size * handle.index();
+  size_t size     = m_sha256 ? sizeof(sha256_hash) : sha1_hash::size_data;
+  auto   expected = hash_view::from_data_no_check(m_hashes.data() + size * handle.index(), size);
 
   // The hash is not known until the piece layer of the file has been received.
   if (m_piece_layers != nullptr) {
-    expected = m_piece_layers->chunk_hash(handle.index());
-    size     = sizeof(sha256_hash);
+    const char* chunk_hash = m_piece_layers->chunk_hash(handle.index());
+    expected = chunk_hash != nullptr ? hash_view::from_data_no_check(chunk_hash, sizeof(sha256_hash)) : hash_view();
   }
 
   if (is_checking()) {
-    if (hash == nullptr) {
+    if (hash.empty()) {
       receive_chunk_cleared(handle.index());
     } else {
-      if (expected != nullptr && std::memcmp(hash, expected, size) == 0)
+      if (hash == expected)
         m_slot_chunk_completed(handle.index());
 
       receive_chunkdone(handle.index());
@@ -171,11 +169,11 @@ HashChecker::receive_hash_done(ChunkHandle handle, const char* hash) {
     return;
   }
 
-  if (hash != nullptr) {
+  if (!hash.empty()) {
     if (!is_checked())
       throw internal_error("HashChecker::receive_hash_done() was not expecting a hash.");
 
-    m_slot_hash_done(handle, expected != nullptr && std::memcmp(hash, expected, size) == 0);
+    m_slot_hash_done(handle, hash == expected);
   }
 
   auto* data = m_chunk_list->data();

@@ -32,9 +32,9 @@ make_inet6(const char* addr, uint16_t port) {
   return torrent::sa_from_in6(std::move(sin6));
 }
 
-torrent::HashString
+torrent::sha1_hash
 make_id(char fill, char first = 0) {
-  torrent::HashString id;
+  torrent::sha1_hash id;
   id.clear(fill);
   id.data()[0] = first ? first : fill;
   return id;
@@ -279,8 +279,8 @@ TestDhtIpv6::test_router_v6_cache_keeps_families_apart() {
 
 void
 TestDhtIpv6::test_bucket_full_cache_holds_eight_nodes() {
-  torrent::HashString begin;
-  torrent::HashString end;
+  torrent::sha1_hash begin;
+  torrent::sha1_hash end;
   begin.clear();
   end.clear(0xFF);
 

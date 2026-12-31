@@ -27,7 +27,7 @@ public:
   // A primary announce reports progress, the announcing state and success or failure to the tracker; a
   // secondary one (the other address family's DHT, BEP 32) delivers peers only, so one family's empty table
   // never fails a tracker the other family serves.
-  DhtAnnounce(DhtServer* server, const HashString& infoHash, std::weak_ptr<TrackerDht> tracker, bool primary = true);
+  DhtAnnounce(DhtServer* server, const sha1_hash& infoHash, std::weak_ptr<TrackerDht> tracker, bool primary = true);
   ~DhtAnnounce() override;
 
   bool                 is_announce() const override      { return true; }
@@ -40,7 +40,7 @@ public:
   // Return the closest good nodes, with the tokens they returned during the walk, to announce to.
   std::vector<announce_target> start_announce();
 
-  void                 set_token(const HashString& id, raw_string token);
+  void                 set_token(const sha1_hash& id, raw_string token);
 
   void                 receive_peers(raw_list peers);
   void                 update_status();
@@ -48,7 +48,7 @@ public:
 
 private:
   std::weak_ptr<TrackerDht> m_tracker;
-  std::map<HashString, std::string> m_tokens;
+  std::map<sha1_hash, std::string> m_tokens;
   std::string               m_error;
   bool                      m_primary;
 };
