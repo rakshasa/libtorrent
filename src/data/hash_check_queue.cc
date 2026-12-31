@@ -115,10 +115,7 @@ HashCheckQueue::perform() {
     if (!hash_chunk->perform(~uint32_t(), true))
       throw internal_error("HashCheckQueue::perform(): !hash_chunk->perform(~uint32_t(), true).");
 
-    sha1_hash hash;
-    hash_chunk->hash_c(hash.data());
-
-    m_slot_chunk_done(hash_chunk, hash);
+    m_slot_chunk_done(hash_chunk, hash_chunk->final());
   }
 }
 

@@ -5,7 +5,9 @@
 #include "torrent/data/file.h"
 #include "torrent/data/file_list.h"
 #include "torrent/data/transfer_list.h"
+#include "download/download_core.h"
 #include "download/download_protocol.h"
+#include "download/piece_layers.h"
 #include "net/address_list.h"
 #include "torrent/peer/peer_info.h"
 #include "torrent/peer/peer_list.h"
@@ -52,6 +54,14 @@ resume_save_statistics(download::Download download, Object& object) {
 
 void
 resume_load_progress(download::Download download, const Object& object) {
+  // The layers are verified, so those that are not valid are just requested again.
+  auto* piece_layers = download.ptr()->piece_layers();
+
+  if (piece_layers != nullptr && object.has_key_map("piece layers")) {
+    if (!piece_layers->load(object.get_key("piece layers")))
+      LT_LOG_LOAD_INVALID("piece layer does not belong to its file", 0);
+  }
+
   if (!object.has_key_list("files")) {
     LT_LOG_LOAD("could not find 'files' key", 0);
     return;
@@ -171,6 +181,10 @@ resume_load_progress(download::Download download, const Object& object) {
 
 void
 resume_save_progress(download::Download download, Object& object) {
+  // The torrent does not have the layers that were received from peers.
+  if (download.ptr()->context()->layer_requests != nullptr)
+    download.ptr()->piece_layers()->save(object.insert_key("piece layers", Object::create_map()));
+
   // We don't remove the old hash data since it might still be valid,
   // just that the client didn't finish the check this time.
   if (!download.is_hash_checked()) {
