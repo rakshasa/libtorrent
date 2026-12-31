@@ -77,6 +77,9 @@ public:
   auto*               peer_list();
   auto*               peer_exchange();
 
+  // Lets the connections take the layer requests that are not waiting for an answer from another peer.
+  void                send_layer_requests();
+
   auto*               bitfield() const;
   auto                is_done() const;
   auto                is_valid_piece(const Piece& piece) const;
@@ -118,6 +121,7 @@ public:
   void                receive_chunk_hash_done(const ChunkHandle& handle, bool matches, FileList& files);
   void                receive_chunk_hash_succeeded(const ChunkHandle& handle, FileList& files);
   void                receive_corrupt_chunk(PeerInfo* peerInfo);
+  void                receive_piece_layer(uint32_t first_chunk, uint32_t last_chunk);
   void                receive_update_priorities(FileList& files);
 
   void                receive_storage_error(const std::string& str);
@@ -129,6 +133,8 @@ public:
 private:
   DownloadProtocol(const DownloadProtocol&) = delete;
   DownloadProtocol& operator=(const DownloadProtocol&) = delete;
+
+  void                hold_chunks_without_layer();
 
   download::DownloadContext* m_context;
 

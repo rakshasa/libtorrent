@@ -61,6 +61,7 @@ protected:
 private:
   void                cleanup() override;
 
+  void                cancel_announce();
   void                update_requesting_state();
 
   std::weak_ptr<TrackerDht> m_weak_tracker;

@@ -23,6 +23,7 @@ class Manager;
 struct TrackerInfo {
   sha1_hash   info_hash{sha1_hash::new_zero()};
   sha1_hash   obfuscated_hash{sha1_hash::new_zero()};
+  sha1_hash   info_hash_v2{sha1_hash::new_zero()}; // Set for hybrid torrents.
   sha1_hash   local_id{sha1_hash::new_zero()};
 
   std::string url;

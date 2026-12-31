@@ -4,9 +4,9 @@
 #include <deque>
 #include <functional>
 #include <mutex>
+#include <string>
 
 #include "torrent/common.h"
-#include "torrent/types/sha1_hash.h"
 
 // TODO: Create separate directory for thread_disk's hash checking code.
 
@@ -17,7 +17,7 @@ class HashChunk;
 class align_cacheline HashCheckQueue : private std::deque<HashChunk*> {
 public:
   using base_type         = std::deque<HashChunk*>;
-  using slot_chunk_handle = std::function<void(HashChunk*, const sha1_hash&)>;
+  using slot_chunk_handle = std::function<void(HashChunk*, const std::string&)>;
 
   using base_type::iterator;
 

@@ -194,6 +194,10 @@ protected:
 
   PeerInfo*           m_peerInfo{};
   DownloadProtocol*   m_download{};
+
+  // The one used by the peer, as a hybrid torrent has two.
+  sha1_hash           m_info_hash{sha1_hash::new_zero()};
+
   bool                m_download_counted{};
   net::proxy_ptr      m_proxy;
 

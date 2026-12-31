@@ -5,10 +5,13 @@
 #include "data/chunk_list.h"
 #include "download_context.h"
 #include "download_protocol.h"
+#include "piece_layers.h"
 #include "torrent/data/file_list.h"
 #include "torrent/object.h"
 
 namespace torrent::download {
+
+class LayerRequests;
 
 class DownloadCore {
 public:
@@ -22,9 +25,16 @@ public:
   auto*               file_list();
   auto*               chunk_list();
 
+  // Set for BEP 52 torrents, before initialize().
+  auto*               piece_layers();
+  void                set_piece_layers(std::unique_ptr<PieceLayers> layers);
+
   auto*               protocol();
   auto*               protocol() const;
   auto*               hash_checker();
+
+  // Must be set before initialize().
+  void                set_hash_v2(const std::string& hash);
 
   void                initialize(const std::string& hash, const std::string& id, uint32_t tracker_key);
   void                set_metadata_size(size_t size);
@@ -51,10 +61,14 @@ private:
   DownloadCore(const DownloadCore&) = delete;
   DownloadCore& operator=(const DownloadCore&) = delete;
 
+  void                request_missing_layers();
+
   DownloadContext                   m_context;
 
   FileList                          m_file_list;
   ChunkList                         m_chunk_list;
+  std::unique_ptr<PieceLayers>      m_piece_layers;
+  std::unique_ptr<LayerRequests>    m_layer_requests;
 
   std::unique_ptr<DownloadProtocol> m_protocol;
   std::unique_ptr<Object>           m_bencode;
@@ -70,6 +84,7 @@ inline auto* DownloadCore::info()           { return m_protocol->info(); }
 inline auto* DownloadCore::data()           { return m_file_list.mutable_data(); }
 inline auto* DownloadCore::file_list()      { return &m_file_list; }
 inline auto* DownloadCore::chunk_list()     { return &m_chunk_list; }
+inline auto* DownloadCore::piece_layers()   { return m_piece_layers.get(); }
 inline auto* DownloadCore::context()        { return &m_context; }
 inline auto* DownloadCore::protocol()       { return m_protocol.get(); }
 inline auto* DownloadCore::protocol() const { return m_protocol.get(); }
@@ -77,6 +92,7 @@ inline auto* DownloadCore::hash_checker()   { return m_hash_checker.get(); }
 
 inline Object*            DownloadCore::bencode()                               { return m_bencode.get(); }
 inline void               DownloadCore::set_bencode(Object* o)                  { m_bencode.reset(o); }
+inline void               DownloadCore::set_piece_layers(std::unique_ptr<PieceLayers> layers) { m_piece_layers = std::move(layers); }
 inline HashQueue*         DownloadCore::hash_queue()                            { return m_hash_queue; }
 inline void               DownloadCore::set_hash_queue(HashQueue* q)            { m_hash_queue = q; }
 inline const std::string& DownloadCore::complete_hash()                         { return m_hash; }

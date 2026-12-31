@@ -16,6 +16,7 @@
 #include "download/chunk_statistics.h"
 #include "download/download_context.h"
 #include "download/download_core.h"
+#include "download/layer_requests.h"
 #include "download/peer_exchange.h"
 #include "download/stall_watch.h"
 #include "protocol/handshake_manager.h"
@@ -86,6 +87,7 @@ DownloadProtocol::DownloadProtocol(download::DownloadContext* context, DownloadD
         return;
 
       update_idle_peers();
+      send_layer_requests();
     });
 
   m_peer_exchange = std::make_unique<download::PeerExchange>(context, info(), connection_list(), peer_list());
@@ -320,6 +322,7 @@ DownloadProtocol::receive_initial_hash(data::HashChecker* hash_checker, HashQueu
       throw internal_error("DownloadProtocol::receive_initial_hash() found a chunk in the HashQueue.");
 
     chunk_selector()->initialize(chunk_statistics());
+    hold_chunks_without_layer();
     receive_update_priorities(files);
   }
 
@@ -416,6 +419,48 @@ DownloadProtocol::receive_update_priorities(FileList& files) {
 
   if (!was_partial && m_data->wanted_chunks() != 0)
     main_thread::replace_callback(m_callback_partial_state, [this] { m_data->call_partially_restarted(); });
+}
+
+// The chunks of a file can't be verified without its piece layer, so they are kept from the chunk selector until then.
+void
+DownloadProtocol::hold_chunks_without_layer() {
+  if (m_context->layer_requests == nullptr)
+    return;
+
+  for (const auto& file : m_context->piece_layers->files()) {
+    if (file.has_layer())
+      continue;
+
+    for (uint32_t i = file.first_chunk; i < file.first_chunk + file.size_chunks; i++) {
+      if (m_data->untouched_bitfield()->get(i))
+        chunk_selector()->using_index(i);
+    }
+  }
+}
+
+void
+DownloadProtocol::send_layer_requests() {
+  if (m_context->layer_requests == nullptr || m_context->layer_requests->empty())
+    return;
+
+  for (const auto& peer : *connection_list())
+    peer->m_ptr()->write_insert_poll_safe();
+}
+
+void
+DownloadProtocol::receive_piece_layer(uint32_t first_chunk, uint32_t last_chunk) {
+  LT_LOG_DEBUG("received piece layer : chunks:%" PRIu32 "-%" PRIu32, first_chunk, last_chunk);
+
+  for (uint32_t i = first_chunk; i < last_chunk; i++) {
+    if (!bitfield()->get(i))
+      chunk_selector()->not_using_index(i);
+  }
+
+  // The new chunks can be of a file that is not wanted, or be the only ones left.
+  chunk_selector()->update_priorities();
+
+  for (const auto& peer : *connection_list())
+    peer->m_ptr()->update_interested();
 }
 
 void

@@ -10,6 +10,7 @@ namespace torrent {
 class raw_string;
 
 std::string object_sha1(const Object* object) LIBTORRENT_EXPORT;
+std::string object_sha256(const Object* object);
 
 raw_string  object_read_bencode_c_string(const char* first, const char* last) LIBTORRENT_EXPORT;
 
@@ -39,6 +40,7 @@ object_buffer_t object_write_bencode_c(object_write_t writeFunc,
 // To char buffer. 'data' is NULL.
 object_buffer_t object_write_to_buffer(void* data, object_buffer_t buffer) LIBTORRENT_EXPORT;
 object_buffer_t object_write_to_sha1(void* data, object_buffer_t buffer) LIBTORRENT_EXPORT;
+object_buffer_t object_write_to_sha256(void* data, object_buffer_t buffer);
 object_buffer_t object_write_to_stream(void* data, object_buffer_t buffer) LIBTORRENT_EXPORT;
 // Measures bencode size, 'data' is uint64_t*.
 object_buffer_t object_write_to_size(void* data, object_buffer_t buffer) LIBTORRENT_EXPORT;

@@ -30,6 +30,10 @@ private:
   void                parse_single_file(const Object& b, uint32_t chunkSize);
   void                parse_multi_files(const Object& b, uint32_t chunkSize);
 
+  void                parse_info_v2(const Object& b, uint32_t chunk_size);
+  void                parse_info_hybrid(const Object& b, uint32_t chunk_size);
+  void                parse_piece_layers(const Object& b);
+
   static Path         create_path(const Object::list_type& plist);
 
   download::DownloadCore* m_download{};

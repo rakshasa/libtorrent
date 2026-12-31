@@ -86,7 +86,8 @@ protected:
   void                set_nodes_populated(int family, bool state);
 
   // Called from tracker_thread.
-  void                announce(const sha1_hash& info_hash, std::weak_ptr<TrackerDht> weak_tracker);
+  // Only the primary announce reports its result to the tracker, the others just deliver peers.
+  void                announce(const sha1_hash& info_hash, std::weak_ptr<TrackerDht> weak_tracker, bool primary = true);
   void                cancel_announce(const sha1_hash& info_hash, std::weak_ptr<TrackerDht> weak_tracker);
 
 private:
