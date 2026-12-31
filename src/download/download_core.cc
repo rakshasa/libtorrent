@@ -11,6 +11,7 @@
 #include "download/chunk_selector.h"
 #include "protocol/handshake_manager.h"
 #include "protocol/peer_connection_base.h"
+#include "protocol/web_seed/web_seed_list.h"
 #include "torrent/data/file.h"
 #include "torrent/data/file_list.h"
 #include "torrent/data/file_manager.h"
@@ -33,6 +34,8 @@ DownloadCore::DownloadCore()
   m_context.get_chunk_size       = [this] { return m_file_list.chunk_size(); };
   m_context.get_completed_bytes  = [this] { return m_file_list.completed_bytes(); };
   m_context.get_size_bytes       = [this] { return m_file_list.size_bytes(); };
+
+  m_context.get_download_throttle = [this] { return m_protocol->download_throttle(); };
 
   m_context.set_metadata_size = [this](size_t size) { set_metadata_size(size); };
 
@@ -108,7 +111,18 @@ DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_
   m_chunk_list.register_events(&m_context);
   m_protocol->register_events(m_file_list);
 
+  if (m_web_seeds != nullptr)
+    m_web_seeds->register_events(&m_context);
+
   m_protocol->tracker_list()->initialize_controller(&m_context);
+}
+
+void
+DownloadCore::set_web_seeds(std::vector<std::string> urls, std::vector<std::string> paths) {
+  if (m_web_seeds != nullptr || info()->is_active())
+    throw internal_error("DownloadCore::set_web_seeds() already initialized.");
+
+  m_web_seeds = std::make_unique<WebSeedList>(m_file_list, &m_chunk_list, m_protocol->delegator(), std::move(urls), std::move(paths));
 }
 
 void

@@ -352,6 +352,9 @@ DownloadProtocol::receive_chunk_hash_succeeded(const ChunkHandle& handle, FileLi
     main_thread::replace_callback(m_callback_download_done, [this] { m_data->call_download_done(); });
     connection_list()->erase_seeders();
     stop_stall_watch();
+
+    download::DownloadContext::dispatch(m_context->event_completed);
+
     info()->mutable_down_rate()->reset_rate();
   } else if (was_partial && m_data->wanted_chunks() == 0) {
     main_thread::replace_callback(m_callback_partial_state, [this] { m_data->call_partially_done(); });
@@ -411,6 +414,8 @@ DownloadProtocol::receive_update_priorities(FileList& files) {
   if (!info()->is_active() || is_done())
     return;
 
+  download::DownloadContext::dispatch(m_context->event_priorities_updated);
+
   if (was_partial && m_data->wanted_chunks() == 0)
     main_thread::replace_callback(m_callback_partial_state, [this] { m_data->call_partially_done(); });
 
@@ -442,6 +447,9 @@ DownloadProtocol::receive_chunk_done(unsigned int index) {
 
 void
 DownloadProtocol::receive_corrupt_chunk(PeerInfo* peerInfo) {
+  if (m_context->do_handle_corrupt && m_context->do_handle_corrupt(peerInfo))
+    return;
+
   peerInfo->set_failed_counter(peerInfo->failed_counter() + 1);
 
   // Just use some very primitive heuristics here to decide if we're

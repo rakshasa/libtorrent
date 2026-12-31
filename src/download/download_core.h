@@ -10,6 +10,8 @@
 
 namespace torrent::download {
 
+class WebSeedList;
+
 class DownloadCore {
 public:
   DownloadCore();
@@ -25,6 +27,8 @@ public:
   auto*               protocol();
   auto*               protocol() const;
   auto*               hash_checker();
+  auto*               web_seeds();
+  void                set_web_seeds(std::vector<std::string> urls, std::vector<std::string> paths);
 
   void                initialize(const std::string& hash, const std::string& id, uint32_t tracker_key);
   void                set_metadata_size(size_t size);
@@ -56,6 +60,8 @@ private:
   FileList                          m_file_list;
   ChunkList                         m_chunk_list;
 
+  // Transfers keep pointers to the web seeds' PeerInfo until the protocol is destroyed.
+  std::unique_ptr<WebSeedList>     m_web_seeds;
   std::unique_ptr<DownloadProtocol> m_protocol;
   std::unique_ptr<Object>           m_bencode;
 
@@ -73,6 +79,7 @@ inline auto* DownloadCore::chunk_list()     { return &m_chunk_list; }
 inline auto* DownloadCore::context()        { return &m_context; }
 inline auto* DownloadCore::protocol()       { return m_protocol.get(); }
 inline auto* DownloadCore::protocol() const { return m_protocol.get(); }
+inline auto* DownloadCore::web_seeds()      { return m_web_seeds.get(); }
 inline auto* DownloadCore::hash_checker()   { return m_hash_checker.get(); }
 
 inline Object*            DownloadCore::bencode()                               { return m_bencode.get(); }

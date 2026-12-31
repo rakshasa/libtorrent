@@ -15,7 +15,9 @@ class AddressList;
 class ChunkHandle;
 class DownloadInfo;
 class DownloadProtocol;
+class PeerInfo;
 class Piece;
+class ThrottleList;
 
 namespace download {
 
@@ -40,11 +42,14 @@ struct DownloadContext {
   callback_list            event_closed;
   callback_list            event_started;
   callback_list            event_stopped;
+  callback_list            event_completed;
+  callback_list            event_priorities_updated;
 
   std::function<uint32_t(AddressList*)>   do_add_tracker_peers;
   std::function<bool()>                   do_want_tracker_peers;
   std::function<void(const ChunkHandle&)> do_hash_check_add;
   std::function<bool(const Piece&)>       do_is_valid_piece;
+  std::function<bool(PeerInfo*)>          do_handle_corrupt;
 
   std::function<void(const sockaddr*, DownloadProtocol*)> do_start_handshake;
   std::function<void(DownloadProtocol*)>                  do_stop_handshakes;
@@ -53,6 +58,7 @@ struct DownloadContext {
   std::function<uint32_t()>         get_chunk_size;
   std::function<uint64_t()>         get_completed_bytes;
   std::function<uint64_t()>         get_size_bytes;
+  std::function<ThrottleList*()>    get_download_throttle;
 
   std::function<void(size_t)>       set_metadata_size;
 

@@ -22,6 +22,7 @@ public:
 private:
   void                parse_name(const Object& b);
   void                parse_info(const Object& b);
+  void                parse_web_seeds(const Object& b);
   static void         parse_magnet_uri(Object& b, const std::string& uri);
 
   void                add_tracker_group(const Object& b);
