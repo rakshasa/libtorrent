@@ -4,7 +4,7 @@
 #include <functional>
 #include <memory>
 #include <torrent/common.h>
-#include <torrent/hash_string.h>
+#include <torrent/types/sha1_hash.h>
 
 namespace torrent::tracker {
 
@@ -15,7 +15,7 @@ public:
   using slot_address_list = std::function<uint32_t(AddressList*)>;
 
   TrackerController() = default;
-  TrackerController(const HashString& info_hash, std::shared_ptr<torrent::TrackerController>&& controller);
+  TrackerController(const sha1_hash& info_hash, std::shared_ptr<torrent::TrackerController>&& controller);
 
   bool                is_valid() const  { return m_ptr != nullptr; }
 
@@ -30,7 +30,7 @@ public:
   bool                has_active_trackers_not_scrape() const;
   bool                has_usable_trackers() const;
 
-  const HashString&   info_hash() const { return m_info_hash; }
+  const sha1_hash&    info_hash() const { return m_info_hash; }
 
   uint32_t            key() const;
 
@@ -85,11 +85,11 @@ protected:
 
 private:
   ptr_type            m_ptr;
-  HashString          m_info_hash;
+  sha1_hash           m_info_hash;
 };
 
 inline
-TrackerController::TrackerController(const HashString& info_hash, std::shared_ptr<torrent::TrackerController>&& controller) :
+TrackerController::TrackerController(const sha1_hash& info_hash, std::shared_ptr<torrent::TrackerController>&& controller) :
   m_ptr(std::move(controller)),
   m_info_hash(info_hash) {
 }

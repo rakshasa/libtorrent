@@ -208,7 +208,7 @@ struct connection_list_less {
 ConnectionList::iterator
 ConnectionList::find(const char* id) {
   return std::find_if(begin(), end(), [id](Peer* p) {
-      return *HashString::cast_from(id) == p->m_ptr()->peer_info()->id();
+      return *sha1_hash::cast_from_data_no_check(id) == p->m_ptr()->peer_info()->id();
     });
 }
 

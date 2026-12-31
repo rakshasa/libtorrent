@@ -59,7 +59,7 @@ class File;
 class FileList;
 class Handshake;
 class HandshakeManager;
-class HashString;
+class sha1_hash;
 class Listen;
 class MemoryChunk;
 class Object;

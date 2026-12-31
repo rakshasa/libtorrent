@@ -9,6 +9,7 @@
 #include "torrent/ext/ranges.h"
 #include "torrent/system/callbacks.h"
 #include "torrent/system/scheduler.h"
+#include "torrent/types/hash_view.h"
 
 namespace torrent {
 
@@ -54,7 +55,7 @@ public:
   auto&               delay_retry()                          { return m_delay_retry; }
 
   void                check_chunk(ChunkHandle handle, bool hashing);
-  void                receive_hash_done(ChunkHandle handle, const char* hash);
+  void                receive_hash_done(ChunkHandle handle, hash_view hash);
 
   void                receive_chunkdone(uint32_t index);
   void                receive_chunk_cleared(uint32_t index);

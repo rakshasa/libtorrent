@@ -195,7 +195,7 @@ DownloadConstructor::parse_info(const Object& b) {
     if (b.has_key("length") || b.has_key("files"))
       throw input_error("Meta-download has file entries.");
 
-    if (b.get_key_string("pieces").length() != HashString::size_data)
+    if (b.get_key_string("pieces").length() != sha1_hash::size_data)
       throw input_error("Meta-download has invalid piece data.");
 
     if (m_download->info()->name_sanitized() != utils::transform_to_hex_str(b.get_key_string("pieces")) + ".meta")
@@ -477,8 +477,8 @@ DownloadConstructor::create_path(const Object::list_type& plist) {
 }
 
 static const char*
-parse_base32_sha1(const char* pos, const char* end, HashString& hash) {
-  HashString::iterator hashItr = hash.begin();
+parse_base32_sha1(const char* pos, const char* end, sha1_hash& hash) {
+  sha1_hash::iterator hashItr = hash.begin();
 
   static constexpr int base_shift = 8+8-5;
   int shift = base_shift;
@@ -525,7 +525,7 @@ DownloadConstructor::parse_magnet_uri(Object& b, const std::string& uri) {
   const char* end = uri.c_str() + uri.size();
 
   Object trackers(Object::create_list());
-  HashString hash;
+  sha1_hash hash;
   bool hashValid = false;
 
   while (pos != end) {
@@ -583,13 +583,13 @@ DownloadConstructor::parse_magnet_uri(Object& b, const std::string& uri) {
     }
 
     if (is_btih) {
-      if (decoded.length() == torrent::HashString::size_data) {
+      if (decoded.length() == torrent::sha1_hash::size_data) {
         // url-encoded hash as per magnet URN specs
 
-        hash      = *HashString::cast_from(decoded);
+        hash      = *sha1_hash::cast_from_view_no_check(decoded);
         hashValid = true;
 
-      } else if (decoded.length() == torrent::HashString::size_data * 2) {
+      } else if (decoded.length() == torrent::sha1_hash::size_data * 2) {
         // hex-encoded hash as per BEP 0009
 
         if (utils::transform_from_hex(decoded, hash) != hash.end())

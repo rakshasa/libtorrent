@@ -16,7 +16,7 @@ namespace torrent {
 template<>
 const DhtMessage::key_list_type DhtMessage::base_type::keys;
 
-DhtTransaction::DhtTransaction(int quick_timeout, int timeout, const HashString& id, const sockaddr* sa)
+DhtTransaction::DhtTransaction(int quick_timeout, int timeout, const sha1_hash& id, const sockaddr* sa)
   : m_id(id),
     m_hasQuickTimeout(quick_timeout > 0),
     m_socket_address(sa_copy(sa)),
