@@ -19,9 +19,8 @@ public:
 protected:
   friend class ThreadPool;
 
-  // Called in a thread of the pool, which may also be the one to delete the task.
-  //
-  // The task itself passes on its result, and returns at once if it is no longer wanted.
+  // Called in a thread of the pool, which may also be the one to delete the task. The task itself
+  // passes on its result.
   virtual void        run_task() = 0;
 
 private:
@@ -44,8 +43,10 @@ public:
   size_t              idle_thread_count();
   size_t              waiting_task_count();
 
+  // The pool only keeps a weak_ptr. A task that is let go of before a thread takes it is never run.
+  //
   // Returns false if there is no thread to run the task, nor any way to start one.
-  bool                add_task(task_ptr task);
+  bool                add_task(const task_ptr& task);
 
   // Waits for the tasks that are running. The rest are never run, and none can be added after this.
   void                stop_threads();
@@ -72,7 +73,8 @@ private:
   // Guarded by m_mutex.
   bool                     m_is_stopped{};
   size_t                   m_idle_thread_count{};
-  std::deque<task_ptr>     m_waiting_tasks;
+
+  std::deque<std::weak_ptr<PoolTask>> m_waiting_tasks;
 };
 
 inline size_t ThreadPool::thread_count() const { return m_threads.size(); }

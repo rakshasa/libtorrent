@@ -81,37 +81,36 @@ TestChunkReadTask::test_reads_file_into_memory() {
 }
 
 void
-TestChunkReadTask::test_cancelled_before_it_is_read() {
+TestChunkReadTask::test_let_go_before_it_is_read() {
   torrent::system::ThreadPool read_pool("test-read", 1);
 
   std::atomic<bool> can_return{};
-  std::atomic<int>  slot_calls{};
+  std::atomic<bool> is_task_2_run{};
 
   auto chunk_1 = create_chunk_of_two_files();
   auto chunk_2 = create_chunk_of_two_files();
   auto task_1  = std::make_shared<torrent::ChunkReadTask>(chunk_1.get(), 0, 1000, [&] { can_return.wait(false); });
-  auto task_2  = std::make_shared<torrent::ChunkReadTask>(chunk_2.get(), 0, 1000, [&] { slot_calls++; });
-  auto task_3  = std::make_shared<torrent::ChunkReadTask>(chunk_1.get(), 0, 1000, [&] { slot_calls++; });
+  auto task_2  = std::make_shared<torrent::ChunkReadTask>(chunk_2.get(), 0, 1000, [&] { is_task_2_run = true; });
+  auto task_3  = std::make_shared<torrent::ChunkReadTask>(chunk_1.get(), 0, 1000, [] {});
 
   CPPUNIT_ASSERT(read_pool.add_task(task_1));
   CPPUNIT_ASSERT(read_pool.add_task(task_2));
   CPPUNIT_ASSERT(read_pool.add_task(task_3));
 
-  task_2->cancel();
+  task_2.reset();
   chunk_2.reset();
 
   set_and_notify(can_return);
 
   CPPUNIT_ASSERT(wait_for_true([&] { return read_pool.idle_thread_count() == 1; }));
   CPPUNIT_ASSERT(task_1->is_finished());
-  CPPUNIT_ASSERT(!task_2->is_finished());
   CPPUNIT_ASSERT(task_3->is_finished());
-  CPPUNIT_ASSERT(slot_calls == 1);
+  CPPUNIT_ASSERT(!is_task_2_run);
 }
 
-// Neither cancelling nor letting go of the task waits for the thread that has it.
+// Does not wait for the thread that has the task, which deletes it when it is done.
 void
-TestChunkReadTask::test_cancelled_while_it_is_run() {
+TestChunkReadTask::test_let_go_while_it_is_run() {
   torrent::system::ThreadPool read_pool("test-read", 1);
 
   std::atomic<bool> is_in_slot{};
@@ -125,7 +124,6 @@ TestChunkReadTask::test_cancelled_while_it_is_run() {
   CPPUNIT_ASSERT(wait_for_true([&] { return is_in_slot.load(); }));
   CPPUNIT_ASSERT(task->is_finished());
 
-  task->cancel();
   task.reset();
   chunk.reset();
 

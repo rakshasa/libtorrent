@@ -138,7 +138,10 @@ TestUploadReader::hold_threads() {
   m_can_threads_return = false;
 
   for (size_t i = 0; i < torrent::RuntimeManager::max_chunk_read_threads; i++)
-    CPPUNIT_ASSERT(m_chunk_read_pool->add_task(std::make_shared<BlockingTask>(m_held_threads, m_can_threads_return)));
+    m_blocking_tasks.push_back(std::make_shared<BlockingTask>(m_held_threads, m_can_threads_return));
+
+  for (auto& task : m_blocking_tasks)
+    CPPUNIT_ASSERT(m_chunk_read_pool->add_task(task));
 
   CPPUNIT_ASSERT(wait_for_true([&] { return m_held_threads == torrent::RuntimeManager::max_chunk_read_threads; }));
 }
@@ -149,6 +152,7 @@ TestUploadReader::release_threads() {
   m_can_threads_return.notify_all();
 
   CPPUNIT_ASSERT(wait_for_true([&] { return m_held_threads == 0; }));
+  m_blocking_tasks.clear();
 }
 
 // Only asks again when told that the block is ready, as the connection does.

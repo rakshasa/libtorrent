@@ -36,7 +36,7 @@ ThreadPool::waiting_task_count() {
 }
 
 bool
-ThreadPool::add_task(task_ptr task) {
+ThreadPool::add_task(const task_ptr& task) {
   if (std::this_thread::get_id() != m_owner_id)
     throw internal_error("ThreadPool::add_task() called from a thread the pool does not belong to.");
 
@@ -52,7 +52,7 @@ ThreadPool::add_task(task_ptr task) {
   if (m_threads.empty())
     return false;
 
-  m_waiting_tasks.push_back(std::move(task));
+  m_waiting_tasks.push_back(task);
   m_cond_wakeup.notify_one();
 
   return true;
@@ -111,10 +111,11 @@ ThreadPool::next_task() {
       continue;
     }
 
-    auto task = std::move(m_waiting_tasks.front());
+    auto task = m_waiting_tasks.front().lock();
     m_waiting_tasks.pop_front();
 
-    return task;
+    if (task != nullptr)
+      return task;
   }
 }
 

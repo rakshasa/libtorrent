@@ -166,6 +166,32 @@ TestThreadPool::test_owner_is_the_creator() {
 }
 
 void
+TestThreadPool::test_let_go_of_task() {
+  torrent::system::ThreadPool pool("test-pool", 1);
+
+  auto task_1 = create_blocked_task();
+  auto task_2 = TestTask::create();
+  auto task_3 = TestTask::create();
+
+  CPPUNIT_ASSERT(pool.add_task(task_1));
+  CPPUNIT_ASSERT(pool.add_task(task_2));
+  CPPUNIT_ASSERT(pool.add_task(task_3));
+  CPPUNIT_ASSERT(wait_for_true([&] { return task_1->is_running.load(); }));
+
+  // The pool has the first task, but not the others.
+  CPPUNIT_ASSERT(task_1.use_count() == 2);
+  CPPUNIT_ASSERT(task_2.use_count() == 1);
+
+  task_2.reset();
+  unblock_task(task_1);
+
+  CPPUNIT_ASSERT(wait_for_true([&] { return pool.idle_thread_count() == 1; }));
+  CPPUNIT_ASSERT(pool.waiting_task_count() == 0);
+  CPPUNIT_ASSERT(task_1->run_count == 1);
+  CPPUNIT_ASSERT(task_3->run_count == 1);
+}
+
+void
 TestThreadPool::test_stop_threads() {
   torrent::system::ThreadPool pool("test-pool", 1);
 

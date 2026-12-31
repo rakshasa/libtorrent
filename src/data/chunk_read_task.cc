@@ -13,9 +13,6 @@ ChunkReadTask::ChunkReadTask(Chunk* chunk, uint32_t position, uint32_t length, s
 
 void
 ChunkReadTask::run_task() {
-  if (m_is_cancelled)
-    return;
-
   if constexpr (MemoryChunk::has_advise_read_ahead) {
     for (const auto& range : m_memory_ranges)
       range.advise_read_ahead();

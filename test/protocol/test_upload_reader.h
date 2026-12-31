@@ -1,5 +1,6 @@
 #include <atomic>
 #include <memory>
+#include <vector>
 
 #include "data/chunk_list.h"
 #include "data/chunk_manager.h"
@@ -75,6 +76,8 @@ private:
 
   torrent::UploadReader::request_queue_type    m_requested_blocks;
   int                                          m_next_block_ready_calls{};
+
+  std::vector<std::shared_ptr<torrent::system::PoolTask>> m_blocking_tasks;
 
   std::atomic<int>                             m_held_threads{};
   std::atomic<bool>                            m_can_threads_return{};

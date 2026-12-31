@@ -225,8 +225,8 @@ UploadReader::repeat_read_if_dropped(Read& read, const Piece& block) {
 
 void
 UploadReader::release_read(Read& read) {
-  if (read.task != nullptr)
-    read.task->cancel();
+  // Without the task the pool doesn't start the read.
+  read.task = nullptr;
 
   m_chunk_list->release(&read.chunk, ChunkList::release_default);
 }
