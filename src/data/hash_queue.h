@@ -7,7 +7,7 @@
 #include <map>
 #include <mutex>
 
-#include "torrent/hash_string.h"
+#include "torrent/types/sha1_hash.h"
 #include "hash_queue_node.h"
 #include "chunk_handle.h"
 
@@ -26,7 +26,7 @@ namespace download { struct DownloadContext; }
 class HashQueue : private std::deque<HashQueueNode> {
 public:
   using base_type        = std::deque<HashQueueNode>;
-  using done_chunks_type = std::map<HashChunk*, torrent::HashString>;
+  using done_chunks_type = std::map<HashChunk*, torrent::sha1_hash>;
 
   using slot_done_type = HashQueueNode::slot_done_type;
   using slot_bool      = std::function<void(bool)>;
@@ -56,7 +56,7 @@ public:
 
   void                work();
 
-  void                chunk_done(HashChunk* hash_chunk, const HashString& hash_value);
+  void                chunk_done(HashChunk* hash_chunk, const sha1_hash& hash_value);
 
 private:
   align_cacheline std::mutex m_done_chunks_lock;

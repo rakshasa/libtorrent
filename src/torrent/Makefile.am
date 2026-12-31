@@ -111,6 +111,8 @@ libtorrent_torrent_la_SOURCES = \
 	tracker/tracker_state.cc \
 	tracker/tracker_state.h \
 \
+	types/hash_view.h \
+	types/sha1_hash.h \
 	types/string_utf8.cc \
 	types/string_utf8.h \
 \
@@ -150,7 +152,6 @@ libtorrent_torrent_la_SOURCES = \
 	download_info.h \
 	exceptions.cc \
 	exceptions.h \
-	hash_string.h \
 	object.cc \
 	object.h \
 	object_raw_bencode.h \
@@ -247,6 +248,8 @@ libtorrent_torrent_tracker_include_HEADERS = \
 
 libtorrent_torrent_types_includedir = $(includedir)/torrent/types
 libtorrent_torrent_types_include_HEADERS = \
+	types/hash_view.h \
+	types/sha1_hash.h \
 	types/string_utf8.h
 
 libtorrent_torrent_ext_includedir = $(includedir)/torrent/ext
@@ -279,7 +282,6 @@ libtorrent_torrent_include_HEADERS = \
 	common.h \
 	download_info.h \
 	exceptions.h \
-	hash_string.h \
 	object.h \
 	object_raw_bencode.h \
 	object_static_map.h \

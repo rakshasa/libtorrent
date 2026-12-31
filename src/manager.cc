@@ -44,7 +44,7 @@ Manager::Manager()
   torrent::this_thread::scheduler()->wait_for_ceil_seconds(&m_task_tick, 1s);
 
   m_handshake_manager->slot_download_id() = [](auto hash) -> DownloadProtocol* {
-    auto itr = runtime::download_manager()->find(*HashString::cast_from(hash));
+    auto itr = runtime::download_manager()->find(*sha1_hash::cast_from_data_no_check(hash));
 
     if (itr == runtime::download_manager()->end())
       return nullptr;
@@ -53,7 +53,7 @@ Manager::Manager()
   };
   m_handshake_manager->slot_download_obfuscated() = [](auto hash) -> DownloadProtocol* {
     auto itr = std::find_if(runtime::download_manager()->begin(), runtime::download_manager()->end(),
-                            [hash](const auto& wrapper) { return *HashString::cast_from(hash) == wrapper->info()->hash_obfuscated(); });
+                            [hash](const auto& wrapper) { return *sha1_hash::cast_from_data_no_check(hash) == wrapper->info()->hash_obfuscated(); });
 
     if (itr == runtime::download_manager()->end())
       return nullptr;

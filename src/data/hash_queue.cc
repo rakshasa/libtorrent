@@ -105,7 +105,7 @@ HashQueue::remove(HashQueueNode::id_type id) {
       }
     }
 
-    itr.slot_done()(*hash_chunk->chunk(), NULL);
+    itr.slot_done()(*hash_chunk->chunk(), {});
     itr.clear();
 
     return true;
@@ -162,13 +162,13 @@ HashQueue::work() {
     HashQueueNode::slot_done_type slotDone = itr->slot_done();
     base_type::erase(itr);
 
-    slotDone(hash_chunk->handle(), hash_value.c_str());
+    slotDone(hash_chunk->handle(), hash_view(hash_value));
     delete hash_chunk;
   }
 }
 
 void
-HashQueue::chunk_done(HashChunk* hash_chunk, const HashString& hash_value) {
+HashQueue::chunk_done(HashChunk* hash_chunk, const sha1_hash& hash_value) {
   assert(std::this_thread::get_id() == disk_thread::thread_id());
 
   auto lock = std::scoped_lock(m_done_chunks_lock);

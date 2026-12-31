@@ -30,7 +30,7 @@
 #include "dht/dht_transaction.h"
 #include "dht/transactions/dht_search.h"
 #include "dht/udp_router.h"
-#include "torrent/hash_string.h"
+#include "torrent/types/sha1_hash.h"
 #include "torrent/net/socket_address.h"
 #include "torrent/object.h"
 #include "torrent/object_stream.h"
@@ -119,16 +119,16 @@ TestDhtUdpRouter::refresh_socket_address() {
   return update_socket_address();
 }
 
-torrent::HashString
+torrent::sha1_hash
 walk_target() {
-  torrent::HashString hash;
+  torrent::sha1_hash hash;
   hash.clear(0);
   hash.data()[0] = static_cast<char>(0x80);
   return hash;
 }
 
 // A node ID whose XOR distance to the target is `distance`, in the last byte.
-torrent::HashString
+torrent::sha1_hash
 node_id_at(uint8_t distance) {
   auto id = walk_target();
   id.data()[19] = static_cast<char>(distance);
@@ -176,7 +176,7 @@ public:
   FakeNode(const FakeNode&) = delete;
   FakeNode& operator=(const FakeNode&) = delete;
 
-  const torrent::HashString& id() const    { return m_id; }
+  const torrent::sha1_hash& id() const    { return m_id; }
   uint16_t                   port() const  { return m_port; }
   const std::string&         token() const { return m_token; }
   void                       set_token(std::string token) { m_token = std::move(token); }
@@ -210,7 +210,7 @@ public:
   }
 
   std::string compact() const {
-    std::string node(m_id.data(), torrent::HashString::size_data);
+    std::string node(m_id.data(), torrent::sha1_hash::size_data);
     uint32_t    addr = htonl(INADDR_LOOPBACK);
     uint16_t    port = htons(m_port);
 
@@ -241,12 +241,12 @@ public:
   std::vector<Query> queries;
 
 private:
-  static std::string target_string() { return std::string(walk_target().data(), torrent::HashString::size_data); }
+  static std::string target_string() { return std::string(walk_target().data(), torrent::sha1_hash::size_data); }
 
   int                 m_family;
   int                 m_fd{-1};
   uint16_t            m_port{0};
-  torrent::HashString m_id;
+  torrent::sha1_hash m_id;
   std::string         m_token;
 };
 
@@ -296,7 +296,7 @@ FakeNode::service() {
     auto reply = torrent::Object::create_map();
     auto& r    = reply.insert_key("r", torrent::Object::create_map());
 
-    r.insert_key("id", std::string(m_id.data(), torrent::HashString::size_data));
+    r.insert_key("id", std::string(m_id.data(), torrent::sha1_hash::size_data));
 
     if (query.method == "find_node" || query.method == "get_peers")
       r.insert_key(m_family == AF_INET6 ? "nodes6" : "nodes", nodes);
@@ -319,7 +319,7 @@ FakeNode::service() {
 class Walk {
 public:
   explicit Walk(const std::vector<FakeNode*>& cached, int family = AF_INET) {
-    torrent::HashString self_id;
+    torrent::sha1_hash self_id;
     self_id.clear(0x55);
 
     auto cache = torrent::Object::create_map();
@@ -1381,7 +1381,7 @@ TestDhtAnnounceWalk::test_sent_transaction_timeout_marks_node_inactive() {
   FakeNode node(1);
   node.silent = true;
 
-  torrent::HashString self_id;
+  torrent::sha1_hash self_id;
   self_id.clear(0x55);
   auto cache = torrent::Object::create_map();
   cache.insert_key("self_id", self_id.str());

@@ -8,7 +8,7 @@
 #include <string>
 
 #include <torrent/rate.h>
-#include <torrent/hash_string.h>
+#include <torrent/types/sha1_hash.h>
 #include <torrent/types/string_utf8.h>
 
 namespace torrent {
@@ -55,16 +55,16 @@ public:
   const std::string&  name_sanitized() const                       { return m_name_sanitized; }
   void                set_name_sanitized(const std::string& s)     { m_name_sanitized = s; }
 
-  const HashString&   hash() const                                 { return m_hash; }
-  const HashString&   info_hash() const                            { return m_hash; }
-  HashString&         mutable_hash()                               { return m_hash; }
+  const sha1_hash&    hash() const                                 { return m_hash; }
+  const sha1_hash&    info_hash() const                            { return m_hash; }
+  sha1_hash&          mutable_hash()                               { return m_hash; }
 
-  const HashString&   hash_obfuscated() const                      { return m_hash_obfuscated; }
-  const HashString&   info_hash_obfuscated() const                 { return m_hash_obfuscated; }
-  HashString&         mutable_hash_obfuscated()                    { return m_hash_obfuscated; }
+  const sha1_hash&    hash_obfuscated() const                      { return m_hash_obfuscated; }
+  const sha1_hash&    info_hash_obfuscated() const                 { return m_hash_obfuscated; }
+  sha1_hash&          mutable_hash_obfuscated()                    { return m_hash_obfuscated; }
 
-  const HashString&   local_id() const                             { return m_local_id; }
-  HashString&         mutable_local_id()                           { return m_local_id; }
+  const sha1_hash&    local_id() const                             { return m_local_id; }
+  sha1_hash&          mutable_local_id()                           { return m_local_id; }
 
   bool                is_open() const                              { return m_flags & flag_open; }
   bool                is_active() const                            { return m_flags & flag_active; }
@@ -166,9 +166,9 @@ private:
   string_utf8         m_name;
   std::string         m_name_sanitized;
 
-  HashString          m_hash{HashString::new_zero()};
-  HashString          m_hash_obfuscated{HashString::new_zero()};
-  HashString          m_local_id{HashString::new_zero()};
+  sha1_hash           m_hash{sha1_hash::new_zero()};
+  sha1_hash           m_hash_obfuscated{sha1_hash::new_zero()};
+  sha1_hash           m_local_id{sha1_hash::new_zero()};
 
   mutable int         m_flags{flag_accepting_new_peers | flag_accepting_seeders | flag_pex_enabled | flag_pex_active};
 

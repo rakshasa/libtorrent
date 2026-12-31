@@ -248,6 +248,7 @@ PeerConnectionBase::receive_download_choke(bool choke) {
 
   m_down.choke.set_unchoked(!choke);
   m_down.choke.set_time_last_choke(this_thread::cached_time());
+  m_down.choke.set_released_by_peer(choke && !m_down.is_unchoked());
 
   if (choke) {
     m_download->info()->set_download_unchoked(m_download->info()->download_unchoked() - 1);
