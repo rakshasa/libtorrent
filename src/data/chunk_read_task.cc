@@ -14,11 +14,15 @@ ChunkReadTask::ChunkReadTask(Chunk* chunk, uint32_t position, uint32_t length, s
 
 void
 ChunkReadTask::run_task() {
-  for (const auto& range : m_memory_ranges)
-    range.advise_read_ahead();
+  if constexpr (MemoryChunk::has_advise_read_ahead) {
+    for (const auto& range : m_memory_ranges)
+      range.advise_read_ahead();
+  }
 
-  for (const auto& range : m_memory_ranges)
-    range.populate_read_blocking();
+  if constexpr (MemoryChunk::has_populate_read_blocking) {
+    for (const auto& range : m_memory_ranges)
+      range.populate_read_blocking();
+  }
 
   main_thread::callback([task = shared_from_this()] { task->receive_finished(); });
 }
