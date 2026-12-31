@@ -10,6 +10,9 @@ namespace torrent {
 
 class LIBTORRENT_EXPORT RuntimeManager {
 public:
+  // Enough for a hard disk to order the reads of several peers, few enough to cost little.
+  static constexpr size_t max_chunk_read_threads = 8;
+
   static void         initialize();
   static void         initialize_network();
 
@@ -33,6 +36,8 @@ public:
   auto*               socket_manager();
   auto*               proxy_manager();
 
+  auto*               chunk_read_pool();
+
 private:
   RuntimeManager();
   ~RuntimeManager();
@@ -45,6 +50,10 @@ private:
   runtime::NetworkManager*  m_network_manager;
   runtime::SocketManager*   m_socket_manager;
   runtime::ProxyManager*    m_proxy_manager;
+
+  // For reading blocks that peers wait for. A hash check of a large chunk would delay them in the
+  // disk thread.
+  system::ThreadPool*       m_chunk_read_pool;
 
   align_cacheline
 
@@ -70,6 +79,8 @@ inline auto* RuntimeManager::memory_manager()          { return m_memory_manager
 inline auto* RuntimeManager::network_manager()         { return m_network_manager; }
 inline auto* RuntimeManager::socket_manager()          { return m_socket_manager; }
 inline auto* RuntimeManager::proxy_manager()           { return m_proxy_manager; }
+
+inline auto* RuntimeManager::chunk_read_pool()         { return m_chunk_read_pool; }
 
 } // namespace torrent
 

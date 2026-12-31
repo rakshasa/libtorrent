@@ -7,7 +7,6 @@
 
 #include "data/chunk_iterator.h"
 #include "data/chunk_list.h"
-#include "data/thread_disk.h"
 #include "download/chunk_statistics.h"
 #include "download/download_protocol.h"
 #include "download/peer_exchange.h"
@@ -22,6 +21,7 @@
 #include "torrent/peer/connection_list.h"
 #include "torrent/runtime/socket_manager.h"
 #include "torrent/runtime/memory_manager.h"
+#include "torrent/runtime/runtime.h"
 #include "torrent/utils/log.h"
 #include "utils/instrumentation.h"
 
@@ -100,7 +100,7 @@ PeerConnectionBase::initialize(DownloadProtocol* download, PeerInfo* peerInfo, i
   m_peer_chunks.download_throttle()->set_list_iterator(m_down.protocol->throttle()->end());
   m_peer_chunks.download_throttle()->slot_activate() = [this] { this_thread::poll()->insert_read(this); };
 
-  m_upload_reader.initialize(m_download->chunk_list(), ThreadDisk::thread_disk()->chunk_read_pool());
+  m_upload_reader.initialize(m_download->chunk_list(), runtime::chunk_read_pool());
   m_upload_reader.slot_is_valid_block()   = [this](const auto& block) {
       return m_download->is_valid_piece(block) && m_download->bitfield()->get(block.index());
     };

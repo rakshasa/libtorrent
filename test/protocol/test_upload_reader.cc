@@ -6,7 +6,7 @@
 #include <thread>
 #include <sys/mman.h>
 
-#include "data/thread_disk.h"
+#include "runtime_manager.h"
 #include "test/helpers/test_utils.h"
 #include "torrent/exceptions.h"
 #include "torrent/runtime/memory_manager.h"
@@ -84,7 +84,7 @@ TestUploadReader::setUp() {
   m_chunk_list->set_chunk_size(chunk_size);
   m_chunk_list->resize(chunk_count);
 
-  m_chunk_read_pool = std::make_unique<torrent::system::ThreadPool>("test-read", torrent::ThreadDisk::max_chunk_read_threads);
+  m_chunk_read_pool = std::make_unique<torrent::system::ThreadPool>("test-read", torrent::RuntimeManager::max_chunk_read_threads);
 
   m_upload_reader = std::make_unique<torrent::UploadReader>();
   m_upload_reader->initialize(m_chunk_list.get(), m_chunk_read_pool.get());
@@ -135,10 +135,10 @@ void
 TestUploadReader::hold_threads() {
   m_can_threads_return = false;
 
-  for (size_t i = 0; i < torrent::ThreadDisk::max_chunk_read_threads; i++)
+  for (size_t i = 0; i < torrent::RuntimeManager::max_chunk_read_threads; i++)
     CPPUNIT_ASSERT(m_chunk_read_pool->add_task(std::make_shared<BlockingTask>(m_held_threads, m_can_threads_return)));
 
-  CPPUNIT_ASSERT(wait_for_true([&] { return m_held_threads == torrent::ThreadDisk::max_chunk_read_threads; }));
+  CPPUNIT_ASSERT(wait_for_true([&] { return m_held_threads == torrent::RuntimeManager::max_chunk_read_threads; }));
 }
 
 void
