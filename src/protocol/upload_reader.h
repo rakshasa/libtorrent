@@ -3,6 +3,7 @@
 
 #include <chrono>
 #include <functional>
+#include <memory>
 #include <vector>
 
 #include "data/chunk_handle.h"
@@ -30,7 +31,7 @@ public:
   // the block from memory when the read is older than this.
   static constexpr auto     max_unchecked_read_age    = 10s;
 
-  UploadReader() = default;
+  UploadReader();
   ~UploadReader();
 
   void                initialize(ChunkList* chunk_list, system::ThreadPool* chunk_read_pool);
@@ -103,6 +104,9 @@ private:
 
   slot_block_type                   m_slot_is_valid_block;
   std::function<void()>             m_slot_next_block_ready;
+
+  // Reads that finish after the reader is deleted have a weak_ptr to this.
+  std::shared_ptr<void>             m_lifetime_keeper;
 };
 
 inline void   UploadReader::set_min_read_length(uint32_t length) { m_min_read_length = length; }

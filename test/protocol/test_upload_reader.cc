@@ -2,6 +2,7 @@
 
 #include "test_upload_reader.h"
 
+#include <atomic>
 #include <thread>
 #include <sys/mman.h>
 
@@ -48,6 +49,23 @@ can_wait_for_memory() {
 
   return chunk->front().chunk().populate_read_blocking() && chunk->is_incore(0, chunk_size);
 }
+
+class BlockingTask : public torrent::system::PoolTask {
+public:
+  BlockingTask(std::atomic<int>& running, std::atomic<bool>& can_return)
+    : m_running(running), m_can_return(can_return) {}
+
+protected:
+  void run_task() override {
+    m_running++;
+    m_can_return.wait(false);
+    m_running--;
+  }
+
+private:
+  std::atomic<int>&  m_running;
+  std::atomic<bool>& m_can_return;
+};
 
 } // namespace
 
@@ -103,6 +121,34 @@ TestUploadReader::is_next_block_ready() {
   return m_upload_reader->is_next_block_ready(m_requested_blocks);
 }
 
+// A read may finish before the reader is asked, so keep all threads busy until it has answered.
+bool
+TestUploadReader::has_to_wait_for_next_block() {
+  hold_threads();
+  bool is_ready = is_next_block_ready();
+  release_threads();
+
+  return !is_ready;
+}
+
+void
+TestUploadReader::hold_threads() {
+  m_can_threads_return = false;
+
+  for (size_t i = 0; i < torrent::ThreadDisk::max_chunk_read_threads; i++)
+    CPPUNIT_ASSERT(m_chunk_read_pool->add_task(std::make_shared<BlockingTask>(m_held_threads, m_can_threads_return)));
+
+  CPPUNIT_ASSERT(wait_for_true([&] { return m_held_threads == torrent::ThreadDisk::max_chunk_read_threads; }));
+}
+
+void
+TestUploadReader::release_threads() {
+  m_can_threads_return = true;
+  m_can_threads_return.notify_all();
+
+  CPPUNIT_ASSERT(wait_for_true([&] { return m_held_threads == 0; }));
+}
+
 // Only asks again when told that the block is ready, as the connection does.
 bool
 TestUploadReader::wait_until_next_block_is_ready() {
@@ -135,7 +181,7 @@ TestUploadReader::test_waits_for_block_not_in_memory() {
 
   request_blocks(3, 5, 4);
 
-  CPPUNIT_ASSERT(!is_next_block_ready());
+  CPPUNIT_ASSERT(has_to_wait_for_next_block());
   CPPUNIT_ASSERT(m_next_block_ready_calls == 0);
 
   CPPUNIT_ASSERT(wait_for_true([&] { m_main_thread->test_process_events_without_cached_time(); return m_next_block_ready_calls == 1; }));
@@ -173,6 +219,8 @@ TestUploadReader::test_asking_again_does_not_read_again() {
 
   request_blocks(3, 0, 4);
 
+  hold_threads();
+
   CPPUNIT_ASSERT(!is_next_block_ready());
   CPPUNIT_ASSERT(!is_next_block_ready());
 
@@ -182,7 +230,9 @@ TestUploadReader::test_asking_again_does_not_read_again() {
   CPPUNIT_ASSERT(!is_next_block_ready());
   CPPUNIT_ASSERT(m_upload_reader->read_count() == 1);
   CPPUNIT_ASSERT((*m_chunk_list)[3].references() == 1);
-  CPPUNIT_ASSERT(m_chunk_read_pool->thread_count() == 1);
+  CPPUNIT_ASSERT(m_chunk_read_pool->waiting_task_count() == 1);
+
+  release_threads();
 }
 
 void
@@ -222,7 +272,7 @@ TestUploadReader::test_clear_while_reading() {
   request_blocks(3, 0, 200);
   request_blocks(4, 0, 200);
 
-  CPPUNIT_ASSERT(!is_next_block_ready());
+  CPPUNIT_ASSERT(has_to_wait_for_next_block());
 
   m_upload_reader->clear();
 
@@ -243,8 +293,8 @@ TestUploadReader::test_deleted_before_read_is_received() {
 
   request_blocks(3, 0, 4);
 
-  CPPUNIT_ASSERT(!is_next_block_ready());
-  CPPUNIT_ASSERT(wait_for_true([&] { return m_chunk_read_pool->idle_thread_count() == 1; }));
+  CPPUNIT_ASSERT(has_to_wait_for_next_block());
+  CPPUNIT_ASSERT(wait_for_true([&] { return m_chunk_read_pool->waiting_task_count() == 0 && m_chunk_read_pool->idle_thread_count() == m_chunk_read_pool->thread_count(); }));
 
   m_upload_reader.reset();
 
@@ -253,6 +303,33 @@ TestUploadReader::test_deleted_before_read_is_received() {
   m_main_thread->test_process_events_without_cached_time();
 
   CPPUNIT_ASSERT(m_next_block_ready_calls == 0);
+}
+
+// Another read has finished as well, and its result is behind this one.
+void
+TestUploadReader::test_threads_stopped_when_next_block_is_ready() {
+  if (!can_wait_for_memory())
+    return;
+
+  m_upload_reader->slot_next_block_ready() = [this] {
+      m_next_block_ready_calls++;
+      m_chunk_read_pool->stop_threads();
+      m_upload_reader->clear();
+    };
+
+  request_blocks(3, 0, 1);
+  request_blocks(4, 0, 1);
+
+  CPPUNIT_ASSERT(has_to_wait_for_next_block());
+  CPPUNIT_ASSERT(wait_for_true([&] { m_main_thread->test_process_events_without_cached_time(); return m_next_block_ready_calls != 0; }));
+
+  m_main_thread->test_process_events_without_cached_time();
+
+  CPPUNIT_ASSERT(m_next_block_ready_calls == 1);
+  CPPUNIT_ASSERT(m_chunk_read_pool->thread_count() == 0);
+
+  // Without threads the blocks are left to the sender.
+  CPPUNIT_ASSERT(is_next_block_ready());
 }
 
 // Closed over and over at any point of the reads, which the main thread receives in between.
@@ -293,7 +370,7 @@ TestUploadReader::test_deleted_when_next_block_is_ready() {
   m_upload_reader->slot_next_block_ready() = [this] { m_upload_reader.reset(); };
 
   request_blocks(3, 0, 4);
-  CPPUNIT_ASSERT(!is_next_block_ready());
+  CPPUNIT_ASSERT(has_to_wait_for_next_block());
 
   CPPUNIT_ASSERT(wait_for_true([&] { m_main_thread->test_process_events_without_cached_time(); return m_upload_reader == nullptr; }));
   CPPUNIT_ASSERT(!is_chunk_mapped(3));
@@ -307,7 +384,7 @@ TestUploadReader::test_cancelled_block_makes_way_for_next() {
   request_blocks(3, 0, 1);
   request_blocks(7, 0, 1);
 
-  CPPUNIT_ASSERT(!is_next_block_ready());
+  CPPUNIT_ASSERT(has_to_wait_for_next_block());
 
   m_requested_blocks.pop_front();
 
@@ -345,7 +422,7 @@ TestUploadReader::test_requests_alternating_between_chunks() {
     request_blocks(4, i, 1);
   }
 
-  CPPUNIT_ASSERT(!is_next_block_ready());
+  CPPUNIT_ASSERT(has_to_wait_for_next_block());
   CPPUNIT_ASSERT(m_upload_reader->read_count() == 2);
 
   for (int i = 0; i < 64; i++)
@@ -375,7 +452,7 @@ TestUploadReader::test_limits_what_is_read_ahead() {
   for (uint32_t i = 0; i < chunk_count; i++)
     request_blocks(i, 0, 1);
 
-  CPPUNIT_ASSERT(!is_next_block_ready());
+  CPPUNIT_ASSERT(has_to_wait_for_next_block());
   CPPUNIT_ASSERT(m_upload_reader->read_count() == torrent::UploadReader::max_reads_ahead);
 }
 
@@ -420,7 +497,7 @@ TestUploadReader::test_reads_dropped_block_again() {
 
   m_main_thread->test_add_cached_time(torrent::UploadReader::max_unchecked_read_age);
 
-  CPPUNIT_ASSERT(!is_next_block_ready());
+  CPPUNIT_ASSERT(has_to_wait_for_next_block());
   CPPUNIT_ASSERT(wait_until_next_block_is_ready());
 }
 

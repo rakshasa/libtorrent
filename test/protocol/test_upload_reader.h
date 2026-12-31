@@ -1,3 +1,4 @@
+#include <atomic>
 #include <memory>
 
 #include "data/chunk_list.h"
@@ -15,6 +16,7 @@ class TestUploadReader : public TestFixtureWithMainThread {
   CPPUNIT_TEST(test_reads_more_than_requested);
   CPPUNIT_TEST(test_clear_while_reading);
   CPPUNIT_TEST(test_deleted_before_read_is_received);
+  CPPUNIT_TEST(test_threads_stopped_when_next_block_is_ready);
   CPPUNIT_TEST(test_cleared_at_any_time);
   CPPUNIT_TEST(test_deleted_when_next_block_is_ready);
   CPPUNIT_TEST(test_cancelled_block_makes_way_for_next);
@@ -38,6 +40,7 @@ public:
   void test_reads_more_than_requested();
   void test_clear_while_reading();
   void test_deleted_before_read_is_received();
+  void test_threads_stopped_when_next_block_is_ready();
   void test_cleared_at_any_time();
   void test_deleted_when_next_block_is_ready();
   void test_cancelled_block_makes_way_for_next();
@@ -53,6 +56,9 @@ private:
   void request_blocks(uint32_t chunk_index, uint32_t first_block, uint32_t block_count);
 
   bool is_next_block_ready();
+  bool has_to_wait_for_next_block();
+  void hold_threads();
+  void release_threads();
   bool wait_until_next_block_is_ready();
   void send_next_block();
 
@@ -65,4 +71,7 @@ private:
 
   torrent::UploadReader::request_queue_type    m_requested_blocks;
   int                                          m_next_block_ready_calls{};
+
+  std::atomic<int>                             m_held_threads{};
+  std::atomic<bool>                            m_can_threads_return{};
 };

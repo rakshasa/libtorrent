@@ -7,6 +7,7 @@
 #include "data/chunk_list.h"
 #include "torrent/exceptions.h"
 #include "torrent/runtime/memory_manager.h"
+#include "torrent/system/callbacks.h"
 #include "torrent/system/thread.h"
 
 namespace torrent {
@@ -40,6 +41,10 @@ UploadReader::Read::is_submitted() const {
 bool
 UploadReader::Read::is_finished() const {
   return task == nullptr || task->is_finished();
+}
+
+UploadReader::UploadReader()
+  : m_lifetime_keeper(std::make_shared<int>(0)) {
 }
 
 UploadReader::~UploadReader() {
@@ -170,9 +175,15 @@ UploadReader::submit_read(Read& read) {
 
   read.last = std::max(read.last, std::min(read.first + m_min_read_length, chunk->chunk_size()));
 
-  read.task = std::make_shared<ChunkReadTask>(chunk, read.first, read.last - read.first, [this]() {
-      receive_read_finished();
-    });
+  // Called in the thread that has read it, where only the main thread's callback queue may be used.
+  auto slot_finished = [this, lifetime_keeper = std::weak_ptr<void>(m_lifetime_keeper)]() {
+      main_thread::callback([this, lifetime_keeper]() {
+          if (!lifetime_keeper.expired())
+            receive_read_finished();
+        });
+    };
+
+  read.task = std::make_shared<ChunkReadTask>(chunk, read.first, read.last - read.first, std::move(slot_finished));
 
   read.task_position = m_chunk_read_pool->add_task(read.task);
 
