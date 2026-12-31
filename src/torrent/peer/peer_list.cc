@@ -225,7 +225,7 @@ PeerList::available_list_size() const {
 
 // TODO: Rename connecting:
 PeerInfo*
-PeerList::connected(const sockaddr* sa, int flags) {
+PeerList::connected(const sockaddr* sa, int flags, const sha1_hash* peer_id) {
   // TODO: Rewrite to use new socket address api after fixing bug.
 
   // TODO: Handle 4in6 addresses.
@@ -261,7 +261,32 @@ PeerList::connected(const sockaddr* sa, int flags) {
   }
 
   PeerInfo* peer_info;
-  range_type range = base_type::equal_range(sock_key);
+  auto range = base_type::equal_range(sock_key);
+  auto itr   = [&]() {
+      if (peer_id == nullptr)
+        return range.first;
+
+      auto now        = static_cast<uint32_t>(this_thread::cached_seconds().count());
+      auto failed_itr = range.second;
+      auto idle_itr   = range.second;
+
+      for (auto i = range.first; i != range.second; ++i) {
+        const auto& peer = *i->second;
+
+        if (!peer.is_connected()) {
+          if (peer.id() == *peer_id)
+            return i;
+
+          if (failed_itr == range.second && peer.failed_counter() != 0)
+            failed_itr = i;
+        }
+
+        if (idle_itr == range.second && (!peer.is_idle_dropped() || now - peer.last_connection() >= idle_refuse_seconds))
+          idle_itr = i;
+      }
+
+      return failed_itr != range.second ? failed_itr : idle_itr;
+    }();
 
   if (range.first == range.second) {
     // Create a new entry.
@@ -270,9 +295,9 @@ PeerList::connected(const sockaddr* sa, int flags) {
 
     base_type::insert(range.second, value_type(sock_key, peer_info));
 
-  } else if (!range.first->second->is_connected()) {
+  } else if (itr != range.second && !itr->second->is_connected()) {
     // Use an old entry.
-    peer_info = range.first->second.get();
+    peer_info = itr->second.get();
 
     if (peer_info->is_idle_dropped()) {
       auto since = static_cast<uint32_t>(this_thread::cached_seconds().count()) - peer_info->last_connection();
@@ -299,7 +324,7 @@ PeerList::connected(const sockaddr* sa, int flags) {
     //     range.first->second->socket_address()->port() != address->port())
     //   m_available_list->buffer()->push_back(*address);
 
-    LT_LOG_EVENTS("connecting peer rejected: already connected (buggy, fixme) : %s", sa_pretty_str(sa).c_str());
+    LT_LOG_EVENTS("connecting peer: another one has the address : %s", sa_pretty_str(sa).c_str());
 
     // TODO: Verify this works properly, possibly add a check/flag
     // that allows the handshake manager to notify peer list if the

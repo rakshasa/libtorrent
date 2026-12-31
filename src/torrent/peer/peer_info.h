@@ -101,7 +101,7 @@ private:
 
   // Replace id with a char buffer, or a cheap struct?
   int                 m_flags{0};
-  sha1_hash           m_id;
+  sha1_hash           m_id{};
   char                m_id_hex[40];
 
   ClientInfo          m_clientInfo;
