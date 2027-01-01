@@ -45,7 +45,7 @@ public:
 
   // The pool only keeps a weak_ptr. A task that is let go of before a thread takes it is never run.
   //
-  // Returns false if there is no thread to run the task, nor any way to start one.
+  // Returns false once the threads have been stopped.
   bool                add_task(const task_ptr& task);
 
   // Waits for the tasks that are running. The rest are never run, and none can be added after this.

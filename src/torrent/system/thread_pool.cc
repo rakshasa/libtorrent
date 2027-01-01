@@ -3,6 +3,7 @@
 #include "torrent/system/thread_pool.h"
 
 #include <pthread.h>
+#include <string>
 #include <system_error>
 
 #include "torrent/exceptions.h"
@@ -52,9 +53,6 @@ ThreadPool::add_task(const task_ptr& task) {
   if (m_waiting_tasks.size() >= m_idle_thread_count && m_threads.size() < m_max_thread_count)
     start_thread();
 
-  if (m_threads.empty())
-    return false;
-
   m_waiting_tasks.push_back(task);
   m_cond_wakeup.notify_one();
 
@@ -83,8 +81,8 @@ ThreadPool::start_thread() {
   try {
     m_threads.emplace_back(&ThreadPool::run_tasks, this);
 
-  } catch (const std::system_error&) {
-    // The threads that are already running, if any, do the work.
+  } catch (const std::system_error& e) {
+    throw internal_error("ThreadPool::start_thread() failed to create thread: " + std::string(e.what()));
   }
 }
 
