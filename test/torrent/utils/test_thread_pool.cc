@@ -7,7 +7,6 @@
 #include <thread>
 
 #include "test/helpers/test_utils.h"
-#include "torrent/exceptions.h"
 #include "torrent/runtime/socket_manager.h"
 #include "torrent/system/thread_pool.h"
 
