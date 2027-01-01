@@ -8,6 +8,11 @@
 #include "torrent/data/file_list.h"
 #include "torrent/object.h"
 
+namespace torrent {
+class HashQueue;
+namespace data { class HashChecker; }
+}
+
 namespace torrent::download {
 
 class DownloadCore {
@@ -31,6 +36,7 @@ public:
 
   void                cleanup();
   void                close();
+  void                update_priorities();
 
   Object*             bencode();
   void                set_bencode(Object* o);
@@ -50,6 +56,9 @@ public:
 private:
   DownloadCore(const DownloadCore&) = delete;
   DownloadCore& operator=(const DownloadCore&) = delete;
+
+  void                receive_initial_hash();
+  void                receive_chunk_hash_done(const ChunkHandle& handle, bool matches);
 
   DownloadContext                   m_context;
 

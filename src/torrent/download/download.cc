@@ -527,7 +527,7 @@ Download::set_download_choke_heuristic(heuristics_enum t) {
 
 void
 Download::update_priorities() {
-  m_ptr->protocol()->receive_update_priorities(*m_ptr->file_list());
+  m_ptr->update_priorities();
 }
 
 void

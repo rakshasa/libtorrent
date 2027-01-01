@@ -19,16 +19,11 @@
 namespace torrent {
 
 class EncryptionInfo;
-class HashQueue;
 class InitialSeeding;
 class PeerConnectionBase;
 class ProtocolExtension;
 class StallWatch;
 class ThrottleList;
-
-namespace data {
-class HashChecker;
-}
 
 namespace download {
 class PeerExchange;
@@ -111,11 +106,10 @@ public:
   void                update_idle_peers();
   void                stop_stall_watch();
 
-  void                receive_initial_hash(data::HashChecker* hash_checker, HashQueue* hash_queue, FileList& files);
-  void                receive_chunk_hash_done(const ChunkHandle& handle, bool matches, FileList& files);
-  void                receive_chunk_hash_succeeded(const ChunkHandle& handle, FileList& files);
+  void                receive_initial_hash();
+  void                receive_chunk_hash_done(const ChunkHandle& handle, bool matches, bool was_partial);
   void                receive_corrupt_chunk(PeerInfo* peerInfo);
-  void                receive_update_priorities(FileList& files);
+  void                receive_update_priorities();
 
   void                receive_storage_error(const std::string& str);
 

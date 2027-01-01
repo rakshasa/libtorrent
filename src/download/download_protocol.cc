@@ -8,8 +8,6 @@
 
 #include "manager.h"
 #include "data/chunk_manager.h"
-#include "data/hash_queue.h"
-#include "data/hash_checker.h"
 #include "download/available_list.h"
 #include "download/chunk_selector.h"
 #include "download/chunk_statistics.h"
@@ -156,12 +154,7 @@ DownloadProtocol::close() {
 
   m_delegator.transfer_list()->clear();
 
-  m_context->do_close_files();
-
-  // Clear the chunklist last as it requires all referenced chunks to
-  // be released.
-  m_chunk_statistics->clear();
-  m_context->do_clear_chunks();
+  m_context->do_close_storage();
   m_chunk_selector->cleanup();
 }
 
@@ -181,9 +174,6 @@ void DownloadProtocol::start(int flags, FileList& files) {
 
   m_context->do_start_storage(flags);
 
-  info()->set_flags(DownloadInfo::flag_active);
-  m_context->do_set_chunks_active(true);
-
   if (!info()->is_meta_download() && !files.is_done())
     m_stall_watch = std::make_unique<StallWatch>();
 
@@ -202,8 +192,7 @@ DownloadProtocol::stop() {
 
   // Set this early so functions like receive_connect_peers() knows
   // not to eat available peers.
-  info()->unset_flags(DownloadInfo::flag_active);
-  m_context->do_set_chunks_active(false);
+  m_context->do_stop_storage();
 
   m_context->do_stop_handshakes(this);
   connection_list()->erase_remaining(connection_list()->begin(), ConnectionList::disconnect_available);
@@ -291,49 +280,21 @@ DownloadProtocol::update_endgame() {
 }
 
 void
-DownloadProtocol::receive_initial_hash(data::HashChecker* hash_checker, HashQueue* hash_queue, FileList& files) {
-  if (info()->is_active())
-    throw internal_error("DownloadProtocol::receive_initial_hash() but we're in a bad state.");
-
-  if (!hash_checker->is_checking()) {
-    receive_storage_error("Hash checker was unable to map chunk: " + std::string(std::strerror(hash_checker->error_number())));
-
-  } else {
-    hash_checker->confirm_checked();
-
-    if (hash_queue->has(m_data))
-      throw internal_error("DownloadProtocol::receive_initial_hash() found a chunk in the HashQueue.");
-
-    chunk_selector()->initialize(chunk_statistics());
-    receive_update_priorities(files);
-  }
-
-  if (m_data->slot_initial_hash())
-    m_data->slot_initial_hash()();
+DownloadProtocol::receive_initial_hash() {
+  chunk_selector()->initialize(chunk_statistics());
 }
 
 void
-DownloadProtocol::receive_chunk_hash_done(const ChunkHandle& handle, bool matches, FileList& files) {
-  if (m_data->untouched_bitfield()->get(handle.index()))
-    throw internal_error("DownloadProtocol::receive_chunk_hash_done() received a chunk that isn't set in ChunkSelector.");
-
-  if (matches) {
-    receive_chunk_hash_succeeded(handle, files);
+DownloadProtocol::receive_chunk_hash_done(const ChunkHandle& handle, bool matches, bool was_partial) {
+  if (!matches) {
+    m_delegator.transfer_list()->hash_failed(handle.index(), handle.chunk());
     return;
   }
 
-  m_delegator.transfer_list()->hash_failed(handle.index(), handle.chunk());
-}
-
-void
-DownloadProtocol::receive_chunk_hash_succeeded(const ChunkHandle& handle, FileList& files) {
-  bool was_partial = m_data->wanted_chunks() != 0;
-
-  files.mark_completed(handle.index());
   m_delegator.transfer_list()->hash_succeeded(handle.index(), handle.chunk());
   update_endgame();
 
-  if (files.is_done()) {
+  if (is_done()) {
     main_thread::replace_callback(m_callback_download_done, [this] { m_data->call_download_done(); });
     connection_list()->erase_seeders();
     stop_stall_watch();
@@ -349,11 +310,9 @@ DownloadProtocol::receive_chunk_hash_succeeded(const ChunkHandle& handle, FileLi
 }
 
 void
-DownloadProtocol::receive_update_priorities(FileList& files) {
+DownloadProtocol::receive_update_priorities() {
   LT_LOG_DEBUG("update priorities : chunks_selected:%" PRIu32 " wanted_chunks:%" PRIu32,
                chunk_selector()->size(), m_data->wanted_chunks());
-
-  files.update_priorities();
 
   bool was_partial = m_data->wanted_chunks() != 0;
 

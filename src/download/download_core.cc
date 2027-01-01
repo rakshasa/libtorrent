@@ -3,12 +3,14 @@
 #include "download/download_core.h"
 
 #include <cassert>
+#include <cstring>
 
 #include "manager.h"
 #include "data/chunk_list.h"
 #include "data/hash_queue.h"
 #include "data/hash_checker.h"
 #include "download/chunk_selector.h"
+#include "download/chunk_statistics.h"
 #include "protocol/handshake_manager.h"
 #include "protocol/peer_connection_base.h"
 #include "torrent/data/file.h"
@@ -37,11 +39,20 @@ DownloadCore::DownloadCore()
       // Reopen without hashing advice and create queued zero-length files.
       m_file_list.close_all_files();
       m_file_list.open(false, flags & ~FileList::open_no_create);
+
+      info()->set_flags(DownloadInfo::flag_active);
+      m_chunk_list.set_flags(ChunkList::flag_active);
     };
-  m_context.do_close_files       = [this] { m_file_list.close(); };
-  m_context.do_clear_chunks      = [this] { m_chunk_list.clear(); };
-  m_context.do_set_chunks_active = [this](bool active) { m_chunk_list.change_flags(ChunkList::flag_active, active); };
-  m_context.do_release_chunk     = [this](ChunkHandle* handle) { m_chunk_list.release(handle, ChunkList::release_default); };
+  m_context.do_stop_storage = [this] {
+      info()->unset_flags(DownloadInfo::flag_active);
+      m_chunk_list.unset_flags(ChunkList::flag_active);
+    };
+  m_context.do_close_storage = [this] {
+      m_file_list.close();
+      m_protocol->chunk_statistics()->clear();
+      m_chunk_list.clear();
+    };
+  m_context.do_release_chunk = [this](ChunkHandle* handle) { m_chunk_list.release(handle, ChunkList::release_default); };
 
   m_context.get_chunk = [this](uint32_t index, bool writable) {
       if (writable)
@@ -117,13 +128,13 @@ DownloadCore::initialize(const std::string& hash, const std::string& id, uint32_
   m_hash_checker = std::make_unique<data::HashChecker>(&m_chunk_list, hash_queue(), m_hash, &m_context);
 
   m_hash_checker->slot_hash_done() = [this](const auto& h, bool matches) {
-      m_protocol->receive_chunk_hash_done(h, matches, m_file_list);
+      receive_chunk_hash_done(h, matches);
     };
   m_hash_checker->slot_chunk_completed() = [this](auto index) {
       m_file_list.mark_completed(index);
     };
   m_hash_checker->slot_checked() = [this] {
-      m_protocol->receive_initial_hash(m_hash_checker.get(), hash_queue(), m_file_list);
+      receive_initial_hash();
     };
 
   m_chunk_list.register_events(&m_context);
@@ -155,6 +166,51 @@ void
 DownloadCore::close() {
   DownloadContext::dispatch(m_context.do_close);
   DownloadContext::dispatch(m_context.do_close_final);
+}
+
+void
+DownloadCore::update_priorities() {
+  m_file_list.update_priorities();
+  m_protocol->receive_update_priorities();
+}
+
+void
+DownloadCore::receive_initial_hash() {
+  if (info()->is_active())
+    throw internal_error("DownloadCore::receive_initial_hash() but we're in a bad state.");
+
+  if (!m_hash_checker->is_checking()) {
+    auto lifetime = m_context.lifetime();
+    m_protocol->receive_storage_error("Hash checker was unable to map chunk: " + std::string(std::strerror(m_hash_checker->error_number())));
+
+    if (lifetime.expired())
+      return;
+
+  } else {
+    m_hash_checker->confirm_checked();
+
+    if (hash_queue()->has(data()))
+      throw internal_error("DownloadCore::receive_initial_hash() found a chunk in the HashQueue.");
+
+    m_protocol->receive_initial_hash();
+    update_priorities();
+  }
+
+  if (data()->slot_initial_hash())
+    data()->slot_initial_hash()();
+}
+
+void
+DownloadCore::receive_chunk_hash_done(const ChunkHandle& handle, bool matches) {
+  if (data()->untouched_bitfield()->get(handle.index()))
+    throw internal_error("DownloadCore::receive_chunk_hash_done() received a chunk that isn't set in ChunkSelector.");
+
+  bool was_partial = data()->wanted_chunks() != 0;
+
+  if (matches)
+    m_file_list.mark_completed(handle.index());
+
+  m_protocol->receive_chunk_hash_done(handle, matches, was_partial);
 }
 
 void
