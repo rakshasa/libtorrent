@@ -1,0 +1,81 @@
+#ifndef LIBTORRENT_TORRENT_SYSTEM_THREAD_POOL_H
+#define LIBTORRENT_TORRENT_SYSTEM_THREAD_POOL_H
+
+#include <condition_variable>
+#include <deque>
+#include <memory>
+#include <mutex>
+#include <thread>
+#include <vector>
+#include <torrent/system/common.h>
+
+namespace torrent::system {
+
+class LIBTORRENT_EXPORT PoolTask {
+public:
+  PoolTask() = default;
+  virtual ~PoolTask();
+
+protected:
+  friend class ThreadPool;
+
+  // Called in a thread of the pool, which may also be the one to delete the task. The task itself
+  // passes on its result.
+  virtual void        run_task() = 0;
+
+private:
+  PoolTask(const PoolTask&) = delete;
+  PoolTask& operator=(const PoolTask&) = delete;
+};
+
+// Runs tasks in the order they are added, each in one of up to max_thread_count threads. A thread is
+// only started when no other is idle.
+//
+// Any thread can add tasks.
+class LIBTORRENT_EXPORT ThreadPool {
+public:
+  using task_ptr = std::shared_ptr<PoolTask>;
+
+  ThreadPool(const char* thread_name, size_t max_thread_count);
+  ~ThreadPool();
+
+  size_t              thread_count();
+  size_t              idle_thread_count();
+  size_t              waiting_task_count();
+
+  // The pool only keeps a weak_ptr. A task that is let go of before a thread takes it is never run.
+  //
+  // Returns false once the threads have been stopped.
+  bool                add_task(const task_ptr& task);
+
+  // Waits for the tasks that are running. The rest are never run, and none can be added after this.
+  void                stop_threads();
+
+private:
+  ThreadPool(const ThreadPool&) = delete;
+  ThreadPool& operator=(const ThreadPool&) = delete;
+
+  void                start_thread();
+
+  void                run_tasks();
+  task_ptr            next_task();
+
+  const char*              m_thread_name;
+  size_t                   m_max_thread_count;
+
+  align_cacheline
+
+  std::mutex               m_mutex;
+  std::condition_variable  m_cond_wakeup;
+
+  // Guarded by m_mutex.
+  bool                     m_is_stopped{};
+  size_t                   m_idle_thread_count{};
+  std::vector<std::thread> m_threads;
+
+  std::deque<std::weak_ptr<PoolTask>> m_waiting_tasks;
+};
+
+} // namespace torrent::system
+
+#endif

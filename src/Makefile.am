@@ -29,6 +29,8 @@ libtorrent_other_la_SOURCES = \
 	data/chunk_manager.h \
 	data/chunk_part.cc \
 	data/chunk_part.h \
+	data/chunk_read_task.cc \
+	data/chunk_read_task.h \
 	data/hash_check_queue.cc \
 	data/hash_check_queue.h \
 	data/hash_checker.cc \
@@ -158,6 +160,8 @@ libtorrent_other_la_SOURCES = \
 	protocol/protocol_base.h \
 	protocol/request_list.cc \
 	protocol/request_list.h \
+	protocol/upload_reader.cc \
+	protocol/upload_reader.h \
 	\
 	tracker/thread_tracker.cc \
 	tracker/thread_tracker.h \

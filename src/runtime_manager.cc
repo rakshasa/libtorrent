@@ -11,6 +11,7 @@
 #include "torrent/runtime/runtime.h"
 #include "torrent/runtime/socket_manager.h"
 #include "torrent/runtime/proxy_manager.h"
+#include "torrent/system/thread_pool.h"
 
 namespace torrent {
 
@@ -36,6 +37,8 @@ NetworkManager*  network_manager()        { return g_runtime->network_manager();
 SocketManager*   socket_manager()         { return g_runtime->socket_manager(); }
 ProxyManager*    proxy_manager()          { return g_runtime->proxy_manager(); }
 
+system::ThreadPool* chunk_read_pool()     { return g_runtime->chunk_read_pool(); }
+
 } // namespace runtime
 
 RuntimeManager::RuntimeManager()
@@ -46,7 +49,9 @@ RuntimeManager::RuntimeManager()
     m_memory_manager(new runtime::MemoryManager),
     m_network_manager(new runtime::NetworkManager),
     m_socket_manager(new runtime::SocketManager),
-    m_proxy_manager(new runtime::ProxyManager) {
+    m_proxy_manager(new runtime::ProxyManager),
+
+    m_chunk_read_pool(new system::ThreadPool("rtorrent-read", max_chunk_read_threads)) {
 }
 
 RuntimeManager::~RuntimeManager() = default;
@@ -104,6 +109,7 @@ RuntimeManager::quick_shutdown() {
 void
 RuntimeManager::cleanup() {
   g_runtime->m_network_manager->listen_close();
+  g_runtime->m_chunk_read_pool->stop_threads();
 }
 
 void
@@ -111,6 +117,9 @@ RuntimeManager::destroy() {
   // Order matters for destruction.
   //
   // Doing manual delete so we can keep the ctor/dtors non-public.
+
+  delete g_runtime->m_chunk_read_pool;
+  g_runtime->m_chunk_read_pool = nullptr;
 
   delete g_runtime->m_download_manager;
   g_runtime->m_download_manager = nullptr;

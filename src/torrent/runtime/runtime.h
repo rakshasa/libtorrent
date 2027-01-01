@@ -29,6 +29,8 @@ NetworkManager*     network_manager() LIBTORRENT_EXPORT;
 SocketManager*      socket_manager() LIBTORRENT_EXPORT;
 ProxyManager*       proxy_manager() LIBTORRENT_EXPORT;
 
+system::ThreadPool* chunk_read_pool() LIBTORRENT_EXPORT;
+
 const char*         version() LIBTORRENT_EXPORT;
 
 uint16_t            listen_port() LIBTORRENT_EXPORT;

@@ -34,6 +34,19 @@ class MemoryChunk {
   static constexpr int advice_willneed        = 3;
   static constexpr int advice_dontneed        = 4;
 #endif
+
+  // The functions with these names do nothing when false.
+#ifdef USE_MADVISE
+  static constexpr bool has_advise_read_ahead      = true;
+#else
+  static constexpr bool has_advise_read_ahead      = false;
+#endif
+#if defined(USE_MADVISE) && defined(MADV_POPULATE_READ)
+  static constexpr bool has_populate_read_blocking = true;
+#else
+  static constexpr bool has_populate_read_blocking = false;
+#endif
+
   static constexpr int sync_sync              = MS_SYNC;
   static constexpr int sync_async             = MS_ASYNC;
   static constexpr int sync_invalidate        = MS_INVALIDATE;
@@ -72,6 +85,10 @@ class MemoryChunk {
   bool                sync(uint32_t offset, uint32_t length, int flags);
 
   bool                is_incore(uint32_t offset, uint32_t length);
+
+  MemoryChunk         subrange(uint32_t offset, uint32_t length) const;
+  void                advise_read_ahead() const;
+  bool                populate_read_blocking() const;
 
   // Helper functions for aligning offsets and ranges to page boundaries.
 
