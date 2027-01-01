@@ -13,6 +13,8 @@ ChunkReadTask::ChunkReadTask(Chunk* chunk, uint32_t position, uint32_t length, s
 
 void
 ChunkReadTask::run_task() {
+  // Start reading all of it before waiting for any of it. The second call alone reads a page at a
+  // time when the mapping has MADV_RANDOM, and the first one doesn't wait.
   if constexpr (MemoryChunk::has_advise_read_ahead) {
     for (const auto& range : m_memory_ranges)
       range.advise_read_ahead();
