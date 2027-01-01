@@ -25,13 +25,18 @@
 #include "net/address_list.h"
 #include "protocol/handshake.h"
 #include "protocol/handshake_manager.h"
+#include "torrent/data/block.h"
+#include "torrent/data/block_list.h"
+#include "torrent/data/block_transfer.h"
 #include "torrent/data/file.h"
 #include "torrent/data/file_list.h"
+#include "torrent/data/transfer_list.h"
 #include "torrent/download/download.h"
 #include "torrent/download_info.h"
 #include "torrent/exceptions.h"
 #include "torrent/object.h"
 #include "torrent/path.h"
+#include "torrent/peer/peer_info.h"
 #include "torrent/runtime/client_config.h"
 #include "torrent/runtime/download_manager.h"
 #include "torrent/runtime/network_config.h"
@@ -436,6 +441,54 @@ test_torrent::test_download_initial_hash_results() {
       }));
     CPPUNIT_ASSERT_EQUAL(1, notifications);
   }
+}
+
+void
+test_torrent::test_download_completed_hash_results() {
+  char root_dir[] = "/tmp/libtorrent_completed_hash_XXXXXX";
+  CPPUNIT_ASSERT(::mkdtemp(root_dir) != nullptr);
+  const std::string data_path = std::string(root_dir) + "/completed_hash";
+  auto cleanup = torrent::utils::scope_guard([&] {
+      std::remove(data_path.c_str());
+      ::rmdir(root_dir);
+    });
+
+  auto address = sockaddr_in{};
+  address.sin_family = AF_INET;
+  torrent::PeerInfo peer(reinterpret_cast<sockaddr*>(&address));
+  auto object = create_metafile("completed_hash", 4);
+  object->get_key("info").get_key("pieces") = std::string("\xa1\x7c\x9a\xaa\x61\xe8\x0a\x1b\xf7\x1d\x0d\x85\x0a\xf4\xe5\xba\xa9\x80\x0b\xbd", 20);
+  scoped_download added{downloads()->add_new(std::move(object), 0)};
+  auto& download = added.download;
+  auto* core     = download.ptr();
+  download.file_list()->set_root_dir(root_dir);
+  download.open();
+  download.set_bitfield(false);
+  CPPUNIT_ASSERT(download.hash_check(true));
+  TestMainThread::process_main_events();
+  download.start();
+  std::ofstream(data_path) << "data";
+
+  auto handle = core->context()->get_chunk(0, false);
+  CPPUNIT_ASSERT(handle.is_valid());
+  CPPUNIT_ASSERT_THROW(core->hash_checker()->slot_hash_done()(handle, true), torrent::internal_error);
+  CPPUNIT_ASSERT_EQUAL(uint32_t{0}, download.file_list()->completed_chunks());
+  core->context()->do_release_chunk(&handle);
+
+  auto* transfers = core->protocol()->delegator()->transfer_list();
+  auto* block     = &(**transfers->insert(torrent::Piece(0, 0, 4), 16384))[0];
+  auto* transfer  = block->insert(&peer);
+  CPPUNIT_ASSERT(block->transfering(transfer));
+  transfer->set_position(4);
+  transfers->finished(transfer);
+
+  CPPUNIT_ASSERT(wait_for_true([&] {
+      TestMainThread::process_main_events();
+      return transfers->succeeded_count() != 0;
+    }));
+  CPPUNIT_ASSERT_EQUAL(uint32_t{1}, download.file_list()->completed_chunks());
+  CPPUNIT_ASSERT_EQUAL(uint32_t{0}, core->data()->wanted_chunks());
+  CPPUNIT_ASSERT(transfers->empty());
 }
 
 void
