@@ -184,14 +184,14 @@ test_torrent::test_download_lifecycle_callbacks() {
   auto& download = added.download;
   std::vector<int> events;
 
-  download.on_open([&] {
+  download.state()->on_open([&] {
       CPPUNIT_ASSERT(download.info()->is_open());
       CPPUNIT_ASSERT(download.file_list()->front()->is_create_queued());
       events.push_back(1);
       download.close();
     });
-  download.on_open([&] { events.push_back(3); });
-  download.on_close([&] {
+  download.state()->on_open([&] { events.push_back(3); });
+  download.state()->on_close([&] {
       CPPUNIT_ASSERT(!download.info()->is_open());
       events.push_back(2);
     });
@@ -357,8 +357,8 @@ test_torrent::test_download_internal_callbacks() {
       events.push_back(4);
     });
   context->do_close.emplace_back([&] { events.push_back(5); });
-  download.on_open([&] { events.push_back(3); });
-  download.on_close([&] { events.push_back(6); });
+  download.state()->on_open([&] { events.push_back(3); });
+  download.state()->on_close([&] { events.push_back(6); });
 
   download.open();
   download.close();
@@ -665,14 +665,14 @@ test_torrent::test_download_lifecycle_removal() {
   download.ptr()->context()->do_cleanup.emplace_back([&] {
       released_before_cleanup = start_lifetime.expired() && stop_lifetime.expired();
     });
-  download.on_close([captured] {});
-  download.on_start([start_capture] {});
-  download.on_stop([stop_capture] {});
+  download.state()->on_close([captured] {});
+  download.state()->on_start([start_capture] {});
+  download.state()->on_stop([stop_capture] {});
   captured.reset();
   start_capture.reset();
   stop_capture.reset();
-  download.on_open([&] { downloads()->remove(download); });
-  download.on_open([&] { called = true; });
+  download.state()->on_open([&] { downloads()->remove(download); });
+  download.state()->on_open([&] { called = true; });
   download.open();
 
   CPPUNIT_ASSERT(lifetime.expired());
@@ -685,8 +685,8 @@ test_torrent::test_download_lifecycle_removal() {
   auto closing = downloads()->add_new(create_metafile("lifecycle_close_remove", 1), 0);
   auto close_lifetime = closing.lifetime();
   closing.open();
-  closing.on_close([&] { downloads()->remove(closing); });
-  closing.on_close([&] { called = true; });
+  closing.state()->on_close([&] { downloads()->remove(closing); });
+  closing.state()->on_close([&] { called = true; });
   closing.close();
 
   CPPUNIT_ASSERT(close_lifetime.expired());
@@ -718,15 +718,15 @@ test_torrent::test_download_start_stop_callbacks() {
       CPPUNIT_ASSERT(!download.c_tracker_controller().is_active());
       events.push_back(3);
     });
-  download.on_start([&] {
+  download.state()->on_start([&] {
       CPPUNIT_ASSERT(download.info()->is_active());
       events.push_back(2);
     });
-  download.on_stop([&] {
+  download.state()->on_stop([&] {
       CPPUNIT_ASSERT(!download.info()->is_active());
       events.push_back(4);
     });
-  download.on_close([&] {
+  download.state()->on_close([&] {
       CPPUNIT_ASSERT(!download.info()->is_open());
       events.push_back(5);
     });
@@ -758,9 +758,9 @@ test_torrent::test_download_start_stop_removal() {
   CPPUNIT_ASSERT(starting.download.hash_check(true));
   starting.download.ptr()->hash_checker()->confirm_checked();
   starting.download.ptr()->context()->do_stop.emplace_back([&](uint32_t) { ++start_stop_count; });
-  starting.download.on_stop([&] { stopped_during_removal = true; });
-  starting.download.on_start([&] { downloads()->remove(starting.download); });
-  starting.download.on_start([&] { start_called = true; });
+  starting.download.state()->on_stop([&] { stopped_during_removal = true; });
+  starting.download.state()->on_start([&] { downloads()->remove(starting.download); });
+  starting.download.state()->on_start([&] { start_called = true; });
   starting.download.start();
   starting.download = torrent::download::Download();
 
@@ -780,8 +780,8 @@ test_torrent::test_download_start_stop_removal() {
   stopping.download.ptr()->hash_checker()->confirm_checked();
   stopping.download.start();
   stopping.download.ptr()->context()->do_stop.emplace_back([&](uint32_t) { ++stop_stop_count; });
-  stopping.download.on_stop([&] { downloads()->remove(stopping.download); });
-  stopping.download.on_stop([&] { stop_called = true; });
+  stopping.download.state()->on_stop([&] { downloads()->remove(stopping.download); });
+  stopping.download.state()->on_stop([&] { stop_called = true; });
   stopping.download.stop();
   stopping.download = torrent::download::Download();
 
@@ -812,7 +812,7 @@ test_torrent::test_download_initial_seeding() {
   seeded.ptr()->hash_checker()->confirm_checked();
   seeded.set_connection_type(download_type::CONNECTION_INITIAL_SEED);
   seeded.start();
-  CPPUNIT_ASSERT(seeded.connection_type() == download_type::CONNECTION_INITIAL_SEED);
+  CPPUNIT_ASSERT(seeded.state()->connection_type() == download_type::CONNECTION_INITIAL_SEED);
   CPPUNIT_ASSERT(seeded.ptr()->protocol()->initial_seeding() != nullptr);
   seeded.info()->mutable_up_rate()->insert(120);
   torrent::download::DownloadContext::dispatch(seeded.ptr()->context()->do_tick, 1);
@@ -836,7 +836,7 @@ test_torrent::test_download_initial_seeding() {
   missing.ptr()->hash_checker()->confirm_checked();
   missing.set_connection_type(download_type::CONNECTION_INITIAL_SEED);
   missing.start();
-  CPPUNIT_ASSERT(missing.connection_type() == download_type::CONNECTION_SEED);
+  CPPUNIT_ASSERT(missing.state()->connection_type() == download_type::CONNECTION_SEED);
   CPPUNIT_ASSERT(missing.ptr()->protocol()->initial_seeding() == nullptr);
   torrent::download::DownloadContext::dispatch(missing.ptr()->context()->do_tick, 1);
   CPPUNIT_ASSERT(missing.info()->downloading_duration() == torrent::Manager::tick_interval);
@@ -869,7 +869,7 @@ test_torrent::test_download_start_wanted_chunks() {
   CPPUNIT_ASSERT_THROW(download.start(), torrent::internal_error);
   CPPUNIT_ASSERT(!download.info()->is_active());
   CPPUNIT_ASSERT(!download.c_tracker_controller().is_active());
-  CPPUNIT_ASSERT(download.connection_type() == torrent::download::Download::CONNECTION_INITIAL_SEED);
+  CPPUNIT_ASSERT(download.state()->connection_type() == torrent::download::Download::CONNECTION_INITIAL_SEED);
   CPPUNIT_ASSERT(download.ptr()->protocol()->initial_seeding() == nullptr);
   bitfield->set_all();
   download.start();

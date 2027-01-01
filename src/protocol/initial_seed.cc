@@ -48,7 +48,7 @@ InitialSeeding::chunk_seen(uint32_t index, PeerConnectionBase* pcb) {
   // When we have two other seeds, trust that the download will
   // be sufficiently seeded and switch to normal seeding. This is
   // mainly for when the user accidentally enables initial seeding.
-  if (m_download->chunk_statistics()->complete() > 1)
+  if (m_download->context()->state.peers_complete() > 1)
     complete(pcb);
 
   PeerInfo* peer = pcb->mutable_peer_info();
@@ -229,7 +229,7 @@ InitialSeeding::complete(PeerConnectionBase* pcb) {
 
   // We think all chunks should be well seeded now. Check to make sure.
   for (uint32_t i = 0; i < m_download->size_chunks(); i++) {
-    if (m_download->chunk_statistics()->complete() + (*m_download->chunk_statistics())[i] < 2) {
+    if (m_download->context()->state.peers_complete() + (*m_download->chunk_statistics())[i] < 2) {
       // Chunk too rare, send it again before switching to normal seeding.
       m_chunks_left++;
       m_peer_chunks[i] = chunk_unsent;

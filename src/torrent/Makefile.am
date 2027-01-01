@@ -31,6 +31,7 @@ libtorrent_torrent_la_SOURCES = \
 	download/choke_queue.h \
 	download/download.cc \
 	download/download.h \
+	download/download_state.h \
 	download/group_entry.h \
 	download/resource_manager.cc \
 	download/resource_manager.h \
@@ -188,6 +189,7 @@ libtorrent_torrent_download_include_HEADERS = \
 	download/choke_group.h \
 	download/choke_queue.h \
 	download/download.h \
+	download/download_state.h \
 	download/group_entry.h \
 	download/resource_manager.h \
 	download/types.h

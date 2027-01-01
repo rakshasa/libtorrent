@@ -63,7 +63,6 @@ public:
   auto*               initial_seeding();
   void                initial_seeding_done(PeerConnectionBase* pcb);
 
-  auto                connection_type() const;
   void                set_connection_type(int type);
 
   auto*               connection_list();
@@ -141,7 +140,6 @@ private:
   std::unique_ptr<InitialSeeding> m_initial_seeding;
   std::unique_ptr<StallWatch>     m_stall_watch;
 
-  int                 m_connection_type{};
   std::unique_ptr<ConnectionList> m_connection_list;
   std::unique_ptr<PeerList> m_peer_list;
 
@@ -168,9 +166,8 @@ inline auto* DownloadProtocol::chunk_selector()   { return m_chunk_selector.get(
 inline auto* DownloadProtocol::chunk_statistics() { return m_chunk_statistics.get(); }
 inline auto* DownloadProtocol::delegator()        { return &m_delegator; }
 
-inline auto* DownloadProtocol::have_queue()            { return &m_have_queue; }
-inline auto* DownloadProtocol::initial_seeding()       { return m_initial_seeding.get(); }
-inline auto  DownloadProtocol::connection_type() const { return m_connection_type; }
+inline auto* DownloadProtocol::have_queue()      { return &m_have_queue; }
+inline auto* DownloadProtocol::initial_seeding() { return m_initial_seeding.get(); }
 
 inline auto* DownloadProtocol::connection_list() { return m_connection_list.get(); }
 inline auto* DownloadProtocol::peer_list()       { return m_peer_list.get(); }

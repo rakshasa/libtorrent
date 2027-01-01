@@ -48,6 +48,9 @@ public:
   void                manual_request(bool request_now);
   void                scrape_request(uint32_t seconds_to_request);
 
+  void                close();
+  void                send_completed_event();
+
   void                cycle_group(uint32_t group);
 
   // Algorithms:
@@ -73,11 +76,8 @@ protected:
   void                enable_dont_reset_stats();
   void                disable();
 
-  void                close();
-
   void                send_start_event();
   void                send_stop_event();
-  void                send_completed_event();
   void                send_update_event();
 
   void                start_requesting();

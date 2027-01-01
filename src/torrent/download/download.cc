@@ -32,6 +32,9 @@ std::weak_ptr<void> Download::lifetime() const { return m_ptr->context()->lifeti
 const DownloadInfo* Download::info() const { return m_ptr->info(); }
 const DownloadData* Download::data() const { return m_ptr->data(); }
 
+DownloadState*       Download::state()       { return &m_ptr->context()->state; }
+const DownloadState* Download::state() const { return &m_ptr->context()->state; }
+
 void
 Download::open(int flags) {
   if (m_ptr->info()->is_open())
@@ -40,7 +43,7 @@ Download::open(int flags) {
   LT_LOG_EVENTS("opening : flags:%0x.", flags);
 
   DownloadContext::dispatch(m_ptr->context()->do_open, flags);
-  DownloadContext::dispatch(m_ptr->context()->event_opened, m_ptr->context()->lifetime());
+  DownloadContext::dispatch(m_ptr->context()->state.m_event_opened, m_ptr->context()->lifetime());
 }
 
 void
@@ -60,27 +63,7 @@ Download::close(int flags) {
 
   m_ptr->close();
 
-  DownloadContext::dispatch(m_ptr->context()->event_closed, lifetime);
-}
-
-void
-Download::on_open(std::function<void()> callback) {
-  m_ptr->context()->event_opened.push_back(std::move(callback));
-}
-
-void
-Download::on_close(std::function<void()> callback) {
-  m_ptr->context()->event_closed.push_back(std::move(callback));
-}
-
-void
-Download::on_start(std::function<void()> callback) {
-  m_ptr->context()->event_started.push_back(std::move(callback));
-}
-
-void
-Download::on_stop(std::function<void()> callback) {
-  m_ptr->context()->event_stopped.push_back(std::move(callback));
+  DownloadContext::dispatch(m_ptr->context()->state.m_event_closed, lifetime);
 }
 
 void
@@ -105,7 +88,7 @@ Download::start(int flags) {
 
   DownloadContext::dispatch(m_ptr->context()->do_start, flags);
 
-  DownloadContext::dispatch(m_ptr->context()->event_started, lifetime);
+  DownloadContext::dispatch(m_ptr->context()->state.m_event_started, lifetime);
 }
 
 void
@@ -119,7 +102,7 @@ Download::stop(int flags) {
 
   DownloadContext::dispatch(m_ptr->context()->do_stop, flags);
 
-  DownloadContext::dispatch(m_ptr->context()->event_stopped, lifetime);
+  DownloadContext::dispatch(m_ptr->context()->state.m_event_stopped, lifetime);
 }
 
 // When session data is loaded, it includes a bitfield and list of files+mtime.
@@ -350,16 +333,6 @@ Download::sync_chunks() {
 }
 
 uint32_t
-Download::peers_complete() const {
-  return m_ptr->protocol()->chunk_statistics()->complete();
-}
-
-uint32_t
-Download::peers_accounted() const {
-  return m_ptr->protocol()->chunk_statistics()->accounted();
-}
-
-uint32_t
 Download::peers_currently_unchoked() const {
   return m_ptr->protocol()->choke_group()->up_queue()->size_unchoked();
 }
@@ -367,21 +340,6 @@ Download::peers_currently_unchoked() const {
 uint32_t
 Download::peers_currently_interested() const {
   return m_ptr->protocol()->choke_group()->up_queue()->size_total();
-}
-
-uint32_t
-Download::size_pex() const {
-  return m_ptr->protocol()->info()->size_pex();
-}
-
-uint32_t
-Download::max_size_pex() const {
-  return m_ptr->protocol()->info()->max_size_pex();
-}
-
-bool
-Download::accepting_new_peers() const {
-  return m_ptr->info()->is_accepting_new_peers();
 }
 
 // DEPRECATE
@@ -433,21 +391,6 @@ Download::set_download_throttle(Throttle* t) {
   m_ptr->protocol()->set_download_throttle(t->throttle_list());
 }
 
-void
-Download::send_completed() {
-  m_ptr->protocol()->tracker_controller().send_completed_event();
-}
-
-void
-Download::manual_request(bool force) {
-  m_ptr->protocol()->tracker_controller().manual_request(force);
-}
-
-void
-Download::manual_cancel() {
-  m_ptr->protocol()->tracker_controller().close();
-}
-
 // DEPRECATE
 void
 Download::set_uploads_max(uint32_t v) {
@@ -487,11 +430,6 @@ Download::set_downloads_min(uint32_t v) {
   // For the moment, treat 0 as unlimited.
   m_ptr->protocol()->down_group_entry()->set_min_slots(v);
   m_ptr->protocol()->choke_group()->down_queue()->balance_entry(m_ptr->protocol()->down_group_entry());
-}
-
-Download::ConnectionType
-Download::connection_type() const {
-  return static_cast<ConnectionType>(m_ptr->protocol()->connection_type());
 }
 
 void

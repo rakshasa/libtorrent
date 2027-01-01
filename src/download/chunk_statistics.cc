@@ -11,7 +11,7 @@ namespace torrent {
 
 inline bool
 ChunkStatistics::should_add(PeerChunks* pc) const {
-  return m_accounted < max_accounted;
+  return m_state->m_peers_accounted < max_accounted;
 }
 
 void
@@ -24,8 +24,8 @@ ChunkStatistics::initialize(size_type s) {
 
 void
 ChunkStatistics::clear() {
-  if (m_complete != 0)
-    throw internal_error("ChunkStatistics::clear() m_complete != 0.");
+  if (m_state->m_peers_complete != 0)
+    throw internal_error("ChunkStatistics::clear() peers_complete != 0.");
 
   base_type::clear();
 }
@@ -37,13 +37,13 @@ ChunkStatistics::received_connect(PeerChunks* pc) {
 
   if (pc->bitfield()->is_all_set()) {
     pc->set_using_counter(true);
-    m_complete++;
+    m_state->m_peers_complete++;
 
   } else if (!pc->bitfield()->is_all_unset() && should_add(pc)) {
     // There should be additional checks, so that we don't do this
     // when there's no need.
     pc->set_using_counter(true);
-    m_accounted++;
+    m_state->m_peers_accounted++;
 
     auto itr = base_type::begin();
 
@@ -57,7 +57,7 @@ void
 ChunkStatistics::received_disconnect(PeerChunks* pc) {
 
   // The 'using_counter' of complete peers is used, but not added to
-  // 'm_accounted', so that we can safely disconnect peers right after
+  // 'peers_accounted', so that we can safely disconnect peers right after
   // receiving the bitfield without calling 'received_connect'.
   if (!pc->using_counter())
     return;
@@ -65,13 +65,13 @@ ChunkStatistics::received_disconnect(PeerChunks* pc) {
   pc->set_using_counter(false);
 
   if (pc->bitfield()->is_all_set()) {
-    m_complete--;
+    m_state->m_peers_complete--;
 
   } else {
-    if (m_accounted == 0)
-      throw internal_error("ChunkStatistics::received_disconnect(...) m_accounted == 0.");
+    if (m_state->m_peers_accounted == 0)
+      throw internal_error("ChunkStatistics::received_disconnect(...) peers_accounted == 0.");
 
-    m_accounted--;
+    m_state->m_peers_accounted--;
 
     auto itr = base_type::begin();
 
@@ -92,7 +92,7 @@ ChunkStatistics::received_have_chunk(PeerChunks* pc, uint32_t index, uint32_t le
       throw internal_error("ChunkStatistics::received_have_chunk(...) pc->using_counter() == true.");
 
     pc->set_using_counter(true);
-    m_accounted++;
+    m_state->m_peers_accounted++;
   }
 
   pc->bitfield()->set(index);
@@ -105,11 +105,11 @@ ChunkStatistics::received_have_chunk(PeerChunks* pc, uint32_t index, uint32_t le
     // The below code should not cause useless work to be done in case
     // of immediate disconnect.
     if (pc->bitfield()->is_all_set()) {
-      if (m_accounted == 0)
-	throw internal_error("ChunkStatistics::received_disconnect(...) m_accounted == 0.");
+      if (m_state->m_peers_accounted == 0)
+	throw internal_error("ChunkStatistics::received_disconnect(...) peers_accounted == 0.");
       
-      m_complete++;
-      m_accounted--;
+      m_state->m_peers_complete++;
+      m_state->m_peers_accounted--;
 
       std::transform(base_type::begin(), base_type::end(), base_type::begin(), [] (auto c) { return c - 1; });
     }
@@ -118,7 +118,7 @@ ChunkStatistics::received_have_chunk(PeerChunks* pc, uint32_t index, uint32_t le
 
     if (pc->bitfield()->is_all_set()) {
       pc->set_using_counter(true);
-      m_complete++;
+      m_state->m_peers_complete++;
     }
   }
 }
