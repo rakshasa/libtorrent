@@ -6,8 +6,8 @@
 #include <cstdio>
 
 #include "data/chunk_iterator.h"
-#include "data/chunk_list.h"
 #include "download/chunk_statistics.h"
+#include "download/download_context.h"
 #include "download/download_protocol.h"
 #include "download/peer_exchange.h"
 #include "protocol/encryption_info.h"
@@ -324,7 +324,7 @@ PeerConnectionBase::load_up_chunk() {
 
   up_chunk_release();
 
-  m_up.chunk = m_download->chunk_list()->get(m_up.piece.index(), ChunkList::get_not_hashing);
+  m_up.chunk = m_download->context()->get_chunk(m_up.piece.index(), false);
 
   if (!m_up.chunk.is_valid())
     throw storage_error("File chunk read error: " + std::string(std::strerror(m_up.chunk.error_number())));
@@ -437,7 +437,7 @@ PeerConnectionBase::down_chunk_start(const Piece& piece) {
 
   if (!m_down.chunk.is_valid() || piece.index() != m_down.chunk.index()) {
     down_chunk_release();
-    m_down.chunk = m_download->chunk_list()->get(piece.index(), ChunkList::get_not_hashing | ChunkList::get_writable);
+    m_down.chunk = m_download->context()->get_chunk(piece.index(), true);
 
     if (!m_down.chunk.is_valid())
       throw storage_error("File chunk write error: " + std::string(std::strerror(m_down.chunk.error_number())));
@@ -820,13 +820,13 @@ PeerConnectionBase::up_extension() {
 void
 PeerConnectionBase::down_chunk_release() {
   if (m_down.chunk.is_valid())
-    m_download->chunk_list()->release(&m_down.chunk, ChunkList::release_default);
+    m_download->context()->do_release_chunk(&m_down.chunk);
 }
 
 void
 PeerConnectionBase::up_chunk_release() {
   if (m_up.chunk.is_valid())
-    m_download->chunk_list()->release(&m_up.chunk, ChunkList::release_default);
+    m_download->context()->do_release_chunk(&m_up.chunk);
 
   // It is an offset into the released chunk.
   m_up.preload_end = 0;

@@ -465,7 +465,33 @@ test_torrent::test_download_protocol_callbacks() {
   TestMainThread::process_main_events();
   download.start();
 
+  std::ofstream(data_path) << "x";
+
+  auto* context     = core->context();
+  auto read_handle = context->get_chunk(0, false);
+  CPPUNIT_ASSERT(read_handle.is_valid());
+  CPPUNIT_ASSERT(!read_handle.is_writable());
+  context->do_release_chunk(&read_handle);
+  CPPUNIT_ASSERT(!read_handle.is_valid());
+
+  auto write_handle = context->get_chunk(0, true);
+  CPPUNIT_ASSERT(write_handle.is_valid());
+  CPPUNIT_ASSERT(write_handle.is_writable());
+  context->do_release_chunk(&write_handle);
+  CPPUNIT_ASSERT(!write_handle.is_valid());
+
   auto* file = download.file_list()->front().get();
+  file->set_flags(torrent::File::flag_prioritize_first | torrent::File::flag_prioritize_last);
+  download.update_priorities();
+  CPPUNIT_ASSERT(core->data()->high_priority()->has(0));
+  CPPUNIT_ASSERT(!core->data()->normal_priority()->has(0));
+
+  file->unset_flags(torrent::File::flag_prioritize_first | torrent::File::flag_prioritize_last);
+  file->set_priority(torrent::PRIORITY_HIGH);
+  download.update_priorities();
+  CPPUNIT_ASSERT(core->data()->high_priority()->has(0));
+  CPPUNIT_ASSERT(!core->data()->normal_priority()->has(0));
+
   file->set_priority(torrent::PRIORITY_OFF);
   download.update_priorities();
   CPPUNIT_ASSERT_EQUAL(0, partially_done);
@@ -614,11 +640,13 @@ test_torrent::test_download_start_stop_callbacks() {
   context->do_start.emplace_back([&](int flags) {
       CPPUNIT_ASSERT_EQUAL(0, flags);
       CPPUNIT_ASSERT(download.info()->is_active());
+      CPPUNIT_ASSERT(download.ptr()->chunk_list()->flags() & torrent::ChunkList::flag_active);
       CPPUNIT_ASSERT(download.c_tracker_controller().is_active());
       events.push_back(1);
     });
   context->do_stop.emplace_back([&](uint32_t) {
       CPPUNIT_ASSERT(!download.info()->is_active());
+      CPPUNIT_ASSERT(!(download.ptr()->chunk_list()->flags() & torrent::ChunkList::flag_active));
       CPPUNIT_ASSERT(!download.c_tracker_controller().is_active());
       events.push_back(3);
     });

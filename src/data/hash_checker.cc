@@ -24,7 +24,14 @@ HashChecker::HashChecker(ChunkList* c, HashQueue* hash_queue, const std::string&
     m_hash_queue(hash_queue),
     m_hashes(hashes) {
   m_delay_retry.slot() = [this] { queue(false); };
-  context->do_hash_check_add = [this](const ChunkHandle& handle) { check_chunk(handle, false); };
+  context->do_hash_check_add = [this](uint32_t index) {
+      ChunkHandle handle = m_chunk_list->get(index, ChunkList::get_hashing);
+
+      if (!handle.is_valid())
+        throw storage_error("DownloadState::chunk_done(...) called with an index we couldn't retrieve from storage");
+
+      check_chunk(handle, false);
+    };
   context->do_open.emplace_back([this](uint32_t) {
       m_ranges.insert(0, m_chunk_list->size());
     });

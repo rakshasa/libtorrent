@@ -11,7 +11,6 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-#include "data/chunk_list.h"
 #include "download/chunk_selector.h"
 #include "download/download_context.h"
 #include "download/download_protocol.h"
@@ -459,8 +458,7 @@ test_download_slot_rotation::test_remote_unchoke_after_choke() {
 
   torrent::download::DownloadContext context;
   torrent::DownloadData data;
-  torrent::ChunkList chunks;
-  torrent::DownloadProtocol download(&context, &data, &chunks);
+  torrent::DownloadProtocol download(&context, &data);
   torrent::choke_group group;
   auto* queue = group.down_queue();
 
@@ -573,8 +571,7 @@ test_download_slot_rotation::test_no_pieces_sends_not_interested() {
 
     torrent::download::DownloadContext context;
     torrent::DownloadData data;
-    torrent::ChunkList chunks;
-    torrent::DownloadProtocol download(&context, &data, &chunks);
+    torrent::DownloadProtocol download(&context, &data);
     torrent::choke_group group;
     slot_entry entry;
     auto* queue = group.down_queue();

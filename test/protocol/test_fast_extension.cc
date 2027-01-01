@@ -94,12 +94,19 @@ struct file_list_access : public torrent::FileList {
 
 // A download with twelve chunks and one file, and the socket pair its one peer is connected with.
 struct download_with_peer {
-  download_with_peer() : download(&context, files.mutable_data(), &chunks) {
+  download_with_peer() : download(&context, files.mutable_data()) {
     (files.*&file_list_access::initialize)(uint64_t{chunk_count} * chunk_size, chunk_size);
     context.do_is_valid_piece    = [this](const Piece& piece) { return files.is_valid_piece(piece); };
     context.get_chunk_size       = [] { return chunk_size; };
     context.get_chunk_index_size = [](uint32_t) { return chunk_size; };
     context.get_size_bytes       = [] { return uint64_t{chunk_count} * chunk_size; };
+    context.get_chunk            = [this](uint32_t index, bool writable) {
+      return chunks.get(index, writable ? torrent::ChunkList::get_not_hashing | torrent::ChunkList::get_writable :
+                                         torrent::ChunkList::get_not_hashing);
+    };
+    context.do_release_chunk = [this](torrent::ChunkHandle* handle) {
+      chunks.release(handle, torrent::ChunkList::release_default);
+    };
     completed()->allocate();
     completed()->unset_all();
 

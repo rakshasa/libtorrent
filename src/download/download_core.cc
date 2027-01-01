@@ -25,10 +25,30 @@
 namespace torrent::download {
 
 DownloadCore::DownloadCore()
-  : m_protocol(std::make_unique<DownloadProtocol>(&m_context, data(), &m_chunk_list)) {
+  : m_protocol(std::make_unique<DownloadProtocol>(&m_context, data())) {
 
   m_context.do_is_valid_piece = [this](const Piece& piece) { return m_file_list.is_valid_piece(piece); };
 
+  m_context.do_open_storage = [this](uint32_t flags) {
+      m_file_list.open(true, flags & FileList::open_no_create);
+      m_chunk_list.resize(m_file_list.size_chunks());
+    };
+  m_context.do_start_storage = [this](uint32_t flags) {
+      // Reopen without hashing advice and create queued zero-length files.
+      m_file_list.close_all_files();
+      m_file_list.open(false, flags & ~FileList::open_no_create);
+    };
+  m_context.do_close_files       = [this] { m_file_list.close(); };
+  m_context.do_clear_chunks      = [this] { m_chunk_list.clear(); };
+  m_context.do_set_chunks_active = [this](bool active) { m_chunk_list.change_flags(ChunkList::flag_active, active); };
+  m_context.do_release_chunk     = [this](ChunkHandle* handle) { m_chunk_list.release(handle, ChunkList::release_default); };
+
+  m_context.get_chunk = [this](uint32_t index, bool writable) {
+      if (writable)
+        return m_chunk_list.get(index, ChunkList::get_not_hashing | ChunkList::get_writable);
+
+      return m_chunk_list.get(index, ChunkList::get_not_hashing);
+    };
   m_context.get_chunk_index_size = [this](uint32_t index) { return m_file_list.chunk_index_size(index); };
   m_context.get_chunk_size       = [this] { return m_file_list.chunk_size(); };
   m_context.get_completed_bytes  = [this] { return m_file_list.completed_bytes(); };
@@ -45,6 +65,7 @@ DownloadCore::DownloadCore()
   m_chunk_list.slot_free_diskspace() = [this](FileList::cache_list& cache) {
       return m_file_list.free_diskspace(cache);
     };
+  m_chunk_list.slot_storage_error() = [this](const auto& str) { m_protocol->receive_storage_error(str); };
   m_protocol->delegator()->slot_chunk_size() = [this](auto index) {
       return m_file_list.chunk_request_size(index, Delegator::block_size);
     };
