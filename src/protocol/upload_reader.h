@@ -77,10 +77,11 @@ private:
     Piece                          last_requested;
     uint32_t                       requested_length;
 
-    // Not set if there was nothing to wait for.
+    // Not set if there is nothing to wait for.
     std::shared_ptr<ChunkReadTask> task;
 
     std::chrono::microseconds      time_submitted{};
+    uint64_t                       id{};
   };
 
   Read*               find_read(const Piece& block);
@@ -93,7 +94,7 @@ private:
 
   bool                can_map_chunk_ahead(uint32_t chunk_index) const;
 
-  void                receive_read_finished();
+  void                receive_read_finished(uint64_t read_id);
 
   ChunkList*                        m_chunk_list{};
   system::ThreadPool*               m_chunk_read_pool{};
@@ -104,7 +105,9 @@ private:
   Piece                             m_last_added;
   uint32_t                          m_requested_length{};
 
-  std::shared_ptr<ChunkReadTask>    m_task_waited_for;
+  // Each read submitted gets a new id, so the result of one that was dropped is not taken for another.
+  uint64_t                          m_last_read_id{};
+  uint64_t                          m_read_id_waited_for{};
 
   slot_block_type                   m_slot_is_valid_block;
   std::function<void()>             m_slot_next_block_ready;

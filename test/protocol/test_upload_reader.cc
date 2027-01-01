@@ -311,6 +311,34 @@ TestUploadReader::test_deleted_before_read_is_received() {
   CPPUNIT_ASSERT(m_next_block_ready_calls == 0);
 }
 
+// The same block is being read again when the result of the first read is received.
+void
+TestUploadReader::test_result_of_dropped_read() {
+  if (!can_wait_for_memory())
+    return;
+
+  request_blocks(3, 0, 4);
+
+  CPPUNIT_ASSERT(has_to_wait_for_next_block());
+  CPPUNIT_ASSERT(wait_for_true([&] { return m_chunk_read_pool->waiting_task_count() == 0 && m_chunk_read_pool->idle_thread_count() == m_chunk_read_pool->thread_count(); }));
+
+  m_upload_reader->clear();
+
+  hold_threads();
+
+  CPPUNIT_ASSERT(!is_next_block_ready());
+
+  m_main_thread->test_process_events_without_cached_time();
+
+  CPPUNIT_ASSERT(m_next_block_ready_calls == 0);
+  CPPUNIT_ASSERT(!is_next_block_ready());
+
+  release_threads();
+
+  CPPUNIT_ASSERT(wait_until_next_block_is_ready());
+  CPPUNIT_ASSERT(m_next_block_ready_calls == 1);
+}
+
 // Another read has finished as well, and its result is behind this one.
 void
 TestUploadReader::test_threads_stopped_when_next_block_is_ready() {

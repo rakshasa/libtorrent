@@ -17,6 +17,7 @@ class TestUploadReader : public TestFixtureWithMainThread {
   CPPUNIT_TEST(test_reads_more_than_requested);
   CPPUNIT_TEST(test_clear_while_reading);
   CPPUNIT_TEST(test_deleted_before_read_is_received);
+  CPPUNIT_TEST(test_result_of_dropped_read);
   CPPUNIT_TEST(test_threads_stopped_when_next_block_is_ready);
   CPPUNIT_TEST(test_cleared_at_any_time);
   CPPUNIT_TEST(test_deleted_when_next_block_is_ready);
@@ -43,6 +44,7 @@ public:
   void test_reads_more_than_requested();
   void test_clear_while_reading();
   void test_deleted_before_read_is_received();
+  void test_result_of_dropped_read();
   void test_threads_stopped_when_next_block_is_ready();
   void test_cleared_at_any_time();
   void test_deleted_when_next_block_is_ready();

@@ -23,7 +23,6 @@ ChunkReadTask::run_task() {
       range.populate_read_blocking();
   }
 
-  m_is_finished = true;
   m_slot_finished();
 }
 

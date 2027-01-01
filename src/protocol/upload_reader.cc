@@ -41,7 +41,7 @@ UploadReader::Read::is_submitted() const {
 
 bool
 UploadReader::Read::is_finished() const {
-  return task == nullptr || task->is_finished();
+  return task == nullptr;
 }
 
 UploadReader::UploadReader()
@@ -76,11 +76,11 @@ UploadReader::is_next_block_ready(const request_queue_type& requested_blocks) {
     repeat_read_if_dropped(*read, next_block);
 
   if (read == nullptr || read->is_finished()) {
-    m_task_waited_for = nullptr;
+    m_read_id_waited_for = 0;
     return true;
   }
 
-  m_task_waited_for = read->task;
+  m_read_id_waited_for = read->id;
   return false;
 }
 
@@ -90,9 +90,9 @@ UploadReader::clear() {
     release_read(read);
 
   m_reads.clear();
-  m_last_added       = Piece();
-  m_requested_length = 0;
-  m_task_waited_for  = nullptr;
+  m_last_added         = Piece();
+  m_requested_length   = 0;
+  m_read_id_waited_for = 0;
 }
 
 UploadReader::Read*
@@ -191,6 +191,7 @@ UploadReader::submit_read(Read& read) {
 
   read.time_submitted = this_thread::cached_time();
   read.task           = nullptr;
+  read.id             = ++m_last_read_id;
 
   if (chunk->is_incore(read.first, read.last - read.first))
     return;
@@ -198,10 +199,10 @@ UploadReader::submit_read(Read& read) {
   read.last = std::max(read.last, std::min(read.first + m_min_read_length, chunk->chunk_size()));
 
   // Called in the thread that has read it, where only the main thread's callback queue may be used.
-  auto slot_finished = [this, lifetime_keeper = std::weak_ptr<void>(m_lifetime_keeper)]() {
-      main_thread::callback([this, lifetime_keeper]() {
+  auto slot_finished = [this, read_id = read.id, lifetime_keeper = std::weak_ptr<void>(m_lifetime_keeper)]() {
+      main_thread::callback([this, read_id, lifetime_keeper]() {
           if (!lifetime_keeper.expired())
-            receive_read_finished();
+            receive_read_finished(read_id);
         });
     };
 
@@ -242,11 +243,18 @@ UploadReader::can_map_chunk_ahead(uint32_t chunk_index) const {
 }
 
 void
-UploadReader::receive_read_finished() {
-  if (m_task_waited_for == nullptr || !m_task_waited_for->is_finished())
+UploadReader::receive_read_finished(uint64_t read_id) {
+  auto itr = std::find_if(m_reads.begin(), m_reads.end(), [read_id](const auto& read) { return read.id == read_id; });
+
+  if (itr == m_reads.end())
     return;
 
-  m_task_waited_for = nullptr;
+  itr->task = nullptr;
+
+  if (read_id != m_read_id_waited_for)
+    return;
+
+  m_read_id_waited_for = 0;
 
   // The callback can destroy this reader.
   auto slot = m_slot_next_block_ready;
