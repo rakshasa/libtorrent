@@ -81,7 +81,7 @@ public:
   using torrent::group_entry::connection_unqueued;
 };
 
-class leech_connection : public torrent::PeerConnection<torrent::download::Download::CONNECTION_LEECH> {
+class leech_connection : public torrent::PeerConnection<torrent::download::CONNECTION_LEECH> {
 public:
   leech_connection(torrent::DownloadProtocol* download, int fd, bool pending_interest);
   ~leech_connection() override;

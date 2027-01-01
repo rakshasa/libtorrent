@@ -206,7 +206,7 @@ private:
   torrent::ThrottleList m_throttle;
 };
 
-class leech_connection : public torrent::PeerConnection<torrent::download::Download::CONNECTION_LEECH> {
+class leech_connection : public torrent::PeerConnection<torrent::download::CONNECTION_LEECH> {
 public:
   leech_connection(download_with_peer& rig, remote_peer& peer) {
     m_download   = &rig.download;

@@ -9,21 +9,21 @@ namespace torrent {
 
 PeerConnectionBase*
 createPeerConnectionDefault(bool encrypted) {
-  PeerConnectionBase* pc = new PeerConnection<download::Download::CONNECTION_LEECH>;
+  PeerConnectionBase* pc = new PeerConnection<download::CONNECTION_LEECH>;
 
   return pc;
 }
 
 PeerConnectionBase*
 createPeerConnectionSeed(bool encrypted) {
-  PeerConnectionBase* pc = new PeerConnection<download::Download::CONNECTION_SEED>;
+  PeerConnectionBase* pc = new PeerConnection<download::CONNECTION_SEED>;
 
   return pc;
 }
 
 PeerConnectionBase*
 createPeerConnectionInitialSeed(bool encrypted) {
-  PeerConnectionBase* pc = new PeerConnection<download::Download::CONNECTION_INITIAL_SEED>;
+  PeerConnectionBase* pc = new PeerConnection<download::CONNECTION_INITIAL_SEED>;
 
   return pc;
 }
