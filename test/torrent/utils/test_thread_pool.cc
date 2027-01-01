@@ -145,24 +145,29 @@ TestThreadPool::test_workers_need_no_descriptors() {
 }
 
 void
-TestThreadPool::test_owner_is_the_creator() {
-  torrent::system::ThreadPool pool("test-pool", 1);
+TestThreadPool::test_tasks_from_several_threads() {
+  torrent::system::ThreadPool pool("test-pool", 4);
 
-  bool has_thrown{};
+  std::vector<std::shared_ptr<TestTask>> tasks;
+  std::vector<std::thread>               threads;
+  std::atomic<int>                       added_count{};
 
-  auto other_thread = std::thread([&] {
-      try {
-        pool.add_task(TestTask::create());
-      } catch (const torrent::internal_error&) {
-        has_thrown = true;
-      }
-    });
+  for (int i = 0; i < 400; i++)
+    tasks.push_back(TestTask::create());
 
-  other_thread.join();
+  for (int i = 0; i < 4; i++) {
+    threads.emplace_back([&, i] {
+        for (int j = i; j < 400; j += 4)
+          added_count += pool.add_task(tasks[j]);
+      });
+  }
 
-  CPPUNIT_ASSERT(has_thrown);
-  CPPUNIT_ASSERT(pool.thread_count() == 0);
-  CPPUNIT_ASSERT(pool.add_task(TestTask::create()));
+  for (auto& thread : threads)
+    thread.join();
+
+  CPPUNIT_ASSERT(added_count == 400);
+  CPPUNIT_ASSERT(wait_for_true([&] { return std::all_of(tasks.begin(), tasks.end(), [](auto& task) { return task->run_count == 1; }); }));
+  CPPUNIT_ASSERT(pool.thread_count() <= 4);
 }
 
 void

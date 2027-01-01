@@ -31,7 +31,7 @@ private:
 // Runs tasks in the order they are added, each in one of up to max_thread_count threads. A thread is
 // only started when no other is idle.
 //
-// The thread that creates the pool owns it. Only the owner adds tasks and stops the threads.
+// Any thread can add tasks.
 class LIBTORRENT_EXPORT ThreadPool {
 public:
   using task_ptr = std::shared_ptr<PoolTask>;
@@ -39,7 +39,7 @@ public:
   ThreadPool(const char* thread_name, size_t max_thread_count);
   ~ThreadPool();
 
-  size_t              thread_count() const;
+  size_t              thread_count();
   size_t              idle_thread_count();
   size_t              waiting_task_count();
 
@@ -62,8 +62,6 @@ private:
 
   const char*              m_thread_name;
   size_t                   m_max_thread_count;
-  std::thread::id          m_owner_id;
-  std::vector<std::thread> m_threads;
 
   align_cacheline
 
@@ -73,11 +71,10 @@ private:
   // Guarded by m_mutex.
   bool                     m_is_stopped{};
   size_t                   m_idle_thread_count{};
+  std::vector<std::thread> m_threads;
 
   std::deque<std::weak_ptr<PoolTask>> m_waiting_tasks;
 };
-
-inline size_t ThreadPool::thread_count() const { return m_threads.size(); }
 
 } // namespace torrent::system
 

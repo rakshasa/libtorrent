@@ -13,12 +13,18 @@ PoolTask::~PoolTask() = default;
 
 ThreadPool::ThreadPool(const char* thread_name, size_t max_thread_count)
   : m_thread_name(thread_name),
-    m_max_thread_count(max_thread_count),
-    m_owner_id(std::this_thread::get_id()) {
+    m_max_thread_count(max_thread_count) {
 }
 
 ThreadPool::~ThreadPool() {
   stop_threads();
+}
+
+size_t
+ThreadPool::thread_count() {
+  auto guard = std::scoped_lock(m_mutex);
+
+  return m_threads.size();
 }
 
 size_t
@@ -37,9 +43,6 @@ ThreadPool::waiting_task_count() {
 
 bool
 ThreadPool::add_task(const task_ptr& task) {
-  if (std::this_thread::get_id() != m_owner_id)
-    throw internal_error("ThreadPool::add_task() called from a thread the pool does not belong to.");
-
   auto guard = std::scoped_lock(m_mutex);
 
   if (m_is_stopped)
@@ -60,18 +63,19 @@ ThreadPool::add_task(const task_ptr& task) {
 
 void
 ThreadPool::stop_threads() {
+  std::vector<std::thread> threads;
+
   {
     auto guard = std::scoped_lock(m_mutex);
 
     m_is_stopped = true;
+    threads.swap(m_threads);
   }
 
   m_cond_wakeup.notify_all();
 
-  for (auto& thread : m_threads)
+  for (auto& thread : threads)
     thread.join();
-
-  m_threads.clear();
 }
 
 void
