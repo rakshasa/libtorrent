@@ -7,6 +7,7 @@
 #include <memory>
 #include <vector>
 
+#include "torrent/download/download_state.h"
 #include "torrent/system/common.h"
 
 namespace torrent {
@@ -26,6 +27,7 @@ struct DownloadContext {
   using callback_uint_list = std::vector<callback_uint_type>;
 
   DownloadInfo*            info{};
+  DownloadState            state;
 
   callback_uint_list       do_open;
   callback_list            do_close;
@@ -35,11 +37,6 @@ struct DownloadContext {
   callback_uint_list       do_start;
   callback_uint_list       do_stop;
   callback_uint_list       do_tick;
-
-  callback_list            event_opened;
-  callback_list            event_closed;
-  callback_list            event_started;
-  callback_list            event_stopped;
 
   std::function<uint32_t(AddressList*)>   do_add_tracker_peers;
   std::function<bool()>                   do_want_tracker_peers;
@@ -83,10 +80,7 @@ DownloadContext::lifetime() const {
 inline void
 DownloadContext::release_lifetime() {
   m_lifetime.reset();
-  event_opened.clear();
-  event_closed.clear();
-  event_started.clear();
-  event_stopped.clear();
+  state.clear_events();
 }
 
 inline void

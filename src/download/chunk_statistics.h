@@ -4,6 +4,8 @@
 #include <cinttypes>
 #include <vector>
 
+#include "torrent/download/download_state.h"
+
 namespace torrent {
 
 class PeerChunks;
@@ -25,18 +27,11 @@ public:
 
   static constexpr size_type max_accounted = 255;
 
-  ChunkStatistics() = default;
+  explicit ChunkStatistics(download::DownloadState* state) : m_state(state) {}
   ~ChunkStatistics() = default;
   ChunkStatistics(const ChunkStatistics&) = delete;
   ChunkStatistics& operator=(const ChunkStatistics&) = delete;
 
-  size_type           complete() const              { return m_complete; }
-  //size_type           incomplete() const;
-
-  // Number of non-complete peers whom's bitfield is added to the
-  // statistics.
-  size_type           accounted() const             { return m_accounted; }
-  
   void                initialize(size_type s);
   void                clear();
 
@@ -68,8 +63,8 @@ public:
 
 private:
   inline bool         should_add(PeerChunks* pc) const;
-  size_type           m_complete{};
-  size_type           m_accounted{};
+
+  download::DownloadState* m_state;
 };
 
 } // namespace torrent

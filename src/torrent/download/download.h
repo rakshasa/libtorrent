@@ -9,6 +9,7 @@
 #include <string>
 
 #include <torrent/common.h>
+#include <torrent/download/download_state.h>
 #include <torrent/download/types.h>
 #include <torrent/peer/peer.h>
 #include <torrent/runtime/runtime.h>
@@ -37,15 +38,12 @@ public:
 
   std::weak_ptr<void>  lifetime() const;
 
+  DownloadState*       state();
+  const DownloadState* state() const;
+
   // Not active atm. Opens and prepares/closes the files.
   void                open(int flags = 0);
   void                close(int flags = 0);
-
-  // Callbacks run after the transition, in registration order. Removal stops dispatch.
-  void                on_open(std::function<void()> callback);
-  void                on_close(std::function<void()> callback);
-  void                on_start(std::function<void()> callback);
-  void                on_stop(std::function<void()> callback);
 
   // When 'tryQuick' is true, it will only check if the chunks can be
   // mmaped and stops if one is encountered. If it doesn't find any
@@ -110,16 +108,8 @@ public:
   // saved.
   void                sync_chunks();
 
-  uint32_t            peers_complete() const;
-  uint32_t            peers_accounted() const;
-
   uint32_t            peers_currently_unchoked() const;
   uint32_t            peers_currently_interested() const;
-
-  uint32_t            size_pex() const;
-  uint32_t            max_size_pex() const;
-
-  bool                accepting_new_peers() const;
 
   uint32_t            uploads_max() const;
   void                set_uploads_max(uint32_t v);
@@ -136,21 +126,9 @@ public:
   void                set_upload_throttle(Throttle* t);
   void                set_download_throttle(Throttle* t);
 
-  // Some temporary functions that are routed to
-  // TrackerManager... Clean this up.
-  void                send_completed();
+  using ConnectionType = download::ConnectionType;
+  using enum download::ConnectionType;
 
-  void                manual_request(bool force);
-  void                manual_cancel();
-
-  enum ConnectionType {
-    CONNECTION_LEECH,
-    CONNECTION_SEED,
-    CONNECTION_INITIAL_SEED,
-    CONNECTION_METADATA,
-  };
-
-  ConnectionType      connection_type() const;
   void                set_connection_type(ConnectionType t);
 
   heuristics_enum     upload_choke_heuristic() const;

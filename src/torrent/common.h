@@ -82,6 +82,7 @@ namespace download {
 
 class Download;
 class DownloadCore;
+class DownloadState;
 
 } // namespace download
 

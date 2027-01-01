@@ -49,7 +49,7 @@ DownloadProtocol::DownloadProtocol(download::DownloadContext* context, DownloadD
     m_tracker_list(std::make_unique<TrackerList>()),
     m_data(data),
     m_chunk_selector(std::make_unique<ChunkSelector>(data)),
-    m_chunk_statistics(std::make_unique<ChunkStatistics>()),
+    m_chunk_statistics(std::make_unique<ChunkStatistics>(&context->state)),
     m_connection_list(std::make_unique<ConnectionList>(this)) {
 
   context->info = info();
@@ -165,7 +165,7 @@ void DownloadProtocol::start(int flags, FileList& files) {
   if (info()->is_active())
     throw internal_error("Tried to start an active download");
 
-  if (m_connection_type == download::Download::CONNECTION_INITIAL_SEED) {
+  if (m_context->state.connection_type() == download::Download::CONNECTION_INITIAL_SEED) {
     if (files.is_done())
       m_initial_seeding = std::make_unique<InitialSeeding>(this);
     else
@@ -231,7 +231,7 @@ DownloadProtocol::initial_seeding_done(PeerConnectionBase* pcb) {
   // Switch to normal seeding.
   auto download = runtime::download_manager()->find_or_throw(m_info->hash());
 
-  (*download)->protocol()->m_connection_type = download::Download::CONNECTION_SEED;
+  (*download)->context()->state.m_connection_type = download::Download::CONNECTION_SEED;
   m_connection_list->slot_new_connection(&createPeerConnectionSeed);
 
   m_initial_seeding.reset();
@@ -267,7 +267,7 @@ DownloadProtocol::set_connection_type(int type) {
     throw input_error("torrent::Download::set_connection_type(...) received an unknown type.");
   }
 
-  m_connection_type = type;
+  m_context->state.m_connection_type = static_cast<download::ConnectionType>(type);
 }
 
 void

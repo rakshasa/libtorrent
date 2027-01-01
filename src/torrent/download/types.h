@@ -13,4 +13,15 @@ enum heuristics_enum {
 
 }
 
+namespace torrent::download {
+
+enum ConnectionType {
+  CONNECTION_LEECH,
+  CONNECTION_SEED,
+  CONNECTION_INITIAL_SEED,
+  CONNECTION_METADATA,
+};
+
+}
+
 #endif
