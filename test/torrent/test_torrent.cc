@@ -651,20 +651,35 @@ test_torrent::test_download_tracker_callbacks_cleanup() {
 
 void
 test_torrent::test_download_lifecycle_removal() {
-  auto download = downloads()->add_new(create_metafile("lifecycle_remove", 1), 0);
-  auto lifetime = download.lifetime();
-  auto captured = std::make_shared<int>();
+  auto download      = downloads()->add_new(create_metafile("lifecycle_remove", 1), 0);
+  auto lifetime      = download.lifetime();
+  auto captured      = std::make_shared<int>();
+  auto start_capture = std::make_shared<int>();
+  auto stop_capture  = std::make_shared<int>();
   std::weak_ptr<int> captured_lifetime = captured;
+  std::weak_ptr<int> start_lifetime    = start_capture;
+  std::weak_ptr<int> stop_lifetime     = stop_capture;
   bool called{};
+  bool released_before_cleanup{};
 
+  download.ptr()->context()->do_cleanup.emplace_back([&] {
+      released_before_cleanup = start_lifetime.expired() && stop_lifetime.expired();
+    });
   download.on_close([captured] {});
+  download.on_start([start_capture] {});
+  download.on_stop([stop_capture] {});
   captured.reset();
+  start_capture.reset();
+  stop_capture.reset();
   download.on_open([&] { downloads()->remove(download); });
   download.on_open([&] { called = true; });
   download.open();
 
   CPPUNIT_ASSERT(lifetime.expired());
   CPPUNIT_ASSERT(captured_lifetime.expired());
+  CPPUNIT_ASSERT(start_lifetime.expired());
+  CPPUNIT_ASSERT(stop_lifetime.expired());
+  CPPUNIT_ASSERT(released_before_cleanup);
   CPPUNIT_ASSERT(!called);
 
   auto closing = downloads()->add_new(create_metafile("lifecycle_close_remove", 1), 0);

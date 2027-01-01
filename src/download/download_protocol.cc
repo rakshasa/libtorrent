@@ -154,12 +154,7 @@ DownloadProtocol::close() {
 
   m_delegator.transfer_list()->clear();
 
-  m_context->do_close_files();
-
-  // Clear the chunklist last as it requires all referenced chunks to
-  // be released.
-  m_chunk_statistics->clear();
-  m_context->do_clear_chunks();
+  m_context->do_close_storage();
   m_chunk_selector->cleanup();
 }
 
@@ -179,9 +174,6 @@ void DownloadProtocol::start(int flags, FileList& files) {
 
   m_context->do_start_storage(flags);
 
-  info()->set_flags(DownloadInfo::flag_active);
-  m_context->do_set_chunks_active(true);
-
   if (!info()->is_meta_download() && !files.is_done())
     m_stall_watch = std::make_unique<StallWatch>();
 
@@ -200,8 +192,7 @@ DownloadProtocol::stop() {
 
   // Set this early so functions like receive_connect_peers() knows
   // not to eat available peers.
-  info()->unset_flags(DownloadInfo::flag_active);
-  m_context->do_set_chunks_active(false);
+  m_context->do_stop_storage();
 
   m_context->do_stop_handshakes(this);
   connection_list()->erase_remaining(connection_list()->begin(), ConnectionList::disconnect_available);

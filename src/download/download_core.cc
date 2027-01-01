@@ -10,6 +10,7 @@
 #include "data/hash_queue.h"
 #include "data/hash_checker.h"
 #include "download/chunk_selector.h"
+#include "download/chunk_statistics.h"
 #include "protocol/handshake_manager.h"
 #include "protocol/peer_connection_base.h"
 #include "torrent/data/file.h"
@@ -38,11 +39,20 @@ DownloadCore::DownloadCore()
       // Reopen without hashing advice and create queued zero-length files.
       m_file_list.close_all_files();
       m_file_list.open(false, flags & ~FileList::open_no_create);
+
+      info()->set_flags(DownloadInfo::flag_active);
+      m_chunk_list.set_flags(ChunkList::flag_active);
     };
-  m_context.do_close_files       = [this] { m_file_list.close(); };
-  m_context.do_clear_chunks      = [this] { m_chunk_list.clear(); };
-  m_context.do_set_chunks_active = [this](bool active) { m_chunk_list.change_flags(ChunkList::flag_active, active); };
-  m_context.do_release_chunk     = [this](ChunkHandle* handle) { m_chunk_list.release(handle, ChunkList::release_default); };
+  m_context.do_stop_storage = [this] {
+      info()->unset_flags(DownloadInfo::flag_active);
+      m_chunk_list.unset_flags(ChunkList::flag_active);
+    };
+  m_context.do_close_storage = [this] {
+      m_file_list.close();
+      m_protocol->chunk_statistics()->clear();
+      m_chunk_list.clear();
+    };
+  m_context.do_release_chunk = [this](ChunkHandle* handle) { m_chunk_list.release(handle, ChunkList::release_default); };
 
   m_context.get_chunk = [this](uint32_t index, bool writable) {
       if (writable)

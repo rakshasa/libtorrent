@@ -51,9 +51,8 @@ struct DownloadContext {
 
   std::function<void(uint32_t)>     do_open_storage;
   std::function<void(uint32_t)>     do_start_storage;
-  std::function<void()>             do_close_files;
-  std::function<void()>             do_clear_chunks;
-  std::function<void(bool)>         do_set_chunks_active;
+  std::function<void()>             do_stop_storage;
+  std::function<void()>             do_close_storage;
   std::function<void(ChunkHandle*)> do_release_chunk;
 
   std::function<ChunkHandle(uint32_t, bool)> get_chunk;
@@ -86,6 +85,8 @@ DownloadContext::release_lifetime() {
   m_lifetime.reset();
   event_opened.clear();
   event_closed.clear();
+  event_started.clear();
+  event_stopped.clear();
 }
 
 inline void
