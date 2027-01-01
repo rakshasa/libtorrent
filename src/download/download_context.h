@@ -43,16 +43,24 @@ struct DownloadContext {
 
   std::function<uint32_t(AddressList*)>   do_add_tracker_peers;
   std::function<bool()>                   do_want_tracker_peers;
-  std::function<void(const ChunkHandle&)> do_hash_check_add;
+  std::function<void(uint32_t)>           do_hash_check_add;
   std::function<bool(const Piece&)>       do_is_valid_piece;
 
   std::function<void(const sockaddr*, DownloadProtocol*)> do_start_handshake;
   std::function<void(DownloadProtocol*)>                  do_stop_handshakes;
 
-  std::function<uint32_t(uint32_t)> get_chunk_index_size;
-  std::function<uint32_t()>         get_chunk_size;
-  std::function<uint64_t()>         get_completed_bytes;
-  std::function<uint64_t()>         get_size_bytes;
+  std::function<void(uint32_t)>     do_open_storage;
+  std::function<void(uint32_t)>     do_start_storage;
+  std::function<void()>             do_close_files;
+  std::function<void()>             do_clear_chunks;
+  std::function<void(bool)>         do_set_chunks_active;
+  std::function<void(ChunkHandle*)> do_release_chunk;
+
+  std::function<ChunkHandle(uint32_t, bool)> get_chunk;
+  std::function<uint32_t(uint32_t)>          get_chunk_index_size;
+  std::function<uint32_t()>                  get_chunk_size;
+  std::function<uint64_t()>                  get_completed_bytes;
+  std::function<uint64_t()>                  get_size_bytes;
 
   std::function<void(size_t)>       set_metadata_size;
 

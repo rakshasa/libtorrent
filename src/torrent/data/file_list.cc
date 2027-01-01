@@ -72,6 +72,39 @@ FileList::register_events(download::DownloadContext* context) {
   context->do_start.emplace_back([this](uint32_t) { m_data.verify_wanted_chunks("Download::start(...)"); });
 }
 
+void
+FileList::update_priorities() {
+  m_data.mutable_high_priority()->clear();
+  m_data.mutable_normal_priority()->clear();
+
+  for (auto& file : *this) {
+    switch (file->priority()) {
+    case PRIORITY_NORMAL:
+    {
+      File::range_type range = file->range();
+
+      if (file->has_flags(File::flag_prioritize_first) && range.first != range.second) {
+        m_data.mutable_high_priority()->insert(range.first, range.first + 1);
+        range.first++;
+      }
+
+      if (file->has_flags(File::flag_prioritize_last) && range.first != range.second) {
+        m_data.mutable_high_priority()->insert(range.second - 1, range.second);
+        range.second--;
+      }
+
+      m_data.mutable_normal_priority()->insert(range);
+      break;
+    }
+    case PRIORITY_HIGH:
+      m_data.mutable_high_priority()->insert(file->range().first, file->range().second);
+      break;
+    default:
+      break;
+    }
+  }
+}
+
 FileList::~FileList() {
   // Can we skip close()?
   close();

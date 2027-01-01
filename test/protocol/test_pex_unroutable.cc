@@ -6,7 +6,6 @@
 #include <cstring>
 #include <memory>
 
-#include "data/chunk_list.h"
 #include "download/download_context.h"
 #include "download/download_protocol.h"
 #include "protocol/extensions.h"
@@ -37,8 +36,7 @@ void
 TestPexUnroutable::test_ut_pex_skips_unroutable_added6() {
   torrent::download::DownloadContext context;
   torrent::DownloadData data;
-  torrent::ChunkList chunks;
-  auto download = std::make_unique<torrent::DownloadProtocol>(&context, &data, &chunks);
+  auto download = std::make_unique<torrent::DownloadProtocol>(&context, &data);
 
   auto* extensions = new torrent::ProtocolExtension;
   extensions->set_info(nullptr, download.get());

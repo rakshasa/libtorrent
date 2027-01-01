@@ -8,7 +8,6 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-#include "data/chunk_list.h"
 #include "download/download_context.h"
 #include "download/download_protocol.h"
 #include "net/throttle_list.h"
@@ -34,7 +33,7 @@ struct file_list_access : public torrent::FileList {
 
 // A download with every third chunk, and a connection with small buffers to its one peer.
 struct download_with_peer {
-  download_with_peer() : download(&context, files.mutable_data(), &chunks) {
+  download_with_peer() : download(&context, files.mutable_data()) {
     (files.*&file_list_access::initialize)(uint64_t{chunk_count} << 14, 1 << 14);
 
     auto* completed = const_cast<torrent::Bitfield*>(download.bitfield());
@@ -90,7 +89,6 @@ struct download_with_peer {
 
   torrent::download::DownloadContext context;
   file_list_access                   files;
-  torrent::ChunkList                 chunks;
   torrent::DownloadProtocol          download;
   int                                local;
   int                                remote;

@@ -7,7 +7,6 @@
 #include <cstring>
 
 #include "manager.h"
-#include "data/chunk_list.h"
 #include "data/chunk_manager.h"
 #include "data/hash_queue.h"
 #include "data/hash_checker.h"
@@ -46,12 +45,11 @@
 
 namespace torrent {
 
-DownloadProtocol::DownloadProtocol(download::DownloadContext* context, DownloadData* data, ChunkList* chunks)
+DownloadProtocol::DownloadProtocol(download::DownloadContext* context, DownloadData* data)
   : m_context(context),
     m_info(std::make_unique<DownloadInfo>()),
     m_tracker_list(std::make_unique<TrackerList>()),
     m_data(data),
-    m_chunk_list(chunks),
     m_chunk_selector(std::make_unique<ChunkSelector>(data)),
     m_chunk_statistics(std::make_unique<ChunkStatistics>()),
     m_connection_list(std::make_unique<ConnectionList>(this)) {
@@ -107,14 +105,13 @@ DownloadProtocol::DownloadProtocol(download::DownloadContext* context, DownloadD
 
   m_info->set_load_date(ext::cast_seconds(ext::time_since_epoch()).count());
 
-  m_chunk_list->slot_storage_error()   = [this](const auto& str) { receive_storage_error(str); };
   m_delegator.slot_chunk_find()        = [this](auto pc)         { return m_chunk_selector->find(pc); };
   m_delegator.slot_chunk_find_wanted() = [this](uint32_t index)  { return m_chunk_selector->find_wanted(index); };
   m_delegator.slot_memory_short()      = []                      { return manager->chunk_manager()->is_memory_short(); };
 
   m_delegator.transfer_list()->slot_canceled()  = [this](auto i) { m_chunk_selector->not_using_index(i); };
   m_delegator.transfer_list()->slot_queued()    = [this](auto i) { m_chunk_selector->using_index(i); };
-  m_delegator.transfer_list()->slot_completed() = [this](auto i) { receive_chunk_done(i); };
+  m_delegator.transfer_list()->slot_completed() = [this](auto i) { m_context->do_hash_check_add(i); };
   m_delegator.transfer_list()->slot_corrupt()   = [this](auto i) { receive_corrupt_chunk(i); };
 }
 
@@ -126,7 +123,7 @@ void
 DownloadProtocol::register_events(FileList& files) {
   m_context->do_start.emplace_back([this, &files](uint32_t flags) { start(flags, files); });
   m_context->do_stop.emplace_back([this](uint32_t) { stop(); });
-  m_context->do_close.emplace_back([this, &files] { close(files); });
+  m_context->do_close.emplace_back([this] { close(); });
   m_context->do_close_final.emplace_back([this] {
       main_thread::cancel_callbacks({m_callback_download_done, m_callback_partial_state, m_callback_disconnect_peers});
     });
@@ -137,17 +134,14 @@ DownloadProtocol::open(int flags, FileList& files) {
   if (info()->is_open())
     throw internal_error("Tried to open a download that is already open");
 
-  // TODO: Move file_list open calls to DownloadProtocol.
-  files.open(true, (flags & FileList::open_no_create));
-
-  m_chunk_list->resize(files.size_chunks());
+  m_context->do_open_storage(flags);
   m_chunk_statistics->initialize(files.size_chunks());
 
   info()->set_flags(DownloadInfo::flag_open);
 }
 
 void
-DownloadProtocol::close(FileList& files) {
+DownloadProtocol::close() {
   if (info()->is_active())
     throw internal_error("Tried to close an active download");
 
@@ -162,12 +156,12 @@ DownloadProtocol::close(FileList& files) {
 
   m_delegator.transfer_list()->clear();
 
-  files.close();
+  m_context->do_close_files();
 
   // Clear the chunklist last as it requires all referenced chunks to
   // be released.
   m_chunk_statistics->clear();
-  m_chunk_list->clear();
+  m_context->do_clear_chunks();
   m_chunk_selector->cleanup();
 }
 
@@ -185,19 +179,10 @@ void DownloadProtocol::start(int flags, FileList& files) {
       set_connection_type(download::Download::CONNECTION_SEED);
   }
 
-  // Close and clear open files to ensure hashing file/mmap advise is cleared.
-  //
-  // We should not need to clear chunks after hash checking the whole torrent as those chunk handle
-  // references go to zero.
-  files.close_all_files();
-
-  // If the FileList::open_no_create flag was not set, our new
-  // behavior is to create all zero-length files with
-  // flag_queued_create set.
-  files.open(false, (flags & ~FileList::open_no_create));
+  m_context->do_start_storage(flags);
 
   info()->set_flags(DownloadInfo::flag_active);
-  chunk_list()->set_flags(ChunkList::flag_active);
+  m_context->do_set_chunks_active(true);
 
   if (!info()->is_meta_download() && !files.is_done())
     m_stall_watch = std::make_unique<StallWatch>();
@@ -218,7 +203,7 @@ DownloadProtocol::stop() {
   // Set this early so functions like receive_connect_peers() knows
   // not to eat available peers.
   info()->unset_flags(DownloadInfo::flag_active);
-  chunk_list()->unset_flags(ChunkList::flag_active);
+  m_context->do_set_chunks_active(false);
 
   m_context->do_stop_handshakes(this);
   connection_list()->erase_remaining(connection_list()->begin(), ConnectionList::disconnect_available);
@@ -368,35 +353,7 @@ DownloadProtocol::receive_update_priorities(FileList& files) {
   LT_LOG_DEBUG("update priorities : chunks_selected:%" PRIu32 " wanted_chunks:%" PRIu32,
                chunk_selector()->size(), m_data->wanted_chunks());
 
-  m_data->mutable_high_priority()->clear();
-  m_data->mutable_normal_priority()->clear();
-
-  for (auto& file : files) {
-    switch (file->priority()) {
-    case PRIORITY_NORMAL:
-    {
-      File::range_type range = file->range();
-
-      if (file->has_flags(File::flag_prioritize_first) && range.first != range.second) {
-        m_data->mutable_high_priority()->insert(range.first, range.first + 1);
-        range.first++;
-      }
-
-      if (file->has_flags(File::flag_prioritize_last) && range.first != range.second) {
-        m_data->mutable_high_priority()->insert(range.second - 1, range.second);
-        range.second--;
-      }
-
-      m_data->mutable_normal_priority()->insert(range);
-      break;
-    }
-    case PRIORITY_HIGH:
-      m_data->mutable_high_priority()->insert(file->range().first, file->range().second);
-      break;
-    default:
-      break;
-    }
-  }
+  files.update_priorities();
 
   bool was_partial = m_data->wanted_chunks() != 0;
 
@@ -427,17 +384,6 @@ DownloadProtocol::receive_storage_error(const std::string& str) {
   download::DownloadContext::dispatch(m_context->do_storage_error);
 
   LT_LOG_STORAGE_ERRORS("%s", str.c_str());
-}
-
-void
-DownloadProtocol::receive_chunk_done(unsigned int index) {
-  // TODO: Should we unmap the chunk here if we want sequential access?
-  ChunkHandle handle = m_chunk_list->get(index, ChunkList::get_hashing);
-
-  if (!handle.is_valid())
-    throw storage_error("DownloadState::chunk_done(...) called with an index we couldn't retrieve from storage");
-
-  m_context->do_hash_check_add(handle);
 }
 
 void

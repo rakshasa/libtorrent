@@ -38,13 +38,13 @@ class DownloadProtocol {
 public:
   using have_queue_type = std::deque<std::pair<std::chrono::microseconds, uint32_t>>;
 
-  DownloadProtocol(download::DownloadContext* context, DownloadData* data, ChunkList* chunks);
+  DownloadProtocol(download::DownloadContext* context, DownloadData* data);
   ~DownloadProtocol();
 
   void                register_events(FileList& files);
 
   void                open(int flags, FileList& files);
-  void                close(FileList& files);
+  void                close();
 
   void                start(int flags, FileList& files);
   void                stop();
@@ -58,8 +58,6 @@ public:
   auto*               context();
   auto*               info();
 
-  // Only retrieve writable chunks when the download is active.
-  auto*               chunk_list();
   auto*               chunk_selector();
   auto*               chunk_statistics();
 
@@ -113,7 +111,6 @@ public:
   void                update_idle_peers();
   void                stop_stall_watch();
 
-  void                receive_chunk_done(unsigned int index);
   void                receive_initial_hash(data::HashChecker* hash_checker, HashQueue* hash_queue, FileList& files);
   void                receive_chunk_hash_done(const ChunkHandle& handle, bool matches, FileList& files);
   void                receive_chunk_hash_succeeded(const ChunkHandle& handle, FileList& files);
@@ -142,7 +139,6 @@ private:
   group_entry         m_down_group_entry;
 
   DownloadData*                    m_data;
-  ChunkList*                       m_chunk_list;
   std::unique_ptr<ChunkSelector>   m_chunk_selector;
   std::unique_ptr<ChunkStatistics> m_chunk_statistics;
 
@@ -174,7 +170,6 @@ inline auto* DownloadProtocol::tracker_list()       { return m_tracker_list.get(
 inline auto* DownloadProtocol::context() { return m_context; }
 inline auto* DownloadProtocol::info()    { return m_info.get(); }
 
-inline auto* DownloadProtocol::chunk_list()       { return m_chunk_list; }
 inline auto* DownloadProtocol::chunk_selector()   { return m_chunk_selector.get(); }
 inline auto* DownloadProtocol::chunk_statistics() { return m_chunk_statistics.get(); }
 inline auto* DownloadProtocol::delegator()        { return &m_delegator; }
