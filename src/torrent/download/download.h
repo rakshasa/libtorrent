@@ -126,9 +126,6 @@ public:
   void                set_upload_throttle(Throttle* t);
   void                set_download_throttle(Throttle* t);
 
-  using ConnectionType = download::ConnectionType;
-  using enum download::ConnectionType;
-
   void                set_connection_type(ConnectionType t);
 
   heuristics_enum     upload_choke_heuristic() const;

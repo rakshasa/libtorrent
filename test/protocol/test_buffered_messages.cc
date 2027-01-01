@@ -13,12 +13,11 @@ CPPUNIT_TEST_SUITE_REGISTRATION(test_buffered_messages);
 
 namespace {
 
-using torrent::download::Download;
 using torrent::ProtocolBase;
 
 // A seed's connection on one end of a socket pair. Nothing is ever sent
 // from the other end, so every read gives 0 bytes.
-class seed_connection : public torrent::PeerConnection<Download::CONNECTION_SEED> {
+class seed_connection : public torrent::PeerConnection<torrent::download::CONNECTION_SEED> {
 public:
   explicit seed_connection(int fd) {
     set_file_descriptor(fd);

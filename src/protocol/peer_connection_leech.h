@@ -8,18 +8,18 @@
 namespace torrent {
 
 // Type-specific data.
-template<download::Download::ConnectionType type> struct PeerConnectionData;
+template<download::ConnectionType type> struct PeerConnectionData;
 
-template<> struct PeerConnectionData<download::Download::CONNECTION_LEECH> { };
+template<> struct PeerConnectionData<download::CONNECTION_LEECH> { };
 
-template<> struct PeerConnectionData<download::Download::CONNECTION_SEED> { };
+template<> struct PeerConnectionData<download::CONNECTION_SEED> { };
 
-template<> struct PeerConnectionData<download::Download::CONNECTION_INITIAL_SEED> {
+template<> struct PeerConnectionData<download::CONNECTION_INITIAL_SEED> {
   uint32_t lastIndex{~uint32_t{}};
   uint32_t bytesLeft;
 };
 
-template<download::Download::ConnectionType type>
+template<download::ConnectionType type>
 class PeerConnection : public PeerConnectionBase {
 public:
   PeerConnection() = default;

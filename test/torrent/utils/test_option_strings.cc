@@ -17,10 +17,10 @@ CPPUNIT_TEST_SUITE_NAMED_REGISTRATION(test_option_strings, "torrent/utils");
 
 void
 test_option_strings::test_entries() {
-  TEST_ENTRY(OPTION_CONNECTION_TYPE, "leech", torrent::download::Download::CONNECTION_LEECH);
-  TEST_ENTRY(OPTION_CONNECTION_TYPE, "seed", torrent::download::Download::CONNECTION_SEED);
-  TEST_ENTRY(OPTION_CONNECTION_TYPE, "initial_seed", torrent::download::Download::CONNECTION_INITIAL_SEED);
-  TEST_ENTRY(OPTION_CONNECTION_TYPE, "metadata", torrent::download::Download::CONNECTION_METADATA);
+  TEST_ENTRY(OPTION_CONNECTION_TYPE, "leech", torrent::download::CONNECTION_LEECH);
+  TEST_ENTRY(OPTION_CONNECTION_TYPE, "seed", torrent::download::CONNECTION_SEED);
+  TEST_ENTRY(OPTION_CONNECTION_TYPE, "initial_seed", torrent::download::CONNECTION_INITIAL_SEED);
+  TEST_ENTRY(OPTION_CONNECTION_TYPE, "metadata", torrent::download::CONNECTION_METADATA);
 
   TEST_ENTRY(OPTION_ENCRYPTION_STREAM, "stream_deny",    torrent::ENCRYPTION_MODE_DENY);
   TEST_ENTRY(OPTION_ENCRYPTION_STREAM, "stream_allow",   torrent::ENCRYPTION_MODE_ALLOW);

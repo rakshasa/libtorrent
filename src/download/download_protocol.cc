@@ -165,11 +165,11 @@ void DownloadProtocol::start(int flags, FileList& files) {
   if (info()->is_active())
     throw internal_error("Tried to start an active download");
 
-  if (m_context->state.connection_type() == download::Download::CONNECTION_INITIAL_SEED) {
+  if (m_context->state.connection_type() == download::CONNECTION_INITIAL_SEED) {
     if (files.is_done())
       m_initial_seeding = std::make_unique<InitialSeeding>(this);
     else
-      set_connection_type(download::Download::CONNECTION_SEED);
+      set_connection_type(download::CONNECTION_SEED);
   }
 
   m_context->do_start_storage(flags);
@@ -231,7 +231,7 @@ DownloadProtocol::initial_seeding_done(PeerConnectionBase* pcb) {
   // Switch to normal seeding.
   auto download = runtime::download_manager()->find_or_throw(m_info->hash());
 
-  (*download)->context()->state.m_connection_type = download::Download::CONNECTION_SEED;
+  (*download)->context()->state.m_connection_type = download::CONNECTION_SEED;
   m_connection_list->slot_new_connection(&createPeerConnectionSeed);
 
   m_initial_seeding.reset();
@@ -248,15 +248,15 @@ DownloadProtocol::set_connection_type(int type) {
   }
 
   switch (type) {
-  case download::Download::CONNECTION_LEECH:
+  case download::CONNECTION_LEECH:
     connection_list()->slot_new_connection(&createPeerConnectionDefault);
     break;
 
-  case download::Download::CONNECTION_SEED:
+  case download::CONNECTION_SEED:
     connection_list()->slot_new_connection(&createPeerConnectionSeed);
     break;
 
-  case download::Download::CONNECTION_INITIAL_SEED:
+  case download::CONNECTION_INITIAL_SEED:
     if (info()->is_active() && initial_seeding() == nullptr)
       throw input_error("Can't switch to initial seeding: download is active.");
 

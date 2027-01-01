@@ -26,10 +26,10 @@ struct option_pair {
 };
 
 constexpr option_pair option_list_connection_type[] = {
-  { "leech",        download::Download::CONNECTION_LEECH },
-  { "seed",         download::Download::CONNECTION_SEED },
-  { "initial_seed", download::Download::CONNECTION_INITIAL_SEED },
-  { "metadata",     download::Download::CONNECTION_METADATA },
+  { "leech",        download::CONNECTION_LEECH },
+  { "seed",         download::CONNECTION_SEED },
+  { "initial_seed", download::CONNECTION_INITIAL_SEED },
+  { "metadata",     download::CONNECTION_METADATA },
   { NULL, 0 }
 };
 
