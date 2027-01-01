@@ -13,6 +13,7 @@
 #include "torrent/object_static_map.h"
 #include "torrent/utils/functional.h"
 #include "utils/sha1.h"
+#include "utils/sha256.h"
 
 namespace torrent {
 
@@ -371,6 +372,18 @@ object_sha1(const Object* object) {
   return std::string(buffer, 20);
 }
 
+std::string
+object_sha256(const Object* object) {
+  Sha256 sha;
+  char buffer[1024];
+
+  sha.init();
+  object_write_bencode_c(&object_write_to_sha256, &sha, object_buffer_t(buffer, buffer + 1024), object);
+
+  auto digest = sha.final();
+  return std::string(digest.data(), digest.size());
+}
+
 std::istream&
 operator >> (std::istream& input, Object& object) {
   std::locale locale = input.imbue(std::locale::classic());
@@ -591,6 +604,13 @@ object_write_to_buffer([[maybe_unused]] void* data, object_buffer_t buffer) {
 object_buffer_t
 object_write_to_sha1(void* data, object_buffer_t buffer) {
   static_cast<Sha1*>(data)->update(buffer.first, std::distance(buffer.first, buffer.second));
+
+  return buffer;
+}
+
+object_buffer_t
+object_write_to_sha256(void* data, object_buffer_t buffer) {
+  static_cast<Sha256*>(data)->update(buffer.first, std::distance(buffer.first, buffer.second));
 
   return buffer;
 }

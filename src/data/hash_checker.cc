@@ -5,6 +5,7 @@
 #include "data/chunk_list.h"
 #include "data/hash_queue.h"
 #include "download/download_context.h"
+#include "download/piece_layers.h"
 #include "torrent/exceptions.h"
 #include "torrent/data/download_data.h"
 #include "torrent/system/types.h"
@@ -19,10 +20,11 @@
 
 namespace torrent::data {
 
-HashChecker::HashChecker(ChunkList* c, HashQueue* hash_queue, const std::string& hashes, download::DownloadContext* context) :
+HashChecker::HashChecker(ChunkList* c, HashQueue* hash_queue, const std::string& hashes, const download::PieceLayers* piece_layers, download::DownloadContext* context) :
     m_chunk_list(c),
     m_hash_queue(hash_queue),
-    m_hashes(hashes) {
+    m_hashes(hashes),
+    m_piece_layers(piece_layers) {
   m_delay_retry.slot() = [this] { queue(false); };
   context->do_hash_check_add = [this](uint32_t index) {
       ChunkHandle handle = m_chunk_list->get(index, ChunkList::get_hashing);
@@ -132,10 +134,16 @@ void
 HashChecker::check_chunk(ChunkHandle handle, bool hashing) {
   auto flags = ChunkList::get_blocking | (hashing ? ChunkList::get_hashing : ChunkList::get_not_hashing);
 
-  ChunkHandle new_handle = m_chunk_list->get(handle.index(), flags);
+  uint32_t    index      = handle.index();
+  ChunkHandle new_handle = m_chunk_list->get(index, flags);
   m_chunk_list->release(&handle, ChunkList::release_default);
 
-  m_hash_queue->push_back(new_handle, m_chunk_list->data(), [this](auto h, auto hash) { receive_hash_done(h, hash); });
+  ChunkHasher hasher;
+
+  if (m_piece_layers != nullptr)
+    hasher = MerkleHash(m_piece_layers->chunk_height(index));
+
+  m_hash_queue->push_back(new_handle, m_chunk_list->data(), [this](auto h, auto hash) { receive_hash_done(h, hash); }, std::move(hasher));
 }
 
 void
@@ -143,13 +151,16 @@ HashChecker::receive_hash_done(ChunkHandle handle, hash_view hash) {
   if (!handle.is_valid())
     throw internal_error("HashChecker::receive_hash_done() called on an invalid chunk.");
 
-  const sha1_hash* expected = sha1_hash::cast_from_data_no_check(m_hashes.data() + sha1_hash::size_data * handle.index());
+  auto expected = hash_view::from_data_no_check(m_hashes.data() + sha1_hash::size_data * handle.index(), sha1_hash::size_data);
+
+  if (m_piece_layers != nullptr)
+    expected = hash_view::from_data_no_check(m_piece_layers->chunk_hash(handle.index()), sizeof(sha256_hash));
 
   if (is_checking()) {
     if (hash.empty()) {
       receive_chunk_cleared(handle.index());
     } else {
-      if (hash == *expected)
+      if (hash == expected)
         m_slot_chunk_completed(handle.index());
 
       receive_chunkdone(handle.index());
@@ -163,7 +174,7 @@ HashChecker::receive_hash_done(ChunkHandle handle, hash_view hash) {
     if (!is_checked())
       throw internal_error("HashChecker::receive_hash_done() was not expecting a hash.");
 
-    m_slot_hash_done(handle, hash == *expected);
+    m_slot_hash_done(handle, hash == expected);
   }
 
   auto* data = m_chunk_list->data();

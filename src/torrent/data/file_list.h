@@ -170,6 +170,9 @@ private:
   uint32_t            m_chunk_size{0};
   uint64_t            m_max_file_size{~uint64_t()};
 
+  // The chunks before a gap, and their size.
+  std::map<uint32_t, uint32_t> m_short_chunks;
+
   // The chunks that end in padding, and the size of the data before it.
   std::map<uint32_t, uint32_t> m_padding_chunks;
 
