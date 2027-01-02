@@ -49,16 +49,16 @@ TestExtensions::test_pex_count_released_on_destroy() {
   auto* extensions = new torrent::ProtocolExtension;
   extensions->set_info(nullptr, download.get());
 
-  CPPUNIT_ASSERT_EQUAL(uint32_t{0}, download->info()->size_pex());
+  CPPUNIT_ASSERT_EQUAL(uint32_t{0}, context.state.size_pex());
 
   extensions->set_local_enabled(torrent::ProtocolExtension::UT_PEX);
-  CPPUNIT_ASSERT_EQUAL(uint32_t{1}, download->info()->size_pex());
+  CPPUNIT_ASSERT_EQUAL(uint32_t{1}, context.state.size_pex());
 
   // Torn down without cleanup(), as on the connection-setup failure
   // paths. The PEX count on the download must still be released.
   delete extensions;
 
-  CPPUNIT_ASSERT_EQUAL(uint32_t{0}, download->info()->size_pex());
+  CPPUNIT_ASSERT_EQUAL(uint32_t{0}, context.state.size_pex());
 }
 
 void
@@ -72,12 +72,12 @@ TestExtensions::test_pex_count_not_released_twice() {
 
   extensions->set_local_enabled(torrent::ProtocolExtension::UT_PEX);
   extensions->cleanup();
-  CPPUNIT_ASSERT_EQUAL(uint32_t{0}, download->info()->size_pex());
+  CPPUNIT_ASSERT_EQUAL(uint32_t{0}, context.state.size_pex());
 
   // Destruction after a proper cleanup must not decrement again.
   delete extensions;
 
-  CPPUNIT_ASSERT_EQUAL(uint32_t{0}, download->info()->size_pex());
+  CPPUNIT_ASSERT_EQUAL(uint32_t{0}, context.state.size_pex());
 }
 
 void

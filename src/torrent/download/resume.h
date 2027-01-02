@@ -1,13 +1,8 @@
 // Various functions for loading and saving various states of a
 // download to an Object.
-//
-// These functions use only the public interface, and thus the client
-// may choose to replace these with their own resume code.
 
-// Should propably move this into a sub-directory.
-
-#ifndef LIBTORRENT_UTILS_RESUME_H
-#define LIBTORRENT_UTILS_RESUME_H
+#ifndef LIBTORRENT_DOWNLOAD_RESUME_H
+#define LIBTORRENT_DOWNLOAD_RESUME_H
 
 #include <torrent/common.h>
 
@@ -23,6 +18,11 @@ void resume_clear_progress(download::Download download, Object& object) LIBTORRE
 
 bool resume_load_bitfield(download::Download download, const Object& object) LIBTORRENT_EXPORT;
 void resume_save_bitfield(download::Download download, Object& object) LIBTORRENT_EXPORT;
+
+// Set resume data before the hash check starts or completes.
+void resume_set_bitfield(download::Download download, bool all_set) LIBTORRENT_EXPORT;
+void resume_set_bitfield(download::Download download, const uint8_t* first, const uint8_t* last) LIBTORRENT_EXPORT;
+void resume_set_chunks_done(download::Download download, uint32_t chunks_done, uint32_t chunks_wanted) LIBTORRENT_EXPORT;
 
 // Do not call 'resume_load_uncertain_pieces' directly.
 void resume_load_uncertain_pieces(download::Download download, const Object& object) LIBTORRENT_EXPORT;

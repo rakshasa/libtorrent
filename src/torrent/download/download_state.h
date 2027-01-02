@@ -1,6 +1,7 @@
 #ifndef LIBTORRENT_DOWNLOAD_STATE_H
 #define LIBTORRENT_DOWNLOAD_STATE_H
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <utility>
@@ -33,6 +34,21 @@ public:
   uint32_t            peers_complete() const;
   uint32_t            peers_accounted() const;
 
+  uint32_t            size_pex() const;
+  void                set_size_pex(uint32_t value);
+
+  uint32_t            max_size_pex() const;
+  void                set_max_size_pex(uint32_t value);
+
+  std::chrono::seconds downloading_duration() const;
+  std::chrono::seconds seeding_duration() const;
+  std::chrono::seconds active_duration() const;
+  std::chrono::seconds last_active_time() const;
+
+  void                set_downloading_duration(std::chrono::seconds value);
+  void                set_seeding_duration(std::chrono::seconds value);
+  void                set_last_active_time(std::chrono::seconds value);
+
 private:
   friend class torrent::ChunkStatistics;
   friend class torrent::DownloadProtocol;
@@ -55,6 +71,13 @@ private:
 
   uint32_t            m_peers_complete{};
   uint32_t            m_peers_accounted{};
+
+  uint32_t            m_size_pex{};
+  uint32_t            m_max_size_pex{8};
+
+  std::chrono::seconds m_downloading_duration{};
+  std::chrono::seconds m_seeding_duration{};
+  std::chrono::seconds m_last_active_time{};
 };
 
 inline void DownloadState::on_open(std::function<void()> callback)  { m_event_opened.push_back(std::move(callback)); }
@@ -66,6 +89,20 @@ inline ConnectionType DownloadState::connection_type() const { return m_connecti
 
 inline uint32_t DownloadState::peers_complete() const  { return m_peers_complete; }
 inline uint32_t DownloadState::peers_accounted() const { return m_peers_accounted; }
+
+inline uint32_t DownloadState::size_pex() const                 { return m_size_pex; }
+inline void     DownloadState::set_size_pex(uint32_t value)     { m_size_pex = value; }
+inline uint32_t DownloadState::max_size_pex() const             { return m_max_size_pex; }
+inline void     DownloadState::set_max_size_pex(uint32_t value) { m_max_size_pex = value; }
+
+inline std::chrono::seconds DownloadState::downloading_duration() const { return m_downloading_duration; }
+inline std::chrono::seconds DownloadState::seeding_duration() const     { return m_seeding_duration; }
+inline std::chrono::seconds DownloadState::active_duration() const      { return m_downloading_duration + m_seeding_duration; }
+inline std::chrono::seconds DownloadState::last_active_time() const     { return m_last_active_time; }
+
+inline void DownloadState::set_downloading_duration(std::chrono::seconds value) { m_downloading_duration = value; }
+inline void DownloadState::set_seeding_duration(std::chrono::seconds value)     { m_seeding_duration = value; }
+inline void DownloadState::set_last_active_time(std::chrono::seconds value)     { m_last_active_time = value; }
 
 inline void
 DownloadState::clear_events() {

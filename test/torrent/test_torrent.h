@@ -30,6 +30,7 @@ class test_torrent : public test_fixture {
   CPPUNIT_TEST(test_runtime_download_manager);
   CPPUNIT_TEST(test_download_manager_order);
   CPPUNIT_TEST(test_scope_guard);
+  CPPUNIT_TEST(test_resume_download_state);
   CPPUNIT_TEST(test_resume_extra_tracker);
   CPPUNIT_TEST(test_resume_extra_tracker_unavailable);
   CPPUNIT_TEST(test_single_file_name_utf8);
@@ -68,6 +69,7 @@ public:
   void test_runtime_download_manager();
   void test_download_manager_order();
   void test_scope_guard();
+  void test_resume_download_state();
   void test_resume_extra_tracker();
   void test_resume_extra_tracker_unavailable();
   void test_single_file_name_utf8();

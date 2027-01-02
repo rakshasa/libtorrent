@@ -18,7 +18,6 @@ class DownloadProtocol;
 
 // This will become a Download 'handle' of kinds.
 
-// TODO: Split into DownloadInfo and DownloadState.
 // TODO: Rename 'hash' to 'info_hash'.
 
 class LIBTORRENT_EXPORT DownloadInfo {
@@ -89,15 +88,6 @@ public:
   void                set_private()                                { set_flags(flag_private); unset_flags(flag_pex_enabled); }
   void                set_pex_enabled()                            { if (!is_private()) set_flags(flag_pex_enabled); }
 
-  auto                downloading_duration() const { return m_downloading_duration; }
-  auto                seeding_duration() const      { return m_seeding_duration; }
-  auto                active_duration() const      { return m_downloading_duration + m_seeding_duration; }
-  auto                last_active_time() const      { return m_last_active_time; }
-
-  void                set_downloading_duration(std::chrono::seconds value) const { m_downloading_duration = value; }
-  void                set_seeding_duration(std::chrono::seconds value) const      { m_seeding_duration = value; }
-  void                set_last_active_time(std::chrono::seconds value) const      { m_last_active_time = value; }
-
   const Rate*         up_rate() const                              { return &m_up_rate; }
   const Rate*         down_rate() const                            { return &m_down_rate; }
   const Rate*         skip_rate() const                            { return &m_skip_rate; }
@@ -117,13 +107,7 @@ public:
   size_t              metadata_size() const                        { return m_metadata_size; }
   void                set_metadata_size(size_t size)               { m_metadata_size = size; }
 
-  uint32_t            size_pex() const                             { return m_size_pex; }
-  void                set_size_pex(uint32_t b)                     { m_size_pex = b; }
-
   uint32_t            size_handshakes() const;
-
-  uint32_t            max_size_pex() const                         { return m_max_size_pex; }
-  void                set_max_size_pex(uint32_t b)                 { m_max_size_pex = b; }
 
   static uint32_t     max_size_pex_list()                          { return 200; }
 
@@ -172,19 +156,13 @@ private:
 
   mutable int         m_flags{flag_accepting_new_peers | flag_accepting_seeders | flag_pex_enabled | flag_pex_active};
 
-  mutable std::chrono::seconds m_downloading_duration{};
-  mutable std::chrono::seconds m_seeding_duration{};
-  mutable std::chrono::seconds m_last_active_time{};
-
   mutable Rate        m_up_rate{60};
   mutable Rate        m_down_rate{60};
   mutable Rate        m_skip_rate{60};
 
   uint64_t            m_uploaded_baseline{};
   uint64_t            m_completed_baseline{};
-  uint32_t            m_size_pex{};
   uint32_t            m_size_handshakes{};
-  uint32_t            m_max_size_pex{8};
   size_t              m_metadata_size{};
 
   uint32_t            m_creation_date{};

@@ -2,6 +2,7 @@
 
 #include "resume.h"
 
+#include "download/download_core.h"
 #include "torrent/data/file.h"
 #include "torrent/data/file_list.h"
 #include "torrent/data/transfer_list.h"
@@ -34,20 +35,47 @@
 
 namespace torrent {
 
+namespace {
+
+constexpr int update_range_recheck = download::DownloadCore::resume_range_recheck;
+constexpr int update_range_clear   = download::DownloadCore::resume_range_clear;
+
+void
+resume_update_range(download::Download download, int flags, uint32_t first, uint32_t last) {
+  download.ptr()->update_resume_range(flags, first, last);
+}
+
+} // namespace
+
+void
+resume_set_bitfield(download::Download download, bool all_set) {
+  download.ptr()->set_resume_bitfield(all_set);
+}
+
+void
+resume_set_bitfield(download::Download download, const uint8_t* first, const uint8_t* last) {
+  download.ptr()->set_resume_bitfield(first, last);
+}
+
+void
+resume_set_chunks_done(download::Download download, uint32_t chunks_done, uint32_t chunks_wanted) {
+  download.ptr()->set_resume_chunks_done(chunks_done, chunks_wanted);
+}
+
 void
 resume_load_statistics(download::Download download, const Object& object) {
-  auto* info = download.info();
-  info->set_downloading_duration(object.get_key_value_or_zero("time_downloading") * 1s);
-  info->set_seeding_duration(object.get_key_value_or_zero("time_seeding") * 1s);
-  info->set_last_active_time(object.get_key_value_or_zero("last_active") * 1s);
+  auto* state = download.state();
+  state->set_downloading_duration(object.get_key_value_or_zero("time_downloading") * 1s);
+  state->set_seeding_duration(object.get_key_value_or_zero("time_seeding") * 1s);
+  state->set_last_active_time(object.get_key_value_or_zero("last_active") * 1s);
 }
 
 void
 resume_save_statistics(download::Download download, Object& object) {
-  auto* info = download.info();
-  object.insert_key("time_downloading", info->downloading_duration().count());
-  object.insert_key("time_seeding", info->seeding_duration().count());
-  object.insert_key("last_active", info->last_active_time().count());
+  auto* state = download.state();
+  object.insert_key("time_downloading", state->downloading_duration().count());
+  object.insert_key("time_seeding", state->seeding_duration().count());
+  object.insert_key("last_active", state->last_active_time().count());
 }
 
 void
@@ -86,7 +114,7 @@ resume_load_progress(download::Download download, const Object& object) {
       // downloading the file as if it was a new torrent.
       (*listItr)->set_flags(File::flag_create_queued | File::flag_resize_queued);
 
-      download.update_range(download::Download::update_range_recheck | download::Download::update_range_clear,
+      resume_update_range(download, update_range_recheck | update_range_clear,
                             (*listItr)->range().first, (*listItr)->range().second);
       continue;
     }
@@ -118,7 +146,7 @@ resume_load_progress(download::Download download, const Object& object) {
 
       // Ensure the bitfield range is cleared so that stray resume
       // data doesn't get counted.
-      download.update_range(download::Download::update_range_clear | (fileExists ? download::Download::update_range_recheck : 0),
+      resume_update_range(download, update_range_clear | (fileExists ? update_range_recheck : 0),
                             (*listItr)->range().first, (*listItr)->range().second);
       continue;
     }
@@ -133,7 +161,7 @@ resume_load_progress(download::Download download, const Object& object) {
       }
 
       (*listItr)->set_flags(File::flag_resize_queued);
-      download.update_range(download::Download::update_range_clear | download::Download::update_range_recheck,
+      resume_update_range(download, update_range_clear | update_range_recheck,
                             (*listItr)->range().first, (*listItr)->range().second);
       continue;
     }
@@ -158,7 +186,7 @@ resume_load_progress(download::Download download, const Object& object) {
     // TransferList::completed_list().
     if (mtimeValue == ~int64_t{2} || mtimeValue != fs.modified_time()) {
       LT_LOG_LOAD_FILE("resume data doesn't include uncertain pieces, range:clear|recheck", 0);
-      download.update_range(download::Download::update_range_clear | download::Download::update_range_recheck,
+      resume_update_range(download, update_range_clear | update_range_recheck,
                             (*listItr)->range().first, (*listItr)->range().second);
       continue;
     }
@@ -178,7 +206,7 @@ resume_save_progress(download::Download download, Object& object) {
     return;
   }
 
-  download.sync_chunks();
+  download.ptr()->chunk_list()->sync_chunks_no_cache(ChunkList::sync_all | ChunkList::sync_force);
 
   // If syncing failed, invalidate all resume data and return.
   if (!download.is_hash_checked()) {
@@ -272,17 +300,17 @@ resume_load_bitfield(download::Download download, const Object& object) {
 
     LT_LOG_LOAD("restoring partial bitfield", 0);
 
-    download.set_bitfield(reinterpret_cast<const uint8_t*>(bitfield.c_str()), (reinterpret_cast<const uint8_t*>(bitfield.c_str()) + bitfield.size()));
+    resume_set_bitfield(download, reinterpret_cast<const uint8_t*>(bitfield.c_str()), (reinterpret_cast<const uint8_t*>(bitfield.c_str()) + bitfield.size()));
 
   } else if (object.has_key_value("bitfield")) {
     Object::value_type chunksDone = object.get_key_value("bitfield");
 
     if (chunksDone == download.file_list()->bitfield()->size_bits()) {
       LT_LOG_LOAD("restoring completed bitfield", 0);
-      download.set_bitfield(true);
+      resume_set_bitfield(download, true);
     } else if (chunksDone == 0) {
       LT_LOG_LOAD("restoring empty bitfield", 0);
-      download.set_bitfield(false);
+      resume_set_bitfield(download, false);
     } else {
       LT_LOG_LOAD_INVALID("restoring empty bitfield", 0);
       return false;
@@ -332,7 +360,7 @@ resume_load_uncertain_pieces(download::Download download, const Object& object) 
 
   while (itr + sizeof(uint32_t) <= last) {
     // Fix this so it does full ranges.
-    download.update_range(download::Download::update_range_recheck | download::Download::update_range_clear,
+    resume_update_range(download, update_range_recheck | update_range_clear,
                           ntohl(*reinterpret_cast<const uint32_t*>(itr)),
                           ntohl(*reinterpret_cast<const uint32_t*>(itr)) + 1);
 

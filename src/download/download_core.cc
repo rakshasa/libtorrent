@@ -26,6 +26,72 @@
 
 namespace torrent::download {
 
+void
+DownloadCore::set_resume_bitfield(bool all_set) {
+  if (hash_checker()->is_checked() || hash_checker()->is_checking())
+    throw input_error("set_resume_bitfield: download in invalid state.");
+
+  auto* bitfield = data()->mutable_completed_bitfield();
+  bitfield->allocate();
+
+  if (all_set)
+    bitfield->set_all();
+  else
+    bitfield->unset_all();
+
+  data()->update_wanted_chunks();
+  hash_checker()->hashing_ranges().clear();
+}
+
+void
+DownloadCore::set_resume_bitfield(const uint8_t* first, const uint8_t* last) {
+  if (hash_checker()->is_checked() || hash_checker()->is_checking())
+    throw input_error("set_resume_bitfield: download in invalid state.");
+
+  if (std::distance(first, last) != static_cast<ptrdiff_t>(file_list()->bitfield()->size_bytes()))
+    throw input_error("set_resume_bitfield: invalid length.");
+
+  auto* bitfield = data()->mutable_completed_bitfield();
+  bitfield->allocate();
+  std::memcpy(bitfield->begin(), first, bitfield->size_bytes());
+  bitfield->update();
+
+  data()->update_wanted_chunks();
+  hash_checker()->hashing_ranges().clear();
+}
+
+void
+DownloadCore::set_resume_chunks_done(uint32_t chunks_done, uint32_t chunks_wanted) {
+  if (info()->is_open() || !data()->mutable_completed_bitfield()->empty())
+    throw input_error("set_resume_chunks_done: download in invalid state.");
+
+  chunks_done   = std::min<uint32_t>(chunks_done, file_list()->size_chunks());
+  chunks_wanted = std::min<uint32_t>(chunks_wanted, file_list()->size_chunks() - chunks_done);
+
+  data()->mutable_completed_bitfield()->set_size_set(chunks_done);
+  data()->set_wanted_chunks(chunks_wanted);
+}
+
+void
+DownloadCore::update_resume_range(int flags, uint32_t first, uint32_t last) {
+  if (hash_checker()->is_checked() || hash_checker()->is_checking())
+    throw input_error("update_resume_range: download is hash checked/checking.");
+
+  if (file_list()->bitfield()->empty())
+    throw input_error("update_resume_range: bitfield is empty.");
+
+  if (first > last || last > file_list()->bitfield()->size_bits())
+    throw input_error("update_resume_range: range is out of bounds.");
+
+  if (flags & resume_range_recheck)
+    hash_checker()->hashing_ranges().insert(first, last);
+
+  if (flags & (resume_range_clear | resume_range_recheck)) {
+    data()->mutable_completed_bitfield()->unset_range(first, last);
+    data()->update_wanted_chunks();
+  }
+}
+
 DownloadCore::DownloadCore()
   : m_protocol(std::make_unique<DownloadProtocol>(&m_context, data())) {
 

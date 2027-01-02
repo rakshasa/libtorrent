@@ -28,8 +28,6 @@ namespace torrent::download {
 
 class LIBTORRENT_EXPORT Download {
 public:
-  static constexpr uint32_t numwanted_diabled = ~uint32_t();
-
   Download() = default;
   explicit Download(std::shared_ptr<DownloadCore> core);
 
@@ -87,26 +85,6 @@ public:
   uint32_t            chunks_hashed() const;
 
   const uint8_t*      chunks_seen() const;
-
-  // Set the number of finished chunks for closed torrents.
-  void                set_chunks_done(uint32_t chunks_done, uint32_t chunks_wanted);
-
-  // Use the below to set the resume data and what chunk ranges need
-  // to be hash checked. If they arn't called then by default it will
-  // use an cleared bitfield and check the whole range.
-  //
-  // These must be called when is_open, !is_checked and !is_checking.
-  void                set_bitfield(bool allSet);
-  void                set_bitfield(const uint8_t* first, const uint8_t* last);
-
-  static constexpr int update_range_recheck = (1 << 0);
-  static constexpr int update_range_clear   = (1 << 1);
-
-  void                update_range(int flags, uint32_t first, uint32_t last);
-
-  // Temporary hack for syncing chunks to disk before hash resume is
-  // saved.
-  void                sync_chunks();
 
   uint32_t            peers_currently_unchoked() const;
   uint32_t            peers_currently_interested() const;

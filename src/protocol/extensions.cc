@@ -89,7 +89,7 @@ ProtocolExtension::set_local_enabled(int t) {
 
   switch (t) {
   case UT_PEX:
-    m_download->info()->set_size_pex(m_download->info()->size_pex() + 1);
+    m_download->context()->state.set_size_pex(m_download->context()->state.size_pex() + 1);
     break;
   default:
     break;
@@ -105,7 +105,7 @@ ProtocolExtension::unset_local_enabled(int t) {
 
   switch (t) {
   case UT_PEX:
-    m_download->info()->set_size_pex(m_download->info()->size_pex() - 1);
+    m_download->context()->state.set_size_pex(m_download->context()->state.size_pex() - 1);
     break;
   default:
     break;

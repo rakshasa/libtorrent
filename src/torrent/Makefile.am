@@ -33,6 +33,8 @@ libtorrent_torrent_la_SOURCES = \
 	download/download.h \
 	download/download_state.h \
 	download/group_entry.h \
+	download/resume.cc \
+	download/resume.h \
 	download/resource_manager.cc \
 	download/resource_manager.h \
 \
@@ -137,8 +139,6 @@ libtorrent_torrent_la_SOURCES = \
 	utils/option_strings.h \
 	utils/random.cc \
 	utils/random.h \
-	utils/resume.cc \
-	utils/resume.h \
 	utils/scope.h \
 	utils/string_manip.cc \
 	utils/string_manip.h \
@@ -191,6 +191,7 @@ libtorrent_torrent_download_include_HEADERS = \
 	download/download.h \
 	download/download_state.h \
 	download/group_entry.h \
+	download/resume.h \
 	download/resource_manager.h \
 	download/types.h
 
@@ -271,7 +272,6 @@ libtorrent_torrent_utils_include_HEADERS = \
 	utils/log_buffer.h \
 	utils/option_strings.h \
 	utils/random.h \
-	utils/resume.h \
 	utils/string_manip.h \
 	utils/uri_parser.h
 

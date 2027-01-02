@@ -32,6 +32,7 @@
 #include "torrent/data/file_list.h"
 #include "torrent/data/transfer_list.h"
 #include "torrent/download/download.h"
+#include "torrent/download/resume.h"
 #include "torrent/download_info.h"
 #include "torrent/exceptions.h"
 #include "torrent/object.h"
@@ -45,7 +46,6 @@
 #include "torrent/torrent.h"
 #include "torrent/tracker/tracker.h"
 #include "torrent/utils/functional.h"
-#include "torrent/utils/resume.h"
 #include "tracker/tracker_list.h"
 
 CPPUNIT_TEST_SUITE_NAMED_REGISTRATION(test_torrent, "torrent");
@@ -96,6 +96,42 @@ struct scoped_download {
 };
 
 } // namespace
+
+void
+test_torrent::test_resume_download_state() {
+  scoped_download added{downloads()->add_new(create_metafile("resume_state", 1), 0)};
+  auto& download = added.download;
+  auto* state = download.state();
+
+  state->set_downloading_duration(std::chrono::seconds{12});
+  state->set_seeding_duration(std::chrono::seconds{34});
+  state->set_last_active_time(std::chrono::seconds{56});
+
+  auto resume = torrent::Object::create_map();
+  torrent::resume_save_statistics(download, resume);
+  state->set_downloading_duration(std::chrono::seconds{});
+  state->set_seeding_duration(std::chrono::seconds{});
+  state->set_last_active_time(std::chrono::seconds{});
+  torrent::resume_load_statistics(download, resume);
+
+  CPPUNIT_ASSERT(state->downloading_duration() == std::chrono::seconds{12});
+  CPPUNIT_ASSERT(state->seeding_duration() == std::chrono::seconds{34});
+  CPPUNIT_ASSERT(state->active_duration() == std::chrono::seconds{46});
+  CPPUNIT_ASSERT(state->last_active_time() == std::chrono::seconds{56});
+
+  torrent::resume_set_chunks_done(download, 2, 1);
+  CPPUNIT_ASSERT_EQUAL(uint32_t{1}, download.data()->completed_bitfield()->size_set());
+  CPPUNIT_ASSERT_EQUAL(uint32_t{0}, download.data()->wanted_chunks());
+  download.open();
+  CPPUNIT_ASSERT_THROW(torrent::resume_set_chunks_done(download, 0, 0), torrent::input_error);
+  uint8_t bytes[] = {0x80, 0x00};
+  CPPUNIT_ASSERT_THROW(torrent::resume_set_bitfield(download, bytes, bytes + 2), torrent::input_error);
+  torrent::resume_set_bitfield(download, bytes, bytes + 1);
+  CPPUNIT_ASSERT(download.file_list()->bitfield()->is_all_set());
+  CPPUNIT_ASSERT(download.hash_check(true));
+  download.ptr()->hash_checker()->confirm_checked();
+  CPPUNIT_ASSERT_THROW(torrent::resume_set_bitfield(download, false), torrent::input_error);
+}
 
 void
 test_torrent::setUp() {
@@ -463,7 +499,7 @@ test_torrent::test_download_completed_hash_results() {
   auto* core     = download.ptr();
   download.file_list()->set_root_dir(root_dir);
   download.open();
-  download.set_bitfield(false);
+  torrent::resume_set_bitfield(download, false);
   CPPUNIT_ASSERT(download.hash_check(true));
   TestMainThread::process_main_events();
   download.start();
@@ -513,7 +549,7 @@ test_torrent::test_download_protocol_callbacks() {
   core->data()->slot_partially_restarted() = [&] { ++partially_restarted; };
   download.file_list()->set_root_dir(root_dir);
   download.open();
-  download.set_bitfield(false);
+  torrent::resume_set_bitfield(download, false);
   CPPUNIT_ASSERT(download.hash_check(true));
   TestMainThread::process_main_events();
   download.start();
@@ -624,7 +660,7 @@ test_torrent::test_download_tracker_callbacks_cleanup() {
 
   download.file_list()->set_root_dir(root_dir);
   download.open();
-  download.set_bitfield(true);
+  torrent::resume_set_bitfield(download, true);
   CPPUNIT_ASSERT(download.hash_check(true));
   download.ptr()->hash_checker()->confirm_checked();
   download.start(torrent::runtime::download_start_skip_tracker);
@@ -701,7 +737,7 @@ test_torrent::test_download_start_stop_callbacks() {
   auto* context  = download.ptr()->context();
 
   download.open();
-  download.set_bitfield(true);
+  torrent::resume_set_bitfield(download, true);
   CPPUNIT_ASSERT(download.hash_check(true));
   download.ptr()->hash_checker()->confirm_checked();
 
@@ -754,7 +790,7 @@ test_torrent::test_download_start_stop_removal() {
   auto start_lifetime = starting.download.lifetime();
 
   starting.download.open();
-  starting.download.set_bitfield(true);
+  torrent::resume_set_bitfield(starting.download, true);
   CPPUNIT_ASSERT(starting.download.hash_check(true));
   starting.download.ptr()->hash_checker()->confirm_checked();
   starting.download.ptr()->context()->do_stop.emplace_back([&](uint32_t) { ++start_stop_count; });
@@ -775,7 +811,7 @@ test_torrent::test_download_start_stop_removal() {
   auto stop_lifetime = stopping.download.lifetime();
 
   stopping.download.open();
-  stopping.download.set_bitfield(true);
+  torrent::resume_set_bitfield(stopping.download, true);
   CPPUNIT_ASSERT(stopping.download.hash_check(true));
   stopping.download.ptr()->hash_checker()->confirm_checked();
   stopping.download.start();
@@ -806,7 +842,7 @@ test_torrent::test_download_initial_seeding() {
   auto& seeded = complete.download;
   seeded.file_list()->set_root_dir(root_dir);
   seeded.open();
-  seeded.set_bitfield(true);
+  torrent::resume_set_bitfield(seeded, true);
   CPPUNIT_ASSERT(seeded.hash_check(true));
   seeded.ptr()->hash_checker()->confirm_checked();
   seeded.set_connection_type(torrent::download::CONNECTION_INITIAL_SEED);
@@ -815,13 +851,13 @@ test_torrent::test_download_initial_seeding() {
   CPPUNIT_ASSERT(seeded.ptr()->protocol()->initial_seeding() != nullptr);
   seeded.info()->mutable_up_rate()->insert(120);
   torrent::download::DownloadContext::dispatch(seeded.ptr()->context()->do_tick, 1);
-  CPPUNIT_ASSERT(seeded.info()->seeding_duration() == torrent::Manager::tick_interval);
-  CPPUNIT_ASSERT(seeded.info()->downloading_duration() == std::chrono::seconds{});
-  CPPUNIT_ASSERT(seeded.info()->last_active_time() == torrent::this_thread::cached_seconds());
+  CPPUNIT_ASSERT(seeded.state()->seeding_duration() == torrent::Manager::tick_interval);
+  CPPUNIT_ASSERT(seeded.state()->downloading_duration() == std::chrono::seconds{});
+  CPPUNIT_ASSERT(seeded.state()->last_active_time() == torrent::this_thread::cached_seconds());
   seeded.stop();
   CPPUNIT_ASSERT(seeded.ptr()->protocol()->initial_seeding() == nullptr);
   torrent::download::DownloadContext::dispatch(seeded.ptr()->context()->do_tick, 1);
-  CPPUNIT_ASSERT(seeded.info()->seeding_duration() == torrent::Manager::tick_interval);
+  CPPUNIT_ASSERT(seeded.state()->seeding_duration() == torrent::Manager::tick_interval);
   seeded.start();
   CPPUNIT_ASSERT(seeded.ptr()->protocol()->initial_seeding() != nullptr);
   seeded.stop();
@@ -830,7 +866,7 @@ test_torrent::test_download_initial_seeding() {
   auto& missing = incomplete.download;
   missing.file_list()->set_root_dir(root_dir);
   missing.open();
-  missing.set_bitfield(false);
+  torrent::resume_set_bitfield(missing, false);
   CPPUNIT_ASSERT(missing.hash_check(true));
   missing.ptr()->hash_checker()->confirm_checked();
   missing.set_connection_type(torrent::download::CONNECTION_INITIAL_SEED);
@@ -838,9 +874,9 @@ test_torrent::test_download_initial_seeding() {
   CPPUNIT_ASSERT(missing.state()->connection_type() == torrent::download::CONNECTION_SEED);
   CPPUNIT_ASSERT(missing.ptr()->protocol()->initial_seeding() == nullptr);
   torrent::download::DownloadContext::dispatch(missing.ptr()->context()->do_tick, 1);
-  CPPUNIT_ASSERT(missing.info()->downloading_duration() == torrent::Manager::tick_interval);
-  CPPUNIT_ASSERT(missing.info()->seeding_duration() == std::chrono::seconds{});
-  CPPUNIT_ASSERT(missing.info()->last_active_time() == std::chrono::seconds{});
+  CPPUNIT_ASSERT(missing.state()->downloading_duration() == torrent::Manager::tick_interval);
+  CPPUNIT_ASSERT(missing.state()->seeding_duration() == std::chrono::seconds{});
+  CPPUNIT_ASSERT(missing.state()->last_active_time() == std::chrono::seconds{});
   CPPUNIT_ASSERT_THROW(missing.set_connection_type(torrent::download::CONNECTION_INITIAL_SEED), torrent::input_error);
 }
 
@@ -858,7 +894,7 @@ test_torrent::test_download_start_wanted_chunks() {
   auto& download = added.download;
   download.file_list()->set_root_dir(root_dir);
   download.open();
-  download.set_bitfield(true);
+  torrent::resume_set_bitfield(download, true);
   CPPUNIT_ASSERT(download.hash_check(true));
   download.ptr()->hash_checker()->confirm_checked();
   download.set_connection_type(torrent::download::CONNECTION_INITIAL_SEED);

@@ -69,12 +69,12 @@ DownloadProtocol::DownloadProtocol(download::DownloadContext* context, DownloadD
         return;
 
       if (is_done())
-        info()->set_seeding_duration(info()->seeding_duration() + Manager::tick_interval);
+        m_context->state.set_seeding_duration(m_context->state.seeding_duration() + Manager::tick_interval);
       else
-        info()->set_downloading_duration(info()->downloading_duration() + Manager::tick_interval);
+        m_context->state.set_downloading_duration(m_context->state.downloading_duration() + Manager::tick_interval);
 
       if (info()->up_rate()->rate() != 0 || info()->down_rate()->rate() != 0)
-        info()->set_last_active_time(this_thread::cached_seconds());
+        m_context->state.set_last_active_time(this_thread::cached_seconds());
     });
 
   m_context->do_tick.emplace_back([this](uint32_t) {
@@ -114,7 +114,7 @@ DownloadProtocol::DownloadProtocol(download::DownloadContext* context, DownloadD
 }
 
 DownloadProtocol::~DownloadProtocol() {
-  assert(m_info->size_pex() == 0 && "DownloadProtocol::~DownloadProtocol(): m_info->size_pex() != 0.");
+  assert(m_context->state.size_pex() == 0 && "DownloadProtocol::~DownloadProtocol(): size_pex() != 0.");
 }
 
 void
