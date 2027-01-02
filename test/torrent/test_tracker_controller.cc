@@ -234,12 +234,12 @@ TestTrackerController::test_peer_request_scheduling() {
   CPPUNIT_ASSERT(controller.is_requesting());
 
   info.set_pex_enabled();
-  info.set_size_pex(1);
+  context.state.set_size_pex(1);
   controller.receive_new_peers(&addresses);
   m_main_thread->test_add_cached_time(11s);
   m_main_thread->test_process_events_without_cached_time();
   CPPUNIT_ASSERT(!controller.is_requesting());
-  info.set_size_pex(0);
+  context.state.set_size_pex(0);
 
   want_peers = false;
   controller.start_requesting();

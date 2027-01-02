@@ -35,6 +35,7 @@ private:
   int                 update_state();
   void                update_messages(pex_list current);
 
+  DownloadContext*    m_context;
   DownloadInfo*       m_info;
   ConnectionList*     m_connection_list;
   PeerList*           m_peer_list;

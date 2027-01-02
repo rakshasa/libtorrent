@@ -1339,7 +1339,8 @@ Handshake::write_extension_handshake() {
   }
 
   // PEX may be disabled but still active if disabled since last download tick.
-  if (info->is_pex_enabled() && info->is_pex_active() && info->size_pex() < info->max_size_pex())
+  if (info->is_pex_enabled() && info->is_pex_active() &&
+      m_download->context()->state.size_pex() < m_download->context()->state.max_size_pex())
     m_extensions->set_local_enabled(ProtocolExtension::UT_PEX);
 
   DataBuffer message = m_extensions->generate_handshake_message();

@@ -38,6 +38,14 @@ public:
   void                close();
   void                update_priorities();
 
+  static constexpr int resume_range_recheck = (1 << 0);
+  static constexpr int resume_range_clear   = (1 << 1);
+
+  void                set_resume_bitfield(bool all_set);
+  void                set_resume_bitfield(const uint8_t* first, const uint8_t* last);
+  void                set_resume_chunks_done(uint32_t chunks_done, uint32_t chunks_wanted);
+  void                update_resume_range(int flags, uint32_t first, uint32_t last);
+
   Object*             bencode();
   void                set_bencode(Object* o);
 

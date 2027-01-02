@@ -21,7 +21,8 @@
 namespace torrent::download {
 
 PeerExchange::PeerExchange(DownloadContext* context, DownloadInfo* info, ConnectionList* connection_list, PeerList* peer_list)
-  : m_info(info),
+  : m_context(context),
+    m_info(info),
     m_connection_list(connection_list),
     m_peer_list(peer_list) {
   context->do_tick.emplace_back([this](uint32_t ticks) {
@@ -63,7 +64,7 @@ PeerExchange::update_state() {
       m_peer_list->available_list()->size() < m_peer_list->available_list()->max_size() / 4) {
     m_info->set_flags(DownloadInfo::flag_pex_active);
 
-    if (m_info->size_pex() < m_info->max_size_pex())
+    if (m_context->state.size_pex() < m_context->state.max_size_pex())
       return protocol::StateUp::PEX_ENABLE;
 
     return 0;
@@ -105,7 +106,7 @@ PeerExchange::exchange() {
     if (toggle_pex == protocol::StateUp::PEX_ENABLE) {
       pcb->set_peer_exchange(true);
 
-      if (m_info->size_pex() >= m_info->max_size_pex())
+      if (m_context->state.size_pex() >= m_context->state.max_size_pex())
         toggle_pex = 0;
 
     } else {
